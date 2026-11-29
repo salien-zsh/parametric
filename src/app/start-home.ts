@@ -5,7 +5,7 @@ import { UNIT_SYSTEMS } from '../model/units';
 import type { UnitSystem } from '../model/types';
 import { locationLabel, recentParts, sameLocation, type FileEntry, listParts } from '../platform/files';
 import {
-  activeProjectId, chooseLocalProjectFolder, createLocalProject, deleteLocalProject, listProjectParts,
+  activeProjectId, chooseLocalProjectFolder, createLocalProjectOnDisk, deleteLocalProject, listProjectParts,
   localPartKey, localProjects, onProjectsChanged, projectForPart, projectPartCounts, renameLocalProject,
   setActiveProject, setLocalProjectAutoSave, setLocalProjectPath, type LocalProject,
 } from '../platform/workspace-library';
@@ -54,13 +54,8 @@ export function buildStartHome(app: App, files: FileOps, onOpen: () => void): { 
   const createProject = async () => {
     const name = await promptDialog(tr("New Project"), tr("Project name"), '', (v) => (v.trim() ? null : tr("Enter a project name.")), app.documentSignal);
     if (name == null) return;
-    let path: string | undefined;
-    try {
-      path = (await chooseLocalProjectFolder())?.path;
-    } catch {
-      // Browser: a project groups parts stored in this browser.
-    }
-    const project = createLocalProject(name.trim(), path);
+    // The desktop creates a same-named folder so the project's parts land there.
+    const project = await createLocalProjectOnDisk(name.trim());
     setActiveProject(project.id);
     projectId = project.id;
     await refresh();

@@ -7,7 +7,7 @@ import { evaluateVariables } from '../model/expr';
 import type { FileEntry } from '../platform/files';
 import { deletePart, listParts } from '../platform/files';
 import {
-  activeProjectId, assignPartToProject, chooseLocalProjectFolder, createLocalProject, deleteLocalProject, deleteResource,
+  activeProjectId, assignPartToProject, chooseLocalProjectFolder, createLocalProject, createLocalProjectOnDisk, deleteLocalProject, deleteResource,
   listProjectParts, localPartKey, localProjects, projectForPart, projectPartCounts, publishResource,
   readResource, renameLocalProject, resourceEntries, setActiveProject, setLocalProjectAutoSave, setLocalProjectPath,
   type PublishResourceInput,
@@ -162,8 +162,8 @@ export async function chooseSaveProjectDialog(app: App): Promise<SaveProjectChoi
   };
   const name = h('input', { class: 'input', placeholder: tr("New project name"), 'aria-label': tr("New project name") }) as HTMLInputElement;
   const add = h('button', { class: 'btn small', type: 'button' }, icon('plus', 14), tr("Create Project"));
-  add.addEventListener('click', () => {
-    const project = createLocalProject(name.value.trim() || tr("Untitled Project"));
+  add.addEventListener('click', async () => {
+    const project = await createLocalProjectOnDisk(name.value.trim() || tr("Untitled Project"));
     name.value = '';
     selected = project.id;
     draw();
@@ -338,8 +338,10 @@ export async function projectManagerDialog(app: App, files: FileOps, onPartOpene
   };
 
   const add = h('button', { class: 'btn small', type: 'button' }, icon('plus', 14), tr("Create Project"));
-  add.addEventListener('click', () => {
-    const project = createLocalProject(name.value || tr("Untitled Project"), newProjectPath ?? undefined);
+  add.addEventListener('click', async () => {
+    const project = newProjectPath
+      ? createLocalProject(name.value || tr("Untitled Project"), newProjectPath)
+      : await createLocalProjectOnDisk(name.value || tr("Untitled Project"));
     name.value = '';
     newProjectPath = null;
     folderPath.textContent = tr("No local folder selected");

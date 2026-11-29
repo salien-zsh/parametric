@@ -332,7 +332,12 @@ export class FileOps {
         }
       }
       if (!loc) {
-        if (!localProjects().length) {
+        const active = activeProject();
+        if (active?.path && desktopAPI()?.projects) {
+          // Parts created in a project are written straight into its folder.
+          loc = await this.projectLocation(app.store.doc.name, active) ?? await newLocalLocation();
+          if (loc.type === 'local') assignPartToProject(`local:${loc.id}`, active.id);
+        } else if (!localProjects().length) {
           // Without any local project there is nothing to choose yet.
           loc = await newLocalLocation();
         } else {

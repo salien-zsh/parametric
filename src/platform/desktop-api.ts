@@ -9,6 +9,8 @@ export interface DesktopProjectFile {
 
 export interface DesktopProjectBridge {
   chooseFolder(): Promise<{ path: string; name: string } | null>;
+  /** Creates a same-named project folder (Documents/Parametric Projects). */
+  createFolder?(name: string): Promise<{ path: string; name: string }>;
   list(root: string): Promise<DesktopProjectFile[]>;
   read(root: string, file: string): Promise<Blob>;
   write(root: string, file: string, data: Uint8Array): Promise<DesktopProjectFile>;

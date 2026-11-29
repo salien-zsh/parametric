@@ -155,6 +155,20 @@ export function createLocalProject(name: string, path?: string): LocalProject {
   return project;
 }
 
+/**
+ * Creates a project, and on the desktop a same-named folder for its parts.
+ * Browsers have no project folder, so the project stays browser-backed.
+ */
+export async function createLocalProjectOnDisk(name: string): Promise<LocalProject> {
+  const clean = name.trim().slice(0, 100) || tr("Untitled Project");
+  let path: string | undefined;
+  const bridge = desktopAPI()?.projects;
+  if (bridge?.createFolder) {
+    try { path = (await bridge.createFolder(clean)).path; } catch { path = undefined; }
+  }
+  return createLocalProject(clean, path);
+}
+
 export function setLocalProjectPath(id: string, path: string | null) {
   writeJson(PROJECT_KEY, localProjects().map((p) => p.id === id ? { ...p, path: path || undefined, modified: Date.now() } : p));
   changed(projectListeners);

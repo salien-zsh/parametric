@@ -314,6 +314,17 @@ function registerIpc() {
     const root = await projectRoot(r.filePaths[0]);
     return { path: root, name: path.basename(root) };
   });
+  ipcMain.handle('project:createFolder', async (_e, rawName) => {
+    // New projects get a same-named folder under Documents\Parametric Projects,
+    // so their parts are written straight into it.
+    const base = String(rawName || '').trim().slice(0, 80).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_') || 'Untitled Project';
+    const rootDir = path.join(app.getPath('documents'), 'Parametric Projects');
+    await fsp.mkdir(rootDir, { recursive: true });
+    const dir = path.join(rootDir, base);
+    try { await fsp.mkdir(dir); } catch (e) { if (!e || e.code !== 'EEXIST') throw e; }
+    const resolved = await projectRoot(dir);
+    return { path: resolved, name: base };
+  });
   ipcMain.handle('project:list', async (_e, root) => {
     const base = await projectRoot(root);
     const items = await fsp.readdir(base, { withFileTypes: true });

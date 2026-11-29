@@ -69,3 +69,22 @@ describe('adopting pre-existing parts', () => {
     expect(lib.projectForPart('local:b')).toBe(projects[0].id);
   });
 });
+
+describe('desktop project folders', () => {
+  it('creates a same-named folder when a project is made', async () => {
+    (globalThis as unknown as { window?: unknown }).window = {
+      desktopAPI: {
+        workspace: { read: () => null, write: async () => true },
+        projects: {
+          createFolder: async (name: string) => ({ path: `C:\\Docs\\Parametric Projects\\${name}`, name }),
+          list: async () => [],
+        },
+      },
+    };
+    const lib = await import('../src/platform/workspace-library');
+    const project = await lib.createLocalProjectOnDisk('Fixture Set');
+    expect(project.name).toBe('Fixture Set');
+    expect(project.path).toBe('C:\\Docs\\Parametric Projects\\Fixture Set');
+    expect(lib.localProjects()[0].path).toBe(project.path);
+  });
+});

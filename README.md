@@ -1,3 +1,4 @@
+- **Projects own a folder**: creating a project on the desktop also creates Documents\Parametric Projects\<name>, and saving a part while that project is current writes it straight into that folder (no project chooser).
 - **Naming on save**: saving a new part while local projects exist first asks for the part name; the project overview also lists the current project's parts, not only the project cards.
 - **Cylinder centring without a flat end**: when a cylindrical face has no planar neighbour, the hole command builds a temporary plane through the circle centre normal to its axis and centres the hole there.
 - **Projects survive relaunch**: the desktop shell uses a stable local port and mirrors the project metadata to userData/workspace.json, restoring the project list before the home page draws; a first run with only saved parts creates a Recovered Project automatically.
