@@ -1,7 +1,7 @@
 // PropertyManager panels for creating and editing features.
 
 import type { Frame, Vec2, Vec3 } from '../math/vec';
-import { add, cross, dot, len, scale, sub, toLocal, toWorld } from '../math/vec';
+import { add, cross, dot, frameFrom, len, normalize, perpendicular, scale, sub, toLocal, toWorld } from '../math/vec';
 import {
   defaultName, newChamfer, newCircularPattern, newDraft, newExtrude, newFillet, newHole, newLinearPattern, newLoft,
   newAxis, newBaseFlange, newBevelGear, newCoil, newEdgeFlange, newFlatPattern, newMirror, newMoveBody, newOffsetFace, newScaleBody, newSplitBody, newPlane, newPoint, newRevolve, newRib, newThread, newShaft, newShell, newSketch, newSpurGear, newSprocket, newSweep, newSyncBelt,
@@ -992,10 +992,12 @@ export class HolePanel extends FeaturePanel<HoleFeature> {
       // A cylindrical face: use the circular edge it meets a flat face at, so
       // the hole is centred on the circle (Fusion's cylinder pick).
       if (!face.frame && face.type === 'cylinder') {
-        const edge = app.edges.findIndex((e) => e.type === 'circle' && e.center && e.faces.includes(it.index)
-          && e.faces.some((fi) => app.faces[fi]?.frame));
-        if (edge >= 0) return this.placeHoleOnEdge(edge, app.edges[edge].center!) ? { item: null, data: f.sketch, label: tr("Cylinder face") } : null;
-        return null;
+        const edge = app.edges.findIndex((e) => e.type === 'circle' && e.center && e.axis && e.faces.includes(it.index));
+        if (edge < 0) return null;
+        const circle = app.edges[edge];
+        const ok = this.placeHoleOnEdge(edge, circle.center!)
+          || this.placeHoleOnCircleEdge(edge, circle.center!, circle.axis!);
+        return ok ? { item: null, data: f.sketch, label: tr("Cylinder face") } : null;
       }
       if (!face.frame) return null;
       const clicked = app.lastPickPoint ?? face.center;
@@ -1075,6 +1077,36 @@ export class HolePanel extends FeaturePanel<HoleFeature> {
       this.syncPlacement();
     }
     return ok;
+  }
+
+  /**
+   * Centres a hole on a circular edge whose cylinder has no planar end face:
+   * builds a temporary plane through the circle centre, normal to its axis.
+   */
+  private placeHoleOnCircleEdge(edgeIndex: number, center: Vec3, axis: Vec3): boolean {
+    const edge = this.app.edges[edgeIndex];
+    if (!edge) return false;
+    if (!this.f.sketch) {
+      const n = normalize(axis);
+      const frame = frameFrom(center, perpendicular(n), n);
+      const planeId = this.app.store.nextId('f');
+      const plane: PlaneFeature = {
+        id: planeId, name: defaultName(this.app.store.doc, 'plane'), type: 'plane', kind: 'threePoints',
+        ref: null, offset: 0, flip: false,
+        points: [center, add(center, frame.x), add(center, frame.y)],
+      };
+      this.app.insertFeature(plane);
+      const id = this.app.store.nextId('s');
+      const sk = newSketch(id, defaultName(this.app.store.doc, 'sketch'), { kind: 'feature', id: planeId });
+      sk.frame = frame;
+      this.app.insertFeature(sk);
+      this.createdSketch = id;
+      this.f.sketch = id;
+    }
+    const frame = this.currentSketchFrame();
+    if (!frame || !this.onFramePlane(frame, center)) return false;
+    const local = toLocal(frame, center);
+    return this.addHolePointLocal(local[0], local[1]);
   }
 
   private addHolePointLocal(x: number, y: number): boolean {

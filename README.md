@@ -1,3 +1,4 @@
+- **Cylinder centring without a flat end**: when a cylindrical face has no planar neighbour, the hole command builds a temporary plane through the circle centre normal to its axis and centres the hole there.
 - **Projects survive relaunch**: the desktop shell uses a stable local port and mirrors the project metadata to userData/workspace.json, restoring the project list before the home page draws; a first run with only saved parts creates a Recovered Project automatically.
 - **Sketch point colours**: free sketch points draw as larger accent discs, while line end points and circle centres keep their entity colour, so hole positions stand out at a glance.
 - **Project options show detail**: each dropdown entry carries the part count and last-modified date, with the project folder (or Browser project) as its tooltip.
