@@ -87,6 +87,9 @@ hydrateWorkspace();
 // from the parts already in local storage instead of showing an empty list.
 function adoptExistingParts() {
   if (typeof localStorage === 'undefined') return;
+  // Only the desktop app needs this bootstrap: its origin used to change
+  // between launches, losing the project index while the part files stayed.
+  if (!desktopAPI()?.workspace) return;
   try {
     if (localStorage.getItem(PROJECT_KEY) !== null) return;
     const parts = readJson<unknown[]>('parametric:local-parts', []);

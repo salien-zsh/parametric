@@ -21,6 +21,11 @@ test('local projects: create a project, save a part into it and find it again', 
   await page.getByRole('button', { name: 'New Part in Project' }).first().click();
   await expect(page.locator('.home')).toHaveCount(0);
   await page.keyboard.press('Control+s');
+  // A new part asks for its name before choosing the project.
+  const nameDialog = page.getByRole('dialog');
+  await expect(nameDialog.getByRole('heading', { name: 'Save Part' })).toBeVisible();
+  await nameDialog.getByRole('textbox', { name: 'Part name' }).fill('Shop Bracket');
+  await nameDialog.getByRole('button', { name: /^(OK|Save)$/ }).click();
   const saveDialog = page.getByRole('dialog');
   await expect(saveDialog.getByRole('heading', { name: 'Save to project' })).toBeVisible();
   await saveDialog.getByRole('radio', { name: 'Shop Parts' }).click();
@@ -47,5 +52,11 @@ test('local projects: create a project, save a part into it and find it again', 
   // The home reopens on the last active project.
   await expect(page.getByRole('heading', { name: 'Shop Parts' })).toBeVisible();
   await expect(page.locator('.home-card.file').filter({ hasText: saved.name })).toHaveCount(1);
+
+  // The overview lists the current project's parts, not only project cards.
+  await page.getByRole('combobox', { name: 'Current project' }).selectOption('');
+  const currentSection = page.locator('.home-section').filter({ hasText: 'Current project: Shop Parts' });
+  await expect(currentSection).toBeVisible();
+  await expect(currentSection.locator('.home-card.file').filter({ hasText: saved.name })).toHaveCount(1);
   expect(errors).toEqual([]);
 });

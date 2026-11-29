@@ -314,12 +314,23 @@ export class FileOps {
     // Saving an in-place component part saves the assembly it belongs to.
     if (app.inComponentEdit) app.finishComponentEdit(true);
     if (app.sketchEditor) app.exitSketch(true);
-    const documentVersion = this.documentVersion;
+    let documentVersion = this.documentVersion;
     if (this.queuedSave?.documentVersion === documentVersion) return this.queuedSave.result;
     const result: Promise<boolean> = this.fileOperation(async () => {
       if (this.queuedSave?.result === result) this.queuedSave = null;
       if (documentVersion !== this.documentVersion) return false;
       let loc = app.location;
+      if (!loc && !silent && localProjects().length) {
+        // A brand-new part asks for its name before it is stored.
+        const entered = await promptDialog(tr("Save Part"), tr("Part name"), app.store.doc.name,
+          (v) => (v.trim() ? null : tr("Enter a name")), app.documentSignal);
+        if (entered == null || documentVersion !== this.documentVersion) return false;
+        const clean = safeName(entered);
+        if (clean !== app.store.doc.name) {
+          app.store.change(tr("Rename part"), (doc) => { doc.name = clean; });
+          documentVersion = this.documentVersion;
+        }
+      }
       if (!loc) {
         if (!localProjects().length) {
           // Without any local project there is nothing to choose yet.

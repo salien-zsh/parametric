@@ -109,6 +109,10 @@ export function buildStartHome(app: App, files: FileOps, onOpen: () => void): { 
   const drawSidebar = () => {
     sidebar.textContent = '';
     const counts = projectPartCounts();
+    // Folder parts of the project on screen count too (they live on disk, not
+    // in the browser assignment index).
+    const shown = current();
+    if (shown) counts[shown.id] = (counts[shown.id] ?? 0) + folder.length;
     // One dropdown lists every local project; choosing one makes it current.
     const projectSelect = h('select', { class: 'input home-project-select', 'aria-label': tr("Current project") }) as HTMLSelectElement;
     const allOption = h('option', { value: '' }, `${tr("All Local Projects")} (${local.length})`) as HTMLOptionElement;
@@ -201,7 +205,18 @@ export function buildStartHome(app: App, files: FileOps, onOpen: () => void): { 
       });
       return card;
     });
-    main.append(head, projectSection, ...(recentSection ? [recentSection] : []),
+    // The current project's parts come first, matching the project manager.
+    const active = activeProjectId() ? localProjects().find((p) => p.id === activeProjectId()) ?? null : null;
+    const activeParts = active ? projectParts(active) : [];
+    const currentSection = active
+      ? h('section', { class: 'home-section' },
+        h('h2', {}, tr("Current project: {0}", [active.name])),
+        activeParts.length
+          ? h('div', { class: 'home-cards' }, ...activeParts.map((entry) => fileCard(entry)))
+          : h('div', { class: 'home-empty' }, h('p', {}, tr("No parts in the current project yet."))))
+      : null;
+
+    main.append(head, ...(currentSection ? [currentSection] : []), projectSection, ...(recentSection ? [recentSection] : []),
       h('section', { class: 'home-section' }, h('h2', {}, tr("Examples")), h('div', { class: 'home-cards' }, ...exampleCards)));
   };
 

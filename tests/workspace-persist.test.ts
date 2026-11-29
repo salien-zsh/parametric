@@ -58,7 +58,9 @@ describe('adopting pre-existing parts', () => {
       { id: 'a', name: 'Bracket', modified: 1, size: 10 },
       { id: 'b', name: 'Plate', modified: 2, size: 20 },
     ]));
-    delete (globalThis as { window?: unknown }).window;
+    (globalThis as unknown as { window?: unknown }).window = {
+      desktopAPI: { workspace: { read: () => null, write: async () => true } },
+    };
     const lib = await import('../src/platform/workspace-library');
     const projects = lib.localProjects();
     expect(projects).toHaveLength(1);

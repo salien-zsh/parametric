@@ -2022,5 +2022,8 @@
   "Weak": "弱",
   "Standard": "标准",
   "Strong": "强",
-  "Recovered Project": "恢复的项目"
+  "Recovered Project": "恢复的项目",
+  "Save Part": "保存零件",
+  "Current project: {0}": "当前项目：{0}",
+  "No parts in the current project yet.": "当前项目还没有零件。"
 }
