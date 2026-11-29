@@ -2025,5 +2025,6 @@
   "Recovered Project": "恢复的项目",
   "Save Part": "保存零件",
   "Current project: {0}": "当前项目：{0}",
-  "No parts in the current project yet.": "当前项目还没有零件。"
+  "No parts in the current project yet.": "当前项目还没有零件。",
+  "Search projects": "搜索项目"
 }

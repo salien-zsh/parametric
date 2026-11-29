@@ -109,15 +109,24 @@ export function buildStartHome(app: App, files: FileOps, onOpen: () => void): { 
     const shown = current();
     if (shown) counts[shown.id] = (counts[shown.id] ?? 0) + folder.length;
     // One dropdown lists every local project; choosing one makes it current.
+    const search = h('input', { class: 'input home-project-search', type: 'search', placeholder: tr("Search projects"), 'aria-label': tr("Search projects") }) as HTMLInputElement;
     const projectSelect = h('select', { class: 'input home-project-select', 'aria-label': tr("Current project") }) as HTMLSelectElement;
-    const allOption = h('option', { value: '' }, `${tr("All Local Projects")} (${local.length})`) as HTMLOptionElement;
-    allOption.selected = projectId === null;
-    projectSelect.append(allOption);
-    for (const p of localProjects()) {
-      const option = h('option', { value: p.id, title: p.path ?? tr("Browser project") }, `${p.name} (${counts[p.id] ?? 0}) · ${dateText(p.modified)}`) as HTMLOptionElement;
-      option.selected = projectId === p.id;
-      projectSelect.append(option);
-    }
+    const fillProjects = () => {
+      const query = search.value.trim().toLowerCase();
+      projectSelect.textContent = '';
+      const allOption = h('option', { value: '' }, `${tr("All Local Projects")} (${local.length})`) as HTMLOptionElement;
+      projectSelect.append(allOption);
+      let selectedVisible = false;
+      for (const p of localProjects()) {
+        if (query && !p.name.toLowerCase().includes(query)) continue;
+        const option = h('option', { value: p.id, title: p.path ?? tr("Browser project") }, `${p.name} (${counts[p.id] ?? 0}) · ${dateText(p.modified)}`) as HTMLOptionElement;
+        if (projectId === p.id) selectedVisible = true;
+        projectSelect.append(option);
+      }
+      projectSelect.value = selectedVisible && projectId ? projectId : '';
+    };
+    fillProjects();
+    search.addEventListener('input', fillProjects);
     projectSelect.addEventListener('change', () => {
       const id = projectSelect.value;
       if (id) setActiveProject(id);
@@ -130,6 +139,7 @@ export function buildStartHome(app: App, files: FileOps, onOpen: () => void): { 
     sidebar.append(
       h('div', { class: 'home-brand' }, h('img', { src: './icon-128.png', alt: '' }), h('span', {}, tr("Parametric"))),
       h('div', { class: 'home-side-label' }, tr("My Projects")),
+      search,
       projectSelect,
       create,
       h('div', { class: 'home-side-foot' }, resources, h('div', { class: 'home-side-note' }, tr("All projects are stored on this device. Nothing is uploaded."))),

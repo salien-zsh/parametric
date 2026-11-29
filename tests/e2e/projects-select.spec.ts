@@ -19,6 +19,12 @@ test('the sidebar project dropdown switches the current project', async ({ page 
 
   const select = page.getByRole('combobox', { name: 'Current project' });
   await expect(select).toBeVisible();
+  // Typing filters the dropdown to matching projects.
+  const search = page.getByRole('searchbox', { name: 'Search projects' });
+  await search.fill('Bet');
+  await expect(page.locator('.home-project-select option')).toHaveCount(2);
+  await search.fill('');
+  await expect(page.locator('.home-project-select option')).toHaveCount(3);
   const options = await page.locator('.home-project-select option').evaluateAll((os) => os.map((o) => ({ value: (o as HTMLOptionElement).value, text: o.textContent ?? '' })));
   // The first option is the overview, then one option per project.
   expect(options).toHaveLength(3);
