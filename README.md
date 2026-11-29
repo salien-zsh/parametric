@@ -1,3 +1,4 @@
+- **Choose the project folder**: the New Project dialog can pick a parent directory; the project gets a same-named folder inside it (or uses a folder already carrying the name).
 - **Project search**: the home sidebar filters the project dropdown as you type, keeping All Local Projects at the top.
 - **Projects own a folder**: creating a project on the desktop also creates Documents\Parametric Projects\<name>, and saving a part while that project is current writes it straight into that folder (no project chooser).
 - **Naming on save**: saving a new part while local projects exist first asks for the part name; the project overview also lists the current project's parts, not only the project cards.

@@ -16,7 +16,7 @@ import { tr } from '../i18n';
 import type { App } from './app';
 import { EXAMPLES } from './examples';
 import type { FileOps } from './fileops';
-import { resourceCenterDialog } from './workspace-dialogs';
+import { chooseNewProjectDialog, resourceCenterDialog } from './workspace-dialogs';
 
 const dateText = (ms: number) => (ms ? new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '');
 
@@ -52,10 +52,11 @@ export function buildStartHome(app: App, files: FileOps, onOpen: () => void): { 
   };
 
   const createProject = async () => {
-    const name = await promptDialog(tr("New Project"), tr("Project name"), '', (v) => (v.trim() ? null : tr("Enter a project name.")), app.documentSignal);
-    if (name == null) return;
-    // The desktop creates a same-named folder so the project's parts land there.
-    const project = await createLocalProjectOnDisk(name.trim());
+    const choice = await chooseNewProjectDialog(app);
+    if (!choice) return;
+    // The desktop creates a same-named folder (under the chosen parent) so the
+    // project's parts land there.
+    const project = await createLocalProjectOnDisk(choice.name, choice.root);
     setActiveProject(project.id);
     projectId = project.id;
     await refresh();

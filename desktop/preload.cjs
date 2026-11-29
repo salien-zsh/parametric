@@ -97,7 +97,7 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   openExternal: (url) => call('app:openExternal', url),
   projects: {
     chooseFolder: () => call('project:chooseFolder'),
-    createFolder: (name) => call('project:createFolder', name),
+    createFolder: (name, root) => call('project:createFolder', name, root),
     list: (root) => call('project:list', root),
     read: async (root, file) => asBlob(await call('project:read', root, file)),
     write: async (root, file, data) => call('project:write', root, file, await toBytes(data)),

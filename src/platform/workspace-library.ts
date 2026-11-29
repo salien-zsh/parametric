@@ -159,12 +159,12 @@ export function createLocalProject(name: string, path?: string): LocalProject {
  * Creates a project, and on the desktop a same-named folder for its parts.
  * Browsers have no project folder, so the project stays browser-backed.
  */
-export async function createLocalProjectOnDisk(name: string): Promise<LocalProject> {
+export async function createLocalProjectOnDisk(name: string, root?: string): Promise<LocalProject> {
   const clean = name.trim().slice(0, 100) || tr("Untitled Project");
   let path: string | undefined;
   const bridge = desktopAPI()?.projects;
   if (bridge?.createFolder) {
-    try { path = (await bridge.createFolder(clean)).path; } catch { path = undefined; }
+    try { path = (await bridge.createFolder(clean, root)).path; } catch { path = undefined; }
   }
   return createLocalProject(clean, path);
 }

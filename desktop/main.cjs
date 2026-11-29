@@ -314,14 +314,25 @@ function registerIpc() {
     const root = await projectRoot(r.filePaths[0]);
     return { path: root, name: path.basename(root) };
   });
-  ipcMain.handle('project:createFolder', async (_e, rawName) => {
-    // New projects get a same-named folder under Documents\Parametric Projects,
-    // so their parts are written straight into it.
+  ipcMain.handle('project:createFolder', async (_e, rawName, rawRoot) => {
+    // New projects get a same-named folder, either under a chosen parent or
+    // under Documents\Parametric Projects, so their parts land there.
     const base = String(rawName || '').trim().slice(0, 80).replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_') || 'Untitled Project';
-    const rootDir = path.join(app.getPath('documents'), 'Parametric Projects');
-    await fsp.mkdir(rootDir, { recursive: true });
-    const dir = path.join(rootDir, base);
-    try { await fsp.mkdir(dir); } catch (e) { if (!e || e.code !== 'EEXIST') throw e; }
+    let dir;
+    if (rawRoot) {
+      const parent = path.resolve(String(rawRoot));
+      await fsp.mkdir(parent, { recursive: true });
+      // A folder that already carries the project name is used as-is.
+      dir = path.basename(parent).toLowerCase() === base.toLowerCase() ? parent : path.join(parent, base);
+      if (dir !== parent) {
+        try { await fsp.mkdir(dir); } catch (e) { if (!e || e.code !== 'EEXIST') throw e; }
+      }
+    } else {
+      const rootDir = path.join(app.getPath('documents'), 'Parametric Projects');
+      await fsp.mkdir(rootDir, { recursive: true });
+      dir = path.join(rootDir, base);
+      try { await fsp.mkdir(dir); } catch (e) { if (!e || e.code !== 'EEXIST') throw e; }
+    }
     const resolved = await projectRoot(dir);
     return { path: resolved, name: base };
   });

@@ -2026,5 +2026,8 @@
   "Save Part": "保存零件",
   "Current project: {0}": "当前项目：{0}",
   "No parts in the current project yet.": "当前项目还没有零件。",
-  "Search projects": "搜索项目"
+  "Search projects": "搜索项目",
+  "Documents/Parametric Projects (default)": "文档/参数化项目（默认）",
+  "Name the project; its folder is created with the same name.": "为项目命名；将创建同名文件夹。",
+  "Project folders are only available in the desktop app.": "项目文件夹仅在桌面版可用。"
 }

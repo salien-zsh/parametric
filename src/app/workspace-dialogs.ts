@@ -22,6 +22,40 @@ import { tr } from '../i18n';
 const localOnly = (parts: FileEntry[]) => parts.filter((p) => p.location.type === 'local');
 const formatDate = (value: number) => value ? new Date(value).toLocaleDateString() : '';
 
+/** New project dialog: name it, optionally pick the folder that holds it. */
+export async function chooseNewProjectDialog(app: App): Promise<{ name: string; root?: string } | null> {
+  let root: string | null = null;
+  const name = h('input', { class: 'input', placeholder: tr("Project name"), 'aria-label': tr("Project name") }) as HTMLInputElement;
+  const folder = h('div', { class: 'field-label grow' }, root ?? tr("Documents/Parametric Projects (default)"));
+  const choose = h('button', { class: 'btn small', type: 'button' }, icon('open', 14), tr("Choose Folder"));
+  choose.addEventListener('click', async () => {
+    try {
+      const picked = await chooseLocalProjectFolder();
+      if (picked) { root = picked.path; folder.textContent = root; }
+    } catch {
+      toast({ kind: 'warning', message: tr("Project folders are only available in the desktop app.") });
+    }
+  });
+  const res = await showDialog({
+    title: tr("New Project"),
+    signal: app.documentSignal,
+    body: [
+      h('p', { class: 'field-label' }, tr("Name the project; its folder is created with the same name.")),
+      name,
+      h('div', { class: 'row' }, choose, folder),
+    ],
+    buttons: [{ label: tr("Cancel"), value: 'cancel' }, { label: tr("Create"), value: 'ok', primary: true }],
+  });
+  if (res !== 'ok') return null;
+  const clean = name.value.trim();
+  if (!clean) {
+    toast({ kind: 'warning', message: tr("Enter a project name.") });
+    return null;
+  }
+  return { name: clean, root: root ?? undefined };
+}
+
+
 export async function configurationsDialog(app: App) {
   const signal = app.documentSignal;
   const baseVariables = structuredClone(app.store.doc.variables);
