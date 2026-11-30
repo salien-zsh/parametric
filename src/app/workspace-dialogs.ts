@@ -470,11 +470,13 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   let category = '';
   let publishedCategory = '';
   let familyId = LIBRARY_FAMILIES[0].id;
+  let standardFilter = '';
   let closeDialog: ((value: string | null) => void) | null = null;
   const search = h('input', { class: 'input', placeholder: tr("Search the part library"), 'aria-label': tr("Search the part library") }) as HTMLInputElement;
   const standardTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'true' }, tr("Standard Parts"));
   const publishedTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false' }, tr("My Published"));
   const categorySelect = h('select', { class: 'input', 'aria-label': tr("Library category") }) as HTMLSelectElement;
+  const standardSelect = h('select', { class: 'input', 'aria-label': tr("Library standard") }) as HTMLSelectElement;
   const familySelect = h('select', { class: 'input', 'aria-label': tr("Library family") }) as HTMLSelectElement;
   const publish = h('button', { class: 'btn primary small', type: 'button' }, icon('plus', 14), tr("Publish Current Part"));
   const standardHost = h('div');
@@ -495,8 +497,15 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     categorySelect.append(h('option', { value: '' }, tr("All Categories")), ...libraryCategories().map((c) => h('option', { value: c }, c)));
     if (!libraryCategories().includes(category)) category = '';
     categorySelect.value = category;
+    const standards = [...new Set(familiesFor(category).map((f) => f.standard))].sort();
+    if (standardFilter && !standards.includes(standardFilter)) standardFilter = '';
+    standardSelect.textContent = '';
+    standardSelect.append(h('option', { value: '' }, tr("All Standards")), ...standards.map((s) => h('option', { value: s }, s)));
+    standardSelect.value = standardFilter;
     const q = query.trim().toLowerCase();
-    const families = familiesFor(category).filter((f) => !q || `${f.name} ${f.standard} ${f.description}`.toLowerCase().includes(q));
+    const families = familiesFor(category)
+      .filter((f) => !standardFilter || f.standard === standardFilter)
+      .filter((f) => !q || `${f.name} ${f.standard} ${f.description}`.toLowerCase().includes(q));
     familySelect.textContent = '';
     for (const family of families) familySelect.append(h('option', { value: family.id }, `${family.standard} — ${family.name}`));
     if (!families.some((f) => f.id === familyId) && families.length) familyId = families[0].id;
@@ -588,6 +597,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     standardHost.hidden = !standard;
     publishedHost.hidden = standard;
     familySelect.hidden = !standard;
+    standardSelect.hidden = !standard;
     publish.hidden = standard;
     if (standard) drawStandard();
     else drawPublished();
@@ -601,6 +611,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     if (mode === 'standard') category = categorySelect.value; else publishedCategory = categorySelect.value;
     draw();
   });
+  standardSelect.addEventListener('change', () => { standardFilter = standardSelect.value; draw(); });
   familySelect.addEventListener('change', () => { familyId = familySelect.value; draw(); });
   publish.addEventListener('click', async () => { if (await publishDialog(app)) draw(); });
   draw();
@@ -610,7 +621,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     signal: app.documentSignal,
     body: [
       h('div', { class: 'row' }, standardTab, publishedTab, h('div', { class: 'grow' }, search)),
-      h('div', { class: 'row' }, categorySelect, familySelect, publish),
+      h('div', { class: 'row' }, categorySelect, standardSelect, familySelect, publish),
       h('p', {}, modeHelp(mode)),
       standardHost,
       publishedHost,

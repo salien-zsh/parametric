@@ -12,7 +12,11 @@ test('the resource center inserts a standard part from its family table', async 
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Standard Parts' })).toHaveAttribute('aria-pressed', 'true');
 
+  const standard = dialog.getByRole('combobox', { name: 'Library standard' });
+  await standard.selectOption('GB/T 5782');
   const family = dialog.getByRole('combobox', { name: 'Library family' });
+  await expect(family).toHaveValue('gb-5782');
+  await standard.selectOption('');
   await family.selectOption('iso-4014');
   const row = dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' });
   await expect(row).toHaveCount(1);

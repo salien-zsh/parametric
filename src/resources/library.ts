@@ -208,6 +208,19 @@ export function makeRetainingRing(row: LibraryRow): PartDocument {
   return material(doc, 'Spring Steel', 7850, '#8f99a5');
 }
 
+export function makeSpring(row: LibraryRow): PartDocument {
+  const wire = Number(row.params.d), mean = Number(row.params.Dm), free = Number(row.params.L), turns = Number(row.params.n);
+  const doc = newDocument(`Compression Spring ${row.designation}`);
+  const profile = baseSketch('s1', circleAt('sp', mean / 2, 0, wire / 2));
+  const coil: Feature = {
+    id: 'f1', name: tr("Coil"), type: 'coil', profile: 's1',
+    pitch: free / turns, revolutions: turns, height: free, byHeight: true, left: false, cut: false,
+  };
+  doc.features = [profile, coil];
+  doc.nextId = 10;
+  return material(doc, 'Spring Steel', 7850, '#b7a27a');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -253,6 +266,9 @@ const bushingSizes: [number, number, number][] = [
 ];
 const ringSizes: [number, number, number][] = [
   [10, 1.5, 1], [12, 2, 1], [15, 2, 1], [20, 2.5, 1.2], [25, 2.5, 1.2], [30, 3, 1.5], [35, 3, 1.5], [40, 3.5, 1.75], [50, 4, 2],
+];
+const springSizes: [number, number, number, number][] = [
+  [0.5, 4, 10, 8], [0.8, 5, 15, 8], [1, 6, 20, 9], [1.2, 8, 25, 9], [1.5, 10, 30, 8], [2, 12, 40, 8], [2.5, 16, 50, 7],
 ];
 
 export const LIBRARY_FAMILIES: LibraryFamily[] = [
@@ -404,6 +420,86 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: ringSizes.map(([d, b, s]) => ({ designation: `Ø${d}`, params: { d, b, s } })),
     make: makeRetainingRing,
+  },
+  {
+    id: 'gb-5782', category: tr("Fasteners"), standard: 'GB/T 5782', name: tr("Hex Bolt (GB)"),
+    description: tr("Chinese standard hexagon head bolt, M3–M12."),
+    params: [
+      { key: 'd', label: tr("Nominal diameter"), kind: 'length' },
+      { key: 'L', label: tr("Length"), kind: 'length' },
+      { key: 's', label: tr("Width across flats"), kind: 'length' },
+      { key: 'k', label: tr("Head height"), kind: 'length' },
+    ],
+    rows: boltSizes.flatMap(([d, s, k, lengths]) => lengths.map((L) => ({ designation: `M${d} × ${L}`, params: { d, L, s, k } }))),
+    make: makeHexBolt,
+  },
+  {
+    id: 'gb-6170', category: tr("Fasteners"), standard: 'GB/T 6170', name: tr("Hex Nut (GB)"),
+    description: tr("Chinese standard hexagon nut, M3–M12."),
+    params: [
+      { key: 'd', label: tr("Nominal diameter"), kind: 'length' },
+      { key: 's', label: tr("Width across flats"), kind: 'length' },
+      { key: 'm', label: tr("Nut height"), kind: 'length' },
+    ],
+    rows: nutSizes.map(([d, s, m]) => ({ designation: `M${d}`, params: { d, s, m } })),
+    make: makeHexNut,
+  },
+  {
+    id: 'gb-97-1', category: tr("Fasteners"), standard: 'GB/T 97.1', name: tr("Plain Washer (GB)"),
+    description: tr("Chinese standard flat washer, M3–M12."),
+    params: [
+      { key: 'd1', label: tr("Inner diameter"), kind: 'length' },
+      { key: 'd2', label: tr("Outer diameter"), kind: 'length' },
+      { key: 't', label: tr("Thickness"), kind: 'length' },
+    ],
+    rows: washerSizes.map(([nominal, d1, d2, t]) => ({ designation: `M${nominal}`, params: { d1, d2, t } })),
+    make: makePlainWasher,
+  },
+  {
+    id: 'din-933', category: tr("Fasteners"), standard: 'DIN 933', name: tr("Hex Bolt (DIN)"),
+    description: tr("DIN hexagon head bolt, fully threaded look, M3–M12."),
+    params: [
+      { key: 'd', label: tr("Nominal diameter"), kind: 'length' },
+      { key: 'L', label: tr("Length"), kind: 'length' },
+      { key: 's', label: tr("Width across flats"), kind: 'length' },
+      { key: 'k', label: tr("Head height"), kind: 'length' },
+    ],
+    rows: boltSizes.flatMap(([d, s, k, lengths]) => lengths.map((L) => ({ designation: `M${d} × ${L}`, params: { d, L, s, k } }))),
+    make: makeHexBolt,
+  },
+  {
+    id: 'din-934', category: tr("Fasteners"), standard: 'DIN 934', name: tr("Hex Nut (DIN)"),
+    description: tr("DIN hexagon nut, M3–M12."),
+    params: [
+      { key: 'd', label: tr("Nominal diameter"), kind: 'length' },
+      { key: 's', label: tr("Width across flats"), kind: 'length' },
+      { key: 'm', label: tr("Nut height"), kind: 'length' },
+    ],
+    rows: nutSizes.map(([d, s, m]) => ({ designation: `M${d}`, params: { d, s, m } })),
+    make: makeHexNut,
+  },
+  {
+    id: 'din-125', category: tr("Fasteners"), standard: 'DIN 125', name: tr("Plain Washer (DIN)"),
+    description: tr("DIN flat washer, M3–M12."),
+    params: [
+      { key: 'd1', label: tr("Inner diameter"), kind: 'length' },
+      { key: 'd2', label: tr("Outer diameter"), kind: 'length' },
+      { key: 't', label: tr("Thickness"), kind: 'length' },
+    ],
+    rows: washerSizes.map(([nominal, d1, d2, t]) => ({ designation: `M${nominal}`, params: { d1, d2, t } })),
+    make: makePlainWasher,
+  },
+  {
+    id: 'iso-10243', category: tr("Springs"), standard: 'ISO 10243', name: tr("Compression Spring"),
+    description: tr("Helical compression spring, wire 0.5–2.5 mm, free length 10–50 mm."),
+    params: [
+      { key: 'd', label: tr("Wire diameter"), kind: 'length' },
+      { key: 'Dm', label: tr("Mean diameter"), kind: 'length' },
+      { key: 'L', label: tr("Free length"), kind: 'length' },
+      { key: 'n', label: tr("Turns"), kind: 'count' },
+    ],
+    rows: springSizes.map(([d, Dm, L, n]) => ({ designation: `Ø${d} × ${Dm} × ${L}`, params: { d, Dm, L, n } })),
+    make: makeSpring,
   },
 ];
 
