@@ -1,3 +1,4 @@
+- **Resource center pipes/structural/shafts**: EN 1092-1 pipe flanges, EN 10216 steel pipes, IPE I-beams, HEB H-beams, unequal angles and DIN 705 shaft collars join the catalog; I-beam, unequal-angle and pipe volumes are asserted from their tables.
 - **Sphere primitive and ball bearings**: the modeler gains a sphere feature (point + radius, editable panel); ISO 15 deep groove ball bearings (6000/6200/6300 needs) are generated from two revolved rings plus a full set of ball spheres.
 - **Resource center standards filter**: GB/T 5782/6170/97.1 and DIN 933/934/125 fastener families join the ISO set; the standard dropdown narrows the family list. A helical compression spring family (ISO 10243 table) is generated with the coil feature.
 - **Resource center P3 start**: families derive connection points (axis, seat, tip/start/end) from their table row; the standard-part table shows the points and can insert a part straight into an open assembly.

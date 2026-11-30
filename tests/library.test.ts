@@ -115,3 +115,28 @@ describe('ball bearings', () => {
     expect(doc.name).toContain('Ball Bearing');
   });
 });
+
+describe('structural and pipe families', () => {
+  it('sizes an I-beam, an unequal angle and a pipe from their tables', async () => {
+    const ipe = LIBRARY_FAMILIES.find((f) => f.id === 'en-ipe')!;
+    const ir = ipe.rows[0];
+    const ib = new ModelBuilder();
+    await ib.build(req(ipe.make(ir).features));
+    const h = Number(ir.params.h), b = Number(ir.params.b), tw = Number(ir.params.tw), tf = Number(ir.params.tf), L = Number(ir.params.L);
+    expect(ib.massProperties()!.volume).toBeCloseTo((2 * b * tf + (h - 2 * tf) * tw) * L, 0);
+
+    const angle = LIBRARY_FAMILIES.find((f) => f.id === 'en-unequal-angle')!;
+    const ar = angle.rows[0];
+    const ab = new ModelBuilder();
+    await ab.build(req(angle.make(ar).features));
+    const a = Number(ar.params.a), b2 = Number(ar.params.b), t = Number(ar.params.t), L2 = Number(ar.params.L);
+    expect(ab.massProperties()!.volume).toBeCloseTo((a * t + (b2 - t) * t) * L2, 0);
+
+    const pipe = LIBRARY_FAMILIES.find((f) => f.id === 'en-10216-pipe')!;
+    const pr = pipe.rows[0];
+    const pb = new ModelBuilder();
+    await pb.build(req(pipe.make(pr).features));
+    const d = Number(pr.params.d), tw2 = Number(pr.params.t), L3 = Number(pr.params.L);
+    expect(pb.massProperties()!.volume).toBeCloseTo((Math.PI / 4) * (d * d - (d - 2 * tw2) ** 2) * L3, 0);
+  });
+});

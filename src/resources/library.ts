@@ -245,6 +245,55 @@ export function makeBallBearing(row: LibraryRow): PartDocument {
   return material(doc, 'Bearing Steel', 7850, '#aab3bd');
 }
 
+export function makePipeFlange(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D = Number(row.params.D), b = Number(row.params.b);
+  const d2 = Number(row.params.d2), h2 = Number(row.params.h2);
+  const doc = newDocument(`Pipe Flange ${row.designation}`);
+  // Plate and hub share a bore; the section is revolved around the pipe axis.
+  const profile = baseSketch('s1', polygon('pf', [
+    [d / 2, 0], [D / 2, 0], [D / 2, b], [d2 / 2, b], [d2 / 2, b + h2], [d / 2, b + h2],
+  ]));
+  const revolve: Feature = { id: 'f1', name: tr("Flange"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Steel P250GH', 7850, '#8e9aa8');
+}
+
+export function makePipeSegment(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), t = Number(row.params.t), L = Number(row.params.L);
+  const doc = newDocument(`Pipe ${row.designation}`);
+  return prism(doc, [...circleAt('po', 0, 0, d / 2), ...circleAt('pi', 0, 0, d / 2 - t)], L, 'Pipe', '#8e9aa8');
+}
+
+const beamProfile = (h: number, b: number, tw: number, tf: number, prefix: string): SkEntity[] => polygon(prefix, [
+  [-b / 2, 0], [b / 2, 0], [b / 2, tf], [tw / 2, tf], [tw / 2, h - tf], [b / 2, h - tf],
+  [b / 2, h], [-b / 2, h], [-b / 2, h - tf], [-tw / 2, h - tf], [-tw / 2, tf], [-b / 2, tf],
+]);
+
+export function makeIBeam(row: LibraryRow): PartDocument {
+  const h = Number(row.params.h), b = Number(row.params.b), tw = Number(row.params.tw), tf = Number(row.params.tf), L = Number(row.params.L);
+  const doc = newDocument(`I-Beam ${row.designation}`);
+  return prism(doc, beamProfile(h, b, tw, tf, 'ib'), L, 'I-Beam');
+}
+
+export function makeHBeam(row: LibraryRow): PartDocument {
+  const h = Number(row.params.h), b = Number(row.params.b), tw = Number(row.params.tw), tf = Number(row.params.tf), L = Number(row.params.L);
+  const doc = newDocument(`H-Beam ${row.designation}`);
+  return prism(doc, beamProfile(h, b, tw, tf, 'hb'), L, 'H-Beam');
+}
+
+export function makeUnequalAngle(row: LibraryRow): PartDocument {
+  const a = Number(row.params.a), b = Number(row.params.b), t = Number(row.params.t), L = Number(row.params.L);
+  const doc = newDocument(`Unequal Angle ${row.designation}`);
+  return prism(doc, polygon('ua', [[0, 0], [a, 0], [a, t], [t, t], [t, b], [0, b]]), L, 'Angle');
+}
+
+export function makeShaftCollar(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D = Number(row.params.D), B = Number(row.params.B);
+  const doc = newDocument(`Shaft Collar ${row.designation}`);
+  return prism(doc, [...circleAt('co', 0, 0, D / 2), ...circleAt('ci', 0, 0, d / 2)], B, 'Collar', '#b08a56');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -298,6 +347,29 @@ const bearingSizes: [string, number, number, number][] = [
   ['6000', 10, 26, 8], ['6001', 12, 28, 8], ['6002', 15, 32, 9], ['6003', 17, 35, 10], ['6004', 20, 42, 12], ['6005', 25, 47, 12], ['6006', 30, 55, 13],
   ['6200', 10, 30, 9], ['6201', 12, 32, 10], ['6202', 15, 35, 11], ['6203', 17, 40, 12], ['6204', 20, 47, 14], ['6205', 25, 52, 15], ['6206', 30, 62, 16],
   ['6300', 10, 35, 11], ['6301', 12, 37, 12], ['6302', 15, 42, 13], ['6303', 17, 47, 14], ['6304', 20, 52, 15], ['6305', 25, 62, 17],
+];
+const flangeSizes: [string, number, number, number, number, number][] = [
+  ['DN15', 21.3, 95, 14, 46, 16], ['DN20', 26.9, 105, 16, 56, 18], ['DN25', 33.7, 115, 16, 68, 18],
+  ['DN32', 42.4, 140, 16, 78, 18], ['DN40', 48.3, 150, 16, 88, 18], ['DN50', 60.3, 165, 18, 102, 20],
+  ['DN65', 76.1, 185, 18, 122, 22], ['DN80', 88.9, 200, 20, 138, 24], ['DN100', 114.3, 220, 20, 158, 24],
+];
+const pipeSizes: [string, number, number][] = [
+  ['DN15', 21.3, 2.8], ['DN20', 26.9, 2.8], ['DN25', 33.7, 3.2], ['DN32', 42.4, 3.2], ['DN40', 48.3, 3.5],
+  ['DN50', 60.3, 3.6], ['DN65', 76.1, 3.6], ['DN80', 88.9, 4], ['DN100', 114.3, 4],
+];
+const ipeSizes: [string, number, number, number, number][] = [
+  ['IPE80', 80, 46, 3.8, 5.2], ['IPE100', 100, 55, 4.1, 5.7], ['IPE120', 120, 64, 4.4, 6.3],
+  ['IPE160', 160, 82, 5, 7.4], ['IPE200', 200, 100, 5.6, 8.5],
+];
+const hebSizes: [string, number, number, number, number][] = [
+  ['HEB100', 100, 100, 6, 10], ['HEB120', 120, 120, 6.5, 11], ['HEB140', 140, 140, 7, 12],
+  ['HEB160', 160, 160, 8, 13], ['HEB200', 200, 200, 9, 15],
+];
+const unequalAngleSizes: [number, number, number][] = [
+  [40, 25, 3], [50, 30, 4], [60, 40, 5], [75, 50, 6], [100, 65, 8],
+];
+const collarSizes: [number, number, number][] = [
+  [10, 20, 10], [12, 22, 10], [15, 25, 12], [20, 32, 14], [25, 40, 16], [30, 45, 16], [40, 60, 20],
 ];
 
 export const LIBRARY_FAMILIES: LibraryFamily[] = [
@@ -540,6 +612,79 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: bearingSizes.map(([designation, d, D, B]) => ({ designation, params: { d, D, B } })),
     make: makeBallBearing,
+  },
+  {
+    id: 'en-1092-flange', category: tr("Pipe Fittings"), standard: 'EN 1092-1', name: tr("Pipe Flange"),
+    description: tr("Slip-on plate flange with hub and bore, DN15–DN100, 1 m pipe sizes."),
+    params: [
+      { key: 'd', label: tr("Bore diameter"), kind: 'length' },
+      { key: 'D', label: tr("Flange diameter"), kind: 'length' },
+      { key: 'b', label: tr("Plate thickness"), kind: 'length' },
+      { key: 'd2', label: tr("Hub diameter"), kind: 'length' },
+      { key: 'h2', label: tr("Hub height"), kind: 'length' },
+    ],
+    rows: flangeSizes.map(([designation, d, D, b, d2, h2]) => ({ designation, params: { d, D, b, d2, h2 } })),
+    make: makePipeFlange,
+  },
+  {
+    id: 'en-10216-pipe', category: tr("Pipe Fittings"), standard: 'EN 10216-1', name: tr("Steel Pipe"),
+    description: tr("Seamless steel pipe, DN15–DN100, 1 m lengths."),
+    params: [
+      { key: 'd', label: tr("Outer diameter"), kind: 'length' },
+      { key: 't', label: tr("Wall thickness"), kind: 'length' },
+      { key: 'L', label: tr("Length"), kind: 'length' },
+    ],
+    rows: pipeSizes.map(([designation, d, t]) => ({ designation, params: { d, t, L: 1000 } })),
+    make: makePipeSegment,
+  },
+  {
+    id: 'en-ipe', category: tr("Profiles"), standard: 'EN 10365', name: tr("I-Beam IPE"),
+    description: tr("Parallel flange I-beam IPE80–IPE200, 1 m bars."),
+    params: [
+      { key: 'h', label: tr("Height"), kind: 'length' },
+      { key: 'b', label: tr("Flange width"), kind: 'length' },
+      { key: 'tw', label: tr("Web thickness"), kind: 'length' },
+      { key: 'tf', label: tr("Flange thickness"), kind: 'length' },
+      { key: 'L', label: tr("Bar length"), kind: 'length' },
+    ],
+    rows: ipeSizes.map(([designation, h, b, tw, tf]) => ({ designation, params: { h, b, tw, tf, L: 1000 } })),
+    make: makeIBeam,
+  },
+  {
+    id: 'en-heb', category: tr("Profiles"), standard: 'EN 10365', name: tr("H-Beam HEB"),
+    description: tr("Wide flange H-beam HEB100–HEB200, 1 m bars."),
+    params: [
+      { key: 'h', label: tr("Height"), kind: 'length' },
+      { key: 'b', label: tr("Flange width"), kind: 'length' },
+      { key: 'tw', label: tr("Web thickness"), kind: 'length' },
+      { key: 'tf', label: tr("Flange thickness"), kind: 'length' },
+      { key: 'L', label: tr("Bar length"), kind: 'length' },
+    ],
+    rows: hebSizes.map(([designation, h, b, tw, tf]) => ({ designation, params: { h, b, tw, tf, L: 1000 } })),
+    make: makeHBeam,
+  },
+  {
+    id: 'en-unequal-angle', category: tr("Profiles"), standard: 'EN 10056', name: tr("Unequal Angle"),
+    description: tr("Hot-rolled unequal-leg angle steel, 1 m bars."),
+    params: [
+      { key: 'a', label: tr("Long leg"), kind: 'length' },
+      { key: 'b', label: tr("Short leg"), kind: 'length' },
+      { key: 't', label: tr("Leg thickness"), kind: 'length' },
+      { key: 'L', label: tr("Bar length"), kind: 'length' },
+    ],
+    rows: unequalAngleSizes.map(([a, b, t]) => ({ designation: `L ${a} × ${b} × ${t}`, params: { a, b, t, L: 1000 } })),
+    make: makeUnequalAngle,
+  },
+  {
+    id: 'din-705-collar', category: tr("Shaft Parts"), standard: 'DIN 705', name: tr("Shaft Collar"),
+    description: tr("Set-screw shaft collar, bore 10–40 mm."),
+    params: [
+      { key: 'd', label: tr("Bore diameter"), kind: 'length' },
+      { key: 'D', label: tr("Outer diameter"), kind: 'length' },
+      { key: 'B', label: tr("Width"), kind: 'length' },
+    ],
+    rows: collarSizes.map(([d, D, B]) => ({ designation: `Ø${d}`, params: { d, D, B } })),
+    make: makeShaftCollar,
   },
 ];
 
