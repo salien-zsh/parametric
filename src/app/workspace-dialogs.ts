@@ -527,6 +527,8 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     try { localStorage.setItem(RECENT_KEY, JSON.stringify([...recent])); } catch { /* storage unavailable */ }
   };
   let recentOnly = false;
+  let standardPage = 0;
+  const PAGE_SIZE = 20;
   let closeDialog: ((value: string | null) => void) | null = null;
   const search = h('input', { class: 'input', placeholder: tr("Search the part library"), 'aria-label': tr("Search the part library") }) as HTMLInputElement;
   const standardTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'true' }, tr("Standard Parts"));
@@ -566,7 +568,8 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       .filter((f) => !favoritesOnly || favorites.has(f.id))
       .filter((f) => !recentOnly || recent.has(f.id))
       .filter((f) => !standardFilter || f.standard === standardFilter)
-      .filter((f) => !q || `${f.name} ${f.standard} ${f.description}`.toLowerCase().includes(q));
+      .filter((f) => !q || `${f.name} ${f.standard} ${f.description}`.toLowerCase().includes(q)
+        || f.rows.some((r) => `${r.designation} ${Object.values(r.params).join(' ')}`.toLowerCase().includes(q)));
     familySelect.textContent = '';
     for (const family of families) familySelect.append(h('option', { value: family.id }, `${family.standard} — ${family.name}`));
     if (!families.some((f) => f.id === familyId) && families.length) familyId = families[0].id;
@@ -602,7 +605,11 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       h('thead', {}, h('tr', {}, h('th', {}, tr("Designation")), ...family.params.map((p) => h('th', { class: 'num' }, p.label)), h('th', {}, tr("Actions")))),
     );
     const body = h('tbody');
-    for (const row of family.rows) {
+    const rows = q ? family.rows.filter((r) => `${r.designation} ${Object.values(r.params).join(' ')}`.toLowerCase().includes(q)) : family.rows;
+    const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    if (standardPage >= pages) standardPage = pages - 1;
+    const pageRows = rows.slice(standardPage * PAGE_SIZE, (standardPage + 1) * PAGE_SIZE);
+    for (const row of pageRows) {
       const insert = h('button', { class: 'btn small', type: 'button' }, icon('open', 14), tr("Insert as Copy"));
       insert.addEventListener('click', () => { recordRecent(family.id); void openCopy(family.make(row), `${family.name} ${row.designation}`); });
       const toAssembly = app.isAssembly ? h('button', { class: 'btn small', type: 'button' }, icon('part', 14), tr("Insert into Assembly")) : null;
@@ -659,6 +666,13 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     }
     table.append(body);
     standardHost.append(h('div', { class: 'pm-table-scroll' }, table));
+    if (rows.length > PAGE_SIZE) {
+      const prev = h('button', { class: 'btn small', type: 'button', 'aria-label': tr('Previous page'), disabled: standardPage === 0 ? '' : null }, tr('Previous'));
+      const next = h('button', { class: 'btn small', type: 'button', 'aria-label': tr('Next page'), disabled: standardPage >= pages - 1 ? '' : null }, tr('Next'));
+      prev.addEventListener('click', () => { if (standardPage > 0) { standardPage -= 1; draw(); } });
+      next.addEventListener('click', () => { if (standardPage < pages - 1) { standardPage += 1; draw(); } });
+      standardHost.append(h('div', { class: 'row' }, prev, h('span', { class: 'field-label' }, tr('Page {0} of {1}', [String(standardPage + 1), String(pages)])), next));
+    }
   };
 
   const drawPublished = () => {
@@ -727,13 +741,14 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   };
   standardTab.addEventListener('click', () => { mode = 'standard'; draw(); });
   publishedTab.addEventListener('click', () => { mode = 'published'; draw(); });
-  search.addEventListener('input', () => { query = search.value; draw(); });
+  search.addEventListener('input', () => { query = search.value; standardPage = 0; draw(); });
   categorySelect.addEventListener('change', () => {
     if (mode === 'standard') category = categorySelect.value; else publishedCategory = categorySelect.value;
+    standardPage = 0;
     draw();
   });
-  standardSelect.addEventListener('change', () => { standardFilter = standardSelect.value; draw(); });
-  familySelect.addEventListener('change', () => { familyId = familySelect.value; draw(); });
+  standardSelect.addEventListener('change', () => { standardFilter = standardSelect.value; standardPage = 0; draw(); });
+  familySelect.addEventListener('change', () => { familyId = familySelect.value; standardPage = 0; draw(); });
   publish.addEventListener('click', async () => { if (await publishDialog(app)) draw(); });
   importBtn.addEventListener('click', async () => { if (await importLibraryDialog(app)) draw(); });
   draw();

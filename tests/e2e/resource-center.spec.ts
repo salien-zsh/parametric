@@ -234,3 +234,24 @@ test('recently inserted families can be filtered', async ({ page }) => {
   expect(await page.evaluate(() => localStorage.getItem('parametric:library-recent'))).toContain('iso-4014');
   expect(errors).toEqual([]);
 });
+
+test('long size tables paginate and the search filters rows', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-4014');
+  await expect(dialog.getByText('Page 1 of 2')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Next page' }).click();
+  await expect(dialog.getByText('Page 2 of 2')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Previous page' }).click();
+  await expect(dialog.getByText('Page 1 of 2')).toBeVisible();
+
+  // A row match keeps its family and shows only matching sizes.
+  await dialog.getByRole('textbox', { name: 'Search the part library' }).fill('M6 × 20');
+  await expect(dialog.getByRole('combobox', { name: 'Library family' })).toHaveValue('iso-4014');
+  await expect(dialog.locator('tbody tr')).toHaveCount(1);
+  await expect(dialog.locator('tbody tr')).toContainText('M6 × 20');
+  expect(errors).toEqual([]);
+});

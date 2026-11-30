@@ -1,3 +1,4 @@
+- **Resource center pagination and row search**: long size tables show 20 rows per page with Previous/Next, and the search box matches designations/parameters, keeping the family that owns the matching row.
 - **Connection-aware Insert + Mate and recent families**: mate creation prefers the parts circular edges (actual connection axes) and falls back to component origins; inserted families are remembered and can be filtered with Recent only.
 - **Resource center tees and favorites**: EN 10253 equal tees (run plus right-plane branch) join the pipe fittings; families can be starred and the Standard Parts list filtered to Favorites only, with the choice saved locally.
 - **Resource center belt drives**: DIN 2211 V-belt drives (SPA/SPB sheaves) and ISO 13050 synchronous belt drives (T5/T10) add two-sheave power-transmission assemblies.

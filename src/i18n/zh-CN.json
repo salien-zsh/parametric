@@ -2195,5 +2195,10 @@
   "Run length": "主管长度",
   "Branch length": "支管长度",
   "Recent only": "仅最近使用",
-  "No matching geometry was found for the mate.": "未找到可用于配合的匹配几何。"
+  "No matching geometry was found for the mate.": "未找到可用于配合的匹配几何。",
+  "Previous page": "上一页",
+  "Next page": "下一页",
+  "Previous": "上一页",
+  "Next": "下一页",
+  "Page {0} of {1}": "第 {0}/{1} 页"
 }
