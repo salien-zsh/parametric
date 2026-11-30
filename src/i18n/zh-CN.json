@@ -2200,5 +2200,15 @@
   "Next page": "下一页",
   "Previous": "上一页",
   "Next": "下一页",
-  "Page {0} of {1}": "第 {0}/{1} 页"
+  "Page {0} of {1}": "第 {0}/{1} 页",
+  "Threaded Rod": "螺纹杆",
+  "Spring Washer": "弹簧垫圈",
+  "Taper Pin": "圆锥销",
+  "Set Screw": "紧定螺钉",
+  "Small diameter": "小端直径",
+  "Large diameter": "大端直径",
+  "Threaded rod, M3-M16, 1 m lengths.": "螺纹杆，M3–M16，1 米定尺。",
+  "Split spring washer, M3-M16.": "开口弹簧垫圈，M3–M16。",
+  "Taper pin, diameters 3-8 mm.": "圆锥销，直径 3–8 mm。",
+  "Hex socket set screw, M3-M8.": "内六角紧定螺钉，M3–M8。"
 }

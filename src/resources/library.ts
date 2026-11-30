@@ -440,6 +440,39 @@ export function makePipeTee(row: LibraryRow): PartDocument {
   return material(doc, 'Steel P235GH', 7850, '#8e9aa8');
 }
 
+export function makeThreadedRod(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L);
+  const doc = newDocument(`Threaded Rod ${row.designation}`);
+  return prism(doc, circleAt('tr', 0, 0, d / 2), L, 'Rod');
+}
+
+export function makeSpringWasher(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D = Number(row.params.D), s = Number(row.params.s);
+  const doc = newDocument(`Spring Washer ${row.designation}`);
+  // Split ring with a 340-degree sweep, like a helical spring washer's gap.
+  const profile = baseSketch('s1', polygon('sw', [[d / 2, 0], [D / 2, 0], [D / 2, s], [d / 2, s]]));
+  const revolve: Feature = { id: 'f1', name: tr("Washer"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 340, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Spring Steel', 7850, '#a7b0b8');
+}
+
+export function makeTaperPin(row: LibraryRow): PartDocument {
+  const d1 = Number(row.params.d1), d2 = Number(row.params.d2), L = Number(row.params.L);
+  const doc = newDocument(`Taper Pin ${row.designation}`);
+  const profile = baseSketch('s1', polygon('tp', [[0, 0], [d2 / 2, 0], [d1 / 2, L], [0, L]]));
+  const revolve: Feature = { id: 'f1', name: tr("Pin"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Steel', 7850, '#c2c8cf');
+}
+
+export function makeSetScrew(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L);
+  const doc = newDocument(`Set Screw ${row.designation}`);
+  return prism(doc, circleAt('ss', 0, 0, d / 2), L, 'Screw');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -555,6 +588,18 @@ const vbeltSizes: [string, number, number, number, number, number, number][] = [
 const teeSizes: [string, number, number, number, number][] = [
   ['DN15', 21.3, 2.8, 100, 32], ['DN20', 26.9, 2.8, 100, 38], ['DN25', 33.7, 3.2, 110, 45],
   ['DN32', 42.4, 3.2, 120, 55], ['DN40', 48.3, 3.5, 130, 60], ['DN50', 60.3, 3.6, 150, 75],
+];
+const rodSizes: [number, number][] = [
+  [3, 1000], [4, 1000], [5, 1000], [6, 1000], [8, 1000], [10, 1000], [12, 1000], [16, 1000],
+];
+const springWasherSizes: [number, number, number][] = [
+  [3, 5.5, 0.6], [4, 7, 0.8], [5, 8, 1], [6, 10, 1.2], [8, 13, 1.5], [10, 16, 2], [12, 18, 2.5], [16, 24, 3],
+];
+const taperPinSizes: [number, number, number][] = [
+  [3, 4, 20], [4, 5, 25], [5, 6, 30], [6, 8, 40], [8, 10, 50],
+];
+const setScrewSizes: [number, number[]][] = [
+  [3, [6, 8, 10]], [4, [8, 10, 12]], [5, [10, 12, 16]], [6, [12, 16, 20]], [8, [16, 20, 25]],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1023,6 +1068,48 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: teeSizes.map(([designation, d, t, L, B]) => ({ designation, params: { d, t, L, B } })),
     make: makePipeTee,
+  },
+  {
+    id: 'din-976-rod', category: tr('Fasteners'), standard: 'DIN 976', name: tr('Threaded Rod'),
+    description: tr('Threaded rod, M3-M16, 1 m lengths.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: rodSizes.map(([d, L]) => ({ designation: 'M' + d, params: { d, L } })),
+    make: makeThreadedRod,
+  },
+  {
+    id: 'din-127-spring-washer', category: tr('Fasteners'), standard: 'DIN 127', name: tr('Spring Washer'),
+    description: tr('Split spring washer, M3-M16.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'D', label: tr('Outer diameter'), kind: 'length' },
+      { key: 's', label: tr('Thickness'), kind: 'length' },
+    ],
+    rows: springWasherSizes.map(([d, D, s]) => ({ designation: 'M' + d, params: { d, D, s } })),
+    make: makeSpringWasher,
+  },
+  {
+    id: 'iso-2339-taper-pin', category: tr('Pins'), standard: 'ISO 2339', name: tr('Taper Pin'),
+    description: tr('Taper pin, diameters 3-8 mm.'),
+    params: [
+      { key: 'd1', label: tr('Small diameter'), kind: 'length' },
+      { key: 'd2', label: tr('Large diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: taperPinSizes.map(([d1, d2, L]) => ({ designation: `Ø${d1}–${d2} × ${L}`, params: { d1, d2, L } })),
+    make: makeTaperPin,
+  },
+  {
+    id: 'iso-4026-set-screw', category: tr('Fasteners'), standard: 'ISO 4026', name: tr('Set Screw'),
+    description: tr('Hex socket set screw, M3-M8.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: setScrewSizes.flatMap(([d, lengths]) => lengths.map((L) => ({ designation: 'M' + d + ' x ' + L, params: { d, L } }))),
+    make: makeSetScrew,
   },
 ];
 
