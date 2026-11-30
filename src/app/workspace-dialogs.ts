@@ -1,6 +1,6 @@
 // Project manager, parameter configurations and reusable part library.
 
-import type { ParameterConfiguration, PartDocument } from '../model/types';
+import type { AssemblyJoint, ParameterConfiguration, PartDocument } from '../model/types';
 import { configurationVariables } from '../model/document';
 import { uniqueId } from '../model/ids';
 import { evaluateVariables } from '../model/expr';
@@ -572,15 +572,33 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       const insert = h('button', { class: 'btn small', type: 'button' }, icon('open', 14), tr("Insert as Copy"));
       insert.addEventListener('click', () => { void openCopy(family.make(row), `${family.name} ${row.designation}`); });
       const toAssembly = app.isAssembly ? h('button', { class: 'btn small', type: 'button' }, icon('part', 14), tr("Insert into Assembly")) : null;
+      const mateAssembly = app.isAssembly && (app.store.doc.components ?? []).length > 0 ? h('button', { class: 'btn small', type: 'button' }, icon('relation', 14), tr("Insert + Mate")) : null;
       toAssembly?.addEventListener('click', () => {
         const doc = family.make(row);
         closeDialog?.(null);
         files.insertPartDocument(doc, `${family.name} ${row.designation}`);
       });
+      mateAssembly?.addEventListener('click', () => {
+        const doc = family.make(row);
+        closeDialog?.(null);
+        files.insertPartDocument(doc, family.name + ' ' + row.designation);
+        // Align the new component's Z axis with the reference component.
+        const components = app.store.doc.components ?? [];
+        const b = components[components.length - 1];
+        const a = components.find((c) => c.id !== b?.id && c.fixed) ?? components.find((c) => c.id !== b?.id);
+        if (!b || !a || b.fixed) return;
+        const draft: AssemblyJoint = { id: app.store.nextId('j'), name: tr("Joint"), type: 'rigid', component: b.id, relativeTo: a.id, axis: 'z', value: 0, min: -180, max: 180 };
+        void import('./assembly').then(({ geometryJoint }) => setTimeout(() => {
+          const made = geometryJoint(app, { a: a.id, b: b.id }, 'origin', 'origin', draft, true);
+          if ('error' in made) { toast({ kind: 'warning', message: made.error }); return; }
+          app.addGeometryJoint(made.result.joint, made.result.placement);
+          toast({ kind: 'success', message: tr('Mated the inserted part to the assembly.') });
+        }, 400)).catch((e) => toast({ kind: 'error', message: (e as Error).message }));
+      });
       body.append(h('tr', {},
         h('td', {}, row.designation),
         ...family.params.map((p) => h('td', { class: 'num' }, String(row.params[p.key] ?? '—'))),
-        h('td', {}, insert, toAssembly ? ' ' : null, toAssembly),
+        h('td', {}, insert, toAssembly ? ' ' : null, toAssembly, mateAssembly ? ' ' : null, mateAssembly),
       ));
     }
     table.append(body);
