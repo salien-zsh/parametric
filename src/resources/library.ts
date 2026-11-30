@@ -296,6 +296,43 @@ export function makeShaftCollar(row: LibraryRow): PartDocument {
   return prism(doc, [...circleAt('co', 0, 0, D / 2), ...circleAt('ci', 0, 0, d / 2)], B, 'Collar', '#b08a56');
 }
 
+export function makeSpurGear(row: LibraryRow): PartDocument {
+  const module = Number(row.params.m), teeth = Number(row.params.z), width = Number(row.params.b), bore = Number(row.params.d);
+  const doc = newDocument(`Spur Gear ${row.designation}`);
+  const gear: Feature = {
+    id: 'f1', name: tr("Gear"), type: 'spurGear', module, teeth, pressureAngle: 20, faceWidth: width, bore,
+    hubDiameter: 0, hubLength: 0, material: 'Steel', power: 1, speed: 100, serviceFactor: 1,
+  };
+  doc.features = [gear];
+  doc.nextId = 10;
+  return material(doc, 'Steel 42CrMo4', 7850, '#9aa3ad');
+}
+
+export function makeSprocket(row: LibraryRow): PartDocument {
+  const pitch = Number(row.params.pitch), teeth = Number(row.params.z), roller = Number(row.params.roller);
+  const width = Number(row.params.b), bore = Number(row.params.d);
+  const doc = newDocument(`Sprocket ${row.designation}`);
+  const sprocket: Feature = {
+    id: 'f1', name: tr("Sprocket"), type: 'sprocket', pitch, teeth, rollerDiameter: roller, toothWidth: width,
+    bore, hubDiameter: 0, hubLength: 0, material: 'Steel', power: 1, speed: 100, serviceFactor: 1,
+  };
+  doc.features = [sprocket];
+  doc.nextId = 10;
+  return material(doc, 'Steel C45', 7850, '#b08a56');
+}
+
+export function makeSteppedShaft(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L), chamfer = Number(row.params.chamfer);
+  const doc = newDocument(`Shaft ${row.designation}`);
+  const shaft: Feature = {
+    id: 'f1', name: tr("Shaft"), type: 'shaft', segments: [{ diameter: d, length: L }], endChamfer: chamfer, keyway: null,
+    material: 'Steel C45', power: 1, speed: 100, serviceFactor: 1, allowableShear: 120,
+  };
+  doc.features = [shaft];
+  doc.nextId = 10;
+  return material(doc, 'Steel C45', 7850, '#9aa3ad');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -372,6 +409,17 @@ const unequalAngleSizes: [number, number, number][] = [
 ];
 const collarSizes: [number, number, number][] = [
   [10, 20, 10], [12, 22, 10], [15, 25, 12], [20, 32, 14], [25, 40, 16], [30, 45, 16], [40, 60, 20],
+];
+const gearSizes: [number, number, number, number][] = [
+  [1, 20, 15, 8], [1, 30, 15, 10], [1.5, 24, 20, 10], [1.5, 30, 20, 12], [2, 20, 25, 12],
+  [2, 30, 25, 15], [2, 40, 25, 15], [2.5, 25, 30, 18], [2.5, 40, 30, 20], [3, 30, 35, 20],
+];
+const sprocketSizes: [number, number, string, number[]][] = [
+  [9.525, 6.35, '06B', [15, 19, 25, 30]],
+  [12.7, 7.75, '08B', [15, 19, 25, 30]],
+];
+const shaftSizes: [number, number, number][] = [
+  [10, 40, 1], [12, 50, 1], [16, 60, 1.5], [20, 80, 1.5], [25, 100, 2], [30, 120, 2], [40, 150, 2.5],
 ];
 
 export const LIBRARY_FAMILIES: LibraryFamily[] = [
@@ -687,6 +735,44 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: collarSizes.map(([d, D, B]) => ({ designation: `Ø${d}`, params: { d, D, B } })),
     make: makeShaftCollar,
+  },
+  {
+    id: 'iso-54-gear', category: tr("Power Transmission"), standard: 'ISO 54', name: tr("Spur Gear"),
+    description: tr("Standard spur gear, modules 1–3 and 20–40 teeth."),
+    params: [
+      { key: 'm', label: tr("Module"), kind: 'length' },
+      { key: 'z', label: tr("Teeth"), kind: 'count' },
+      { key: 'b', label: tr("Face width"), kind: 'length' },
+      { key: 'd', label: tr("Bore diameter"), kind: 'length' },
+    ],
+    rows: gearSizes.map(([m, z, b, d]) => ({ designation: `m${m} z${z}`, params: { m, z, b, d } })),
+    make: makeSpurGear,
+  },
+  {
+    id: 'iso-606-sprocket', category: tr("Power Transmission"), standard: 'ISO 606', name: tr("Chain Sprocket"),
+    description: tr("Roller chain sprocket, 06B and 08B, 15–30 teeth."),
+    params: [
+      { key: 'pitch', label: tr("Chain pitch"), kind: 'length' },
+      { key: 'z', label: tr("Teeth"), kind: 'count' },
+      { key: 'roller', label: tr("Roller diameter"), kind: 'length' },
+      { key: 'b', label: tr("Tooth width"), kind: 'length' },
+      { key: 'd', label: tr("Bore diameter"), kind: 'length' },
+    ],
+    rows: sprocketSizes.flatMap(([pitch, roller, code, teeth]) => teeth.map((z) => ({
+      designation: `${code} z${z}`, params: { pitch, z, roller, b: pitch < 12 ? 5.3 : 7.2, d: z < 20 ? 10 : z < 25 ? 12 : 15 },
+    }))),
+    make: makeSprocket,
+  },
+  {
+    id: 'iso-775-shaft', category: tr("Shaft Parts"), standard: 'ISO 775', name: tr("Stepped Shaft"),
+    description: tr("Plain cylindrical shaft segment with end chamfers, 10–40 mm."),
+    params: [
+      { key: 'd', label: tr("Diameter"), kind: 'length' },
+      { key: 'L', label: tr("Length"), kind: 'length' },
+      { key: 'chamfer', label: tr("End chamfer"), kind: 'length' },
+    ],
+    rows: shaftSizes.map(([d, L, chamfer]) => ({ designation: `Ø${d} × ${L}`, params: { d, L, chamfer } })),
+    make: makeSteppedShaft,
   },
 ];
 

@@ -124,3 +124,21 @@ test('a CSV family can be imported and inserted', async ({ page }) => {
   expect(doc.stored).toContain('Shop Bolts');
   expect(errors).toEqual([]);
 });
+
+test('the resource center inserts a spur gear', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Power Transmission');
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-54-gear');
+  await dialog.locator('tbody tr').filter({ hasText: 'm2 z30' }).getByRole('button', { name: 'Insert as Copy' }).click();
+  const doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('Spur Gear');
+  expect(doc.types).toContain('spurGear');
+  expect(errors).toEqual([]);
+});

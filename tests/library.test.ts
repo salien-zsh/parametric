@@ -161,3 +161,15 @@ describe('CSV user libraries', () => {
     expect(parseCsvFamily('designation,d\nM8,8\n', template).error).toBeTruthy();
   });
 });
+
+describe('transmission and shaft families', () => {
+  it('builds a spur gear, sprocket and stepped shaft from their tables', async () => {
+    for (const id of ['iso-54-gear', 'iso-606-sprocket', 'iso-775-shaft']) {
+      const family = LIBRARY_FAMILIES.find((f) => f.id === id)!;
+      const builder = new ModelBuilder();
+      const result = await builder.build(req(family.make(family.rows[0]).features));
+      expect(result.status.every((s) => s.ok), id).toBe(true);
+      expect(builder.massProperties()!.volume, id).toBeGreaterThan(0);
+    }
+  });
+});

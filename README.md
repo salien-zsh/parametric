@@ -1,3 +1,4 @@
+- **Resource center power transmission**: ISO 54 spur gears (modules 1–3, 20–40 teeth), ISO 606 06B/08B chain sprockets and ISO 775 stepped shafts join the catalogue and use the existing transmission generators.
 - **Insert + Mate**: with an assembly open and one component placed, a standard-part row offers Insert + Mate, which inserts the generated part and creates a rigid Z-axis joint to the first component.
 - **CSV user libraries**: Resource Center > Import CSV maps a CSV table onto an existing family (designation + parameter columns), registers it as a user family in localStorage and makes its rows insertable like the built-ins.
 - **Resource center pipes/structural/shafts**: EN 1092-1 pipe flanges, EN 10216 steel pipes, IPE I-beams, HEB H-beams, unequal angles and DIN 705 shaft collars join the catalog; I-beam, unequal-angle and pipe volumes are asserted from their tables.
