@@ -1,3 +1,4 @@
+- **Resource center valves**: EN 1171 flanged rising-stem gate valves (DN15-DN50) revolve the flanged body about the flow axis and add a stem and hollow handwheel.
 - **Resource center rods and pins**: DIN 976 threaded rods, DIN 127 spring washers, ISO 2339 taper pins and ISO 4026 set screws join the fasteners and pins categories.
 - **Resource center pagination and row search**: long size tables show 20 rows per page with Previous/Next, and the search box matches designations/parameters, keeping the family that owns the matching row.
 - **Connection-aware Insert + Mate and recent families**: mate creation prefers the parts circular edges (actual connection axes) and falls back to component origins; inserted families are remembered and can be filtered with Recent only.

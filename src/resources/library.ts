@@ -473,6 +473,29 @@ export function makeSetScrew(row: LibraryRow): PartDocument {
   return prism(doc, circleAt('ss', 0, 0, d / 2), L, 'Screw');
 }
 
+export function makeGateValve(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L), b = Number(row.params.b);
+  const rF = Number(row.params.rF), rB = Number(row.params.rB);
+  const stemD = Number(row.params.stemD), stemH = Number(row.params.stemH);
+  const wheelD = Number(row.params.wheelD), wheelT = Number(row.params.wheelT);
+  const doc = newDocument(`Gate Valve ${row.designation}`);
+  // Flanged body: an annular radial section revolved about the flow axis (X).
+  const body = baseSketch('s1', polygon('gv', [
+    [0, d / 2], [0, rF], [b, rF], [b, rB], [L - b, rB], [L - b, rF], [L, rF], [L, d / 2],
+  ]));
+  const shell: Feature = { id: 'f1', name: tr("Body"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'x' }, end: 'blind', angle: 360, flip: false, thin: null };
+  const stemPlane: Feature = { id: 'p1', name: tr("Stem plane"), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: rB, flip: false };
+  const stem = baseSketch('s2', circleAt('gs', L / 2, 0, stemD / 2), { kind: 'feature', id: 'p1' });
+  const stemFeature: Feature = { id: 'f2', name: tr("Stem"), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: stemH, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const wheelPlane: Feature = { id: 'p2', name: tr("Wheel plane"), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: rB + stemH, flip: false };
+  const rim = Math.max(1, wheelD * 0.12);
+  const wheel = baseSketch('s3', [...circleAt('gw', L / 2, 0, wheelD / 2), ...circleAt('gwi', L / 2, 0, wheelD / 2 - rim)], { kind: 'feature', id: 'p2' });
+  const wheelFeature: Feature = { id: 'f3', name: tr("Handwheel"), type: 'extrude', sketch: 's3', cut: false, end: 'blind', depth: wheelT, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [body, shell, stemPlane, stem, stemFeature, wheelPlane, wheel, wheelFeature];
+  doc.nextId = 20;
+  return material(doc, 'Cast Steel', 7850, '#7d8791');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -600,6 +623,11 @@ const taperPinSizes: [number, number, number][] = [
 ];
 const setScrewSizes: [number, number[]][] = [
   [3, [6, 8, 10]], [4, [8, 10, 12]], [5, [10, 12, 16]], [6, [12, 16, 20]], [8, [16, 20, 25]],
+];
+const gateSizes: [string, number, number, number, number, number, number, number, number, number][] = [
+  ['DN15', 21.3, 130, 14, 47.5, 25, 10, 70, 80, 6], ['DN20', 26.9, 150, 16, 52.5, 28, 10, 75, 90, 6],
+  ['DN25', 33.7, 160, 16, 57.5, 32, 12, 85, 100, 8], ['DN32', 42.4, 180, 18, 70, 38, 12, 95, 120, 8],
+  ['DN40', 48.3, 200, 18, 75, 42, 14, 105, 130, 8], ['DN50', 60.3, 230, 20, 82.5, 50, 16, 120, 150, 10],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1110,6 +1138,23 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: setScrewSizes.flatMap(([d, lengths]) => lengths.map((L) => ({ designation: 'M' + d + ' x ' + L, params: { d, L } }))),
     make: makeSetScrew,
+  },
+  {
+    id: 'en-1171-gate-valve', category: tr('Valves'), standard: 'EN 1171', name: tr('Gate Valve'),
+    description: tr('Flanged rising-stem gate valve with handwheel, DN15-DN50.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'L', label: tr('Face to face'), kind: 'length' },
+      { key: 'b', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'rF', label: tr('Flange radius'), kind: 'length' },
+      { key: 'rB', label: tr('Body radius'), kind: 'length' },
+      { key: 'stemD', label: tr('Stem diameter'), kind: 'length' },
+      { key: 'stemH', label: tr('Stem height'), kind: 'length' },
+      { key: 'wheelD', label: tr('Handwheel diameter'), kind: 'length' },
+      { key: 'wheelT', label: tr('Handwheel thickness'), kind: 'length' },
+    ],
+    rows: gateSizes.map(([designation, d, L, b, rF, rB, stemD, stemH, wheelD, wheelT]) => ({ designation, params: { d, L, b, rF, rB, stemD, stemH, wheelD, wheelT } })),
+    make: makeGateValve,
   },
 ];
 

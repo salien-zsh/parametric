@@ -255,3 +255,21 @@ test('long size tables paginate and the search filters rows', async ({ page }) =
   await expect(dialog.locator('tbody tr')).toContainText('M6 × 20');
   expect(errors).toEqual([]);
 });
+
+test('the resource center inserts a gate valve', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Valves');
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('en-1171-gate-valve');
+  await dialog.locator('tbody tr').filter({ hasText: 'DN25' }).getByRole('button', { name: 'Insert as Copy' }).click();
+  const doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('Gate Valve');
+  expect(doc.types).toContain('revolve');
+  expect(errors).toEqual([]);
+});

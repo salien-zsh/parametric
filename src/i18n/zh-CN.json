@@ -2210,5 +2210,15 @@
   "Threaded rod, M3-M16, 1 m lengths.": "螺纹杆，M3–M16，1 米定尺。",
   "Split spring washer, M3-M16.": "开口弹簧垫圈，M3–M16。",
   "Taper pin, diameters 3-8 mm.": "圆锥销，直径 3–8 mm。",
-  "Hex socket set screw, M3-M8.": "内六角紧定螺钉，M3–M8。"
+  "Hex socket set screw, M3-M8.": "内六角紧定螺钉，M3–M8。",
+  "Valves": "阀门",
+  "Gate Valve": "闸阀",
+  "Face to face": "结构长度",
+  "Flange radius": "法兰半径",
+  "Body radius": "阀体半径",
+  "Stem diameter": "阀杆直径",
+  "Stem height": "阀杆高度",
+  "Handwheel diameter": "手轮直径",
+  "Handwheel thickness": "手轮厚度",
+  "Flanged rising-stem gate valve with handwheel, DN15-DN50.": "法兰连接明杆闸阀（带手轮），公称直径 15–50。"
 }
