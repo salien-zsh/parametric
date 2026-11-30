@@ -142,3 +142,27 @@ test('the resource center inserts a spur gear', async ({ page }) => {
   expect(doc.types).toContain('spurGear');
   expect(errors).toEqual([]);
 });
+
+test('an imported CSV family can be deleted again', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('button', { name: 'Import CSV' }).click();
+  const importDialog = page.getByRole('dialog', { name: 'Import CSV Library' });
+  await importDialog.getByRole('textbox', { name: 'Library family name' }).fill('Temp Bolts');
+  await importDialog.getByRole('combobox', { name: 'CSV template' }).selectOption('iso-4014');
+  await importDialog.locator('input[type=file]').setInputFiles({
+    name: 'temp.csv', mimeType: 'text/csv', buffer: Buffer.from('designation,d,L,s,k\nM6 x 20,6,20,10,4\n'),
+  });
+  await importDialog.getByRole('button', { name: 'Import' }).click();
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+  await family.selectOption({ label: 'ISO 4014 — Temp Bolts' });
+  await dialog.getByRole('button', { name: 'Delete Family' }).click();
+  const confirm = page.getByRole('dialog', { name: 'Delete Library Family' });
+  await confirm.getByRole('button', { name: 'Delete' }).click();
+  await expect(dialog.getByRole('option', { name: 'ISO 4014 — Temp Bolts' })).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('parametric:user-library'))).not.toContain('Temp Bolts');
+  expect(errors).toEqual([]);
+});

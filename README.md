@@ -1,3 +1,4 @@
+- **Resource center fittings/couplings and user families**: EN 10253 90-degree elbows and DIN 808 rigid coupling sleeves join the catalogue; imported CSV families can be deleted again from the family header.
 - **Resource center power transmission**: ISO 54 spur gears (modules 1–3, 20–40 teeth), ISO 606 06B/08B chain sprockets and ISO 775 stepped shafts join the catalogue and use the existing transmission generators.
 - **Insert + Mate**: with an assembly open and one component placed, a standard-part row offers Insert + Mate, which inserts the generated part and creates a rigid Z-axis joint to the first component.
 - **CSV user libraries**: Resource Center > Import CSV maps a CSV table onto an existing family (designation + parameter columns), registers it as a user family in localStorage and makes its rows insertable like the built-ins.

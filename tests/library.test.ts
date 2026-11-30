@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import init from 'replicad-opencascadejs';
 import { ModelBuilder } from '../src/kernel/build';
 import { setOc } from '../src/kernel/occ';
-import { LIBRARY_FAMILIES, addUserFamily, findFamily, parseCsvFamily } from '../src/resources/library';
+import { LIBRARY_FAMILIES, addUserFamily, findFamily, parseCsvFamily, removeUserFamily } from '../src/resources/library';
 import { req } from './helpers';
 
 beforeAll(async () => {
@@ -171,5 +171,16 @@ describe('transmission and shaft families', () => {
       expect(result.status.every((s) => s.ok), id).toBe(true);
       expect(builder.massProperties()!.volume, id).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('user family management', () => {
+  it('removes an imported family and its persisted row list', () => {
+    const template = LIBRARY_FAMILIES.find((f) => f.id === 'iso-4014')!;
+    const parsed = parseCsvFamily('designation,d,L,s,k\nM6 x 20,6,20,10,4\n', template);
+    const family = addUserFamily({ name: 'Temp Bolts', standard: 'TMP', category: template.category, templateId: template.id, rows: parsed.rows })!;
+    expect(findFamily(family.id)).toBeTruthy();
+    expect(removeUserFamily(family.id)).toBe(true);
+    expect(findFamily(family.id)).toBeUndefined();
   });
 });

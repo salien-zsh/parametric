@@ -12,7 +12,7 @@ import {
   readResource, renameLocalProject, resourceEntries, setActiveProject, setLocalProjectAutoSave, setLocalProjectPath,
   type PublishResourceInput,
 } from '../platform/workspace-library';
-import { LIBRARY_FAMILIES, addUserFamily, familiesFor, findFamily, libraryCategories, parseCsvFamily } from '../resources/library';
+import { LIBRARY_FAMILIES, addUserFamily, familiesFor, findFamily, libraryCategories, parseCsvFamily, removeUserFamily } from '../resources/library';
 import { h } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { confirmDialog, promptDialog, showDialog, toast } from '../ui/overlay';
@@ -561,6 +561,16 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       return;
     }
     standardHost.append(h('p', {}, `${family.standard} · ${family.description}`));
+    if (family.id.startsWith('user-')) {
+      const del = h('button', { class: 'btn danger small', type: 'button' }, icon('trash', 14), tr('Delete Family'));
+      del.addEventListener('click', async () => {
+        if (!(await confirmDialog(tr('Delete Library Family'), tr('Delete the imported family "{0}"?', [family.name]), tr('Delete'), true, app.documentSignal))) return;
+        removeUserFamily(family.id);
+        familyId = LIBRARY_FAMILIES[0].id;
+        draw();
+      });
+      standardHost.append(del);
+    }
     const sampleRow = family.rows[0];
     const points = sampleRow && family.connectionPoints ? family.connectionPoints(sampleRow) : [];
     if (points.length) standardHost.append(h('p', { class: 'field-label' }, tr("{0} connection point(s): {1}", [points.length, points.map((p) => p.name).join(', ')])));

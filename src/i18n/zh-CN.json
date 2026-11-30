@@ -2165,5 +2165,12 @@
   "Stepped Shaft": "阶梯轴",
   "Standard spur gear, modules 1–3 and 20–40 teeth.": "标准直齿轮，模数 1–3，齿数 20–40。",
   "Roller chain sprocket, 06B and 08B, 15–30 teeth.": "滚子链链轮，06B/08B，齿数 15–30。",
-  "Plain cylindrical shaft segment with end chamfers, 10–40 mm.": "带端部倒角的圆柱轴段，直径 10–40 mm。"
+  "Plain cylindrical shaft segment with end chamfers, 10–40 mm.": "带端部倒角的圆柱轴段，直径 10–40 mm。",
+  "Pipe Elbow 90°": "90° 弯头",
+  "Rigid Coupling": "刚性联轴器",
+  "Delete Family": "删除族",
+  "Delete Library Family": "删除库族",
+  "Long-radius 90° butt-weld elbow, DN15–DN50.": "长半径 90° 对焊弯头，公称直径 15–50。",
+  "Rigid shaft coupling sleeve, bore 10–40 mm.": "刚性轴套联轴器，内径 10–40 mm。",
+  "Delete the imported family \"{0}\"?": "删除导入的族“{0}”？"
 }

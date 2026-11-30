@@ -333,6 +333,23 @@ export function makeSteppedShaft(row: LibraryRow): PartDocument {
   return material(doc, 'Steel C45', 7850, '#9aa3ad');
 }
 
+export function makePipeElbow(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), t = Number(row.params.t), R = Number(row.params.R);
+  const doc = newDocument(`Pipe Elbow ${row.designation}`);
+  // A curved tube: the annular pipe section at the bend radius revolved 90°.
+  const profile = baseSketch('s1', [...circleAt('eo', R, 0, d / 2), ...circleAt('ei', R, 0, d / 2 - t)]);
+  const revolve: Feature = { id: 'f1', name: tr("Elbow"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 90, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Steel P235GH', 7850, '#8e9aa8');
+}
+
+export function makeCouplingSleeve(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D = Number(row.params.D), L = Number(row.params.L);
+  const doc = newDocument(`Coupling ${row.designation}`);
+  return prism(doc, [...circleAt('ko', 0, 0, D / 2), ...circleAt('ki', 0, 0, d / 2)], L, 'Coupling', '#8f99a5');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -420,6 +437,13 @@ const sprocketSizes: [number, number, string, number[]][] = [
 ];
 const shaftSizes: [number, number, number][] = [
   [10, 40, 1], [12, 50, 1], [16, 60, 1.5], [20, 80, 1.5], [25, 100, 2], [30, 120, 2], [40, 150, 2.5],
+];
+const elbowSizes: [string, number, number, number][] = [
+  ['DN15', 21.3, 2.8, 32], ['DN20', 26.9, 2.8, 40], ['DN25', 33.7, 3.2, 50], ['DN32', 42.4, 3.2, 64],
+  ['DN40', 48.3, 3.5, 72], ['DN50', 60.3, 3.6, 90],
+];
+const couplingSizes: [number, number, number][] = [
+  [10, 20, 40], [12, 24, 45], [15, 30, 50], [20, 40, 60], [25, 50, 70], [30, 58, 80], [40, 75, 100],
 ];
 
 export const LIBRARY_FAMILIES: LibraryFamily[] = [
@@ -774,6 +798,28 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     rows: shaftSizes.map(([d, L, chamfer]) => ({ designation: `Ø${d} × ${L}`, params: { d, L, chamfer } })),
     make: makeSteppedShaft,
   },
+  {
+    id: 'en-10253-elbow', category: tr("Pipe Fittings"), standard: 'EN 10253-1', name: tr("Pipe Elbow 90°"),
+    description: tr("Long-radius 90° butt-weld elbow, DN15–DN50."),
+    params: [
+      { key: 'd', label: tr("Outer diameter"), kind: 'length' },
+      { key: 't', label: tr("Wall thickness"), kind: 'length' },
+      { key: 'R', label: tr("Bend radius"), kind: 'length' },
+    ],
+    rows: elbowSizes.map(([designation, d, t, R]) => ({ designation, params: { d, t, R } })),
+    make: makePipeElbow,
+  },
+  {
+    id: 'din-808-coupling', category: tr("Power Transmission"), standard: 'DIN 808', name: tr("Rigid Coupling"),
+    description: tr("Rigid shaft coupling sleeve, bore 10–40 mm."),
+    params: [
+      { key: 'd', label: tr("Bore diameter"), kind: 'length' },
+      { key: 'D', label: tr("Outer diameter"), kind: 'length' },
+      { key: 'L', label: tr("Length"), kind: 'length' },
+    ],
+    rows: couplingSizes.map(([d, D, L]) => ({ designation: `Ø${d} × ${L}`, params: { d, D, L } })),
+    make: makeCouplingSleeve,
+  },
 ];
 
 /** Standard connection points derived from one row's dimensions. */
@@ -937,4 +983,13 @@ export function parseCsvFamily(text: string, template: LibraryFamily): { rows: L
   }
   if (!rows.length) return { rows: [], error: tr("No valid rows were found in the CSV") };
   return { rows, error: null };
+}
+
+/** Removes an imported user family and updates the persisted list. */
+export function removeUserFamily(id: string): boolean {
+  const index = LIBRARY_FAMILIES.findIndex((f) => f.id === id && f.id.startsWith('user-'));
+  if (index < 0) return false;
+  LIBRARY_FAMILIES.splice(index, 1);
+  persistUserFamilies();
+  return true;
 }
