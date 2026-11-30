@@ -427,6 +427,19 @@ export function makeSyncBeltDrive(row: LibraryRow): PartDocument {
   return material(doc, 'Rubber / Aluminium', 1600, '#4a4d52');
 }
 
+export function makePipeTee(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), t = Number(row.params.t), L = Number(row.params.L), B = Number(row.params.B);
+  const doc = newDocument(`Pipe Tee ${row.designation}`);
+  const main = baseSketch('s1', [...circleAt('to', 0, 0, d / 2), ...circleAt('ti', 0, 0, d / 2 - t)]);
+  const run: Feature = { id: 'f1', name: tr("Run"), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  // The branch leaves along +X at the middle of the run (Right-plane local u = -L/2).
+  const branchSketch = baseSketch('s2', [...circleAt('bo', -L / 2, 0, d / 2), ...circleAt('bi', -L / 2, 0, d / 2 - t)], { kind: 'base', plane: 'right' });
+  const branch: Feature = { id: 'f2', name: tr("Branch"), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: B, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [main, run, branchSketch, branch];
+  doc.nextId = 10;
+  return material(doc, 'Steel P235GH', 7850, '#8e9aa8');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -538,6 +551,10 @@ const bevelSizes: [number, number, number, number, number][] = [
 const vbeltSizes: [string, number, number, number, number, number, number][] = [
   ['SPA 80/160', 80, 160, 400, 25, 8, 2], ['SPA 90/180', 90, 180, 450, 25, 8, 2],
   ['SPA 100/200', 100, 200, 500, 25, 8, 2], ['SPB 140/280', 140, 280, 630, 48, 10, 3], ['SPB 180/355', 180, 355, 800, 48, 10, 3],
+];
+const teeSizes: [string, number, number, number, number][] = [
+  ['DN15', 21.3, 2.8, 100, 32], ['DN20', 26.9, 2.8, 100, 38], ['DN25', 33.7, 3.2, 110, 45],
+  ['DN32', 42.4, 3.2, 120, 55], ['DN40', 48.3, 3.5, 130, 60], ['DN50', 60.3, 3.6, 150, 75],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -994,6 +1011,18 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: syncbeltSizes.map(([designation, pitch, p1, p2, c, bw, bt]) => ({ designation, params: { pitch, p1, p2, c, bw, bt } })),
     make: makeSyncBeltDrive,
+  },
+  {
+    id: 'en-10253-tee', category: tr('Pipe Fittings'), standard: 'EN 10253-1', name: tr('Pipe Tee'),
+    description: tr('Equal tee, DN15-DN50, main run and branch with the same bore.'),
+    params: [
+      { key: 'd', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'L', label: tr('Run length'), kind: 'length' },
+      { key: 'B', label: tr('Branch length'), kind: 'length' },
+    ],
+    rows: teeSizes.map(([designation, d, t, L, B]) => ({ designation, params: { d, t, L, B } })),
+    make: makePipeTee,
   },
 ];
 

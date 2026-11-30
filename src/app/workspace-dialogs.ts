@@ -14,6 +14,7 @@ import {
 } from '../platform/workspace-library';
 import { LIBRARY_FAMILIES, addUserFamily, familiesFor, findFamily, libraryCategories, parseCsvFamily, removeUserFamily } from '../resources/library';
 import { h } from '../ui/dom';
+import { checkbox } from './pm';
 import { icon } from '../ui/icons';
 import { confirmDialog, promptDialog, showDialog, toast } from '../ui/overlay';
 import type { App } from './app';
@@ -514,6 +515,10 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   let publishedCategory = '';
   let familyId = LIBRARY_FAMILIES[0].id;
   let standardFilter = '';
+  let favoritesOnly = false;
+  const FAV_KEY = 'parametric:library-favorites';
+  const favorites = (() => { try { const v = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); return new Set<string>(Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []); } catch { return new Set<string>(); } })();
+  const saveFavorites = () => { try { localStorage.setItem(FAV_KEY, JSON.stringify([...favorites])); } catch { /* storage unavailable */ } };
   let closeDialog: ((value: string | null) => void) | null = null;
   const search = h('input', { class: 'input', placeholder: tr("Search the part library"), 'aria-label': tr("Search the part library") }) as HTMLInputElement;
   const standardTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'true' }, tr("Standard Parts"));
@@ -523,6 +528,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   const familySelect = h('select', { class: 'input', 'aria-label': tr("Library family") }) as HTMLSelectElement;
   const publish = h('button', { class: 'btn primary small', type: 'button' }, icon('plus', 14), tr("Publish Current Part"));
   const importBtn = h('button', { class: 'btn small', type: 'button' }, icon('upload', 14), tr("Import CSV"));
+  const favoritesBox = checkbox(tr("Favorites only"), false, (v) => { favoritesOnly = v; draw(); });
   const standardHost = h('div');
   const publishedHost = h('div');
 
@@ -548,6 +554,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     standardSelect.value = standardFilter;
     const q = query.trim().toLowerCase();
     const families = familiesFor(category)
+      .filter((f) => !favoritesOnly || favorites.has(f.id))
       .filter((f) => !standardFilter || f.standard === standardFilter)
       .filter((f) => !q || `${f.name} ${f.standard} ${f.description}`.toLowerCase().includes(q));
     familySelect.textContent = '';
@@ -561,6 +568,13 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       return;
     }
     standardHost.append(h('p', {}, `${family.standard} · ${family.description}`));
+    const star = h('button', { class: 'btn small', type: 'button', 'aria-label': favorites.has(family.id) ? tr('Remove from favorites') : tr('Add to favorites') }, favorites.has(family.id) ? '★' : '☆');
+    star.addEventListener('click', () => {
+      if (favorites.has(family.id)) favorites.delete(family.id); else favorites.add(family.id);
+      saveFavorites();
+      draw();
+    });
+    standardHost.append(star);
     if (family.id.startsWith('user-')) {
       const del = h('button', { class: 'btn danger small', type: 'button' }, icon('trash', 14), tr('Delete Family'));
       del.addEventListener('click', async () => {
@@ -672,6 +686,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     standardSelect.hidden = !standard;
     publish.hidden = standard;
     importBtn.hidden = !standard;
+    favoritesBox.hidden = !standard;
     if (standard) drawStandard();
     else drawPublished();
     standardHost.hidden = !standard;
@@ -695,7 +710,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     signal: app.documentSignal,
     body: [
       h('div', { class: 'row' }, standardTab, publishedTab, h('div', { class: 'grow' }, search)),
-      h('div', { class: 'row' }, categorySelect, standardSelect, familySelect, importBtn, publish),
+      h('div', { class: 'row' }, categorySelect, standardSelect, familySelect, favoritesBox, importBtn, publish),
       h('p', {}, modeHelp(mode)),
       standardHost,
       publishedHost,

@@ -198,3 +198,20 @@ test('the resource center inserts a V-belt drive', async ({ page }) => {
   expect(doc.types).toContain('vBelt');
   expect(errors).toEqual([]);
 });
+
+test('families can be starred and filtered to favorites', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-4014');
+  await dialog.getByRole('button', { name: 'Add to favorites' }).click();
+  await dialog.getByRole('checkbox', { name: 'Favorites only' }).check();
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+  await expect(family.locator('option')).toHaveCount(1);
+  await expect(family).toHaveValue('iso-4014');
+  expect(await page.evaluate(() => localStorage.getItem('parametric:library-favorites'))).toContain('iso-4014');
+  await dialog.getByRole('checkbox', { name: 'Favorites only' }).uncheck();
+  expect(errors).toEqual([]);
+});

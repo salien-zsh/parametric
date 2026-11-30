@@ -1,7 +1,7 @@
 {
   "files": 85,
   "edits": 2,
-  "uniqueKeys": 2458,
+  "uniqueKeys": 2467,
   "perFile": [
     {
       "file": "src/app/actions.ts",
@@ -161,7 +161,7 @@
     {
       "file": "src/app/workspace-dialogs.ts",
       "edits": 0,
-      "skipped": 171
+      "skipped": 175
     },
     {
       "file": "src/assistant/agent.ts",
@@ -366,7 +366,7 @@
     {
       "file": "src/resources/library.ts",
       "edits": 2,
-      "skipped": 391
+      "skipped": 408
     },
     {
       "file": "src/sketch/convert.ts",

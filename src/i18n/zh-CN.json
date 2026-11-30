@@ -2186,5 +2186,12 @@
   "Driver pulley": "主动轮",
   "Driven pulley": "从动轮",
   "Two-sheave V-belt drive, SPA/SPB pulleys 80–355 mm.": "双带轮 V 带传动，带轮直径 80–355 mm。",
-  "Two-pulley synchronous belt drive, T5/T10, 20–80 teeth.": "双带轮同步带传动，T5/T10，齿数 20–80。"
+  "Two-pulley synchronous belt drive, T5/T10, 20–80 teeth.": "双带轮同步带传动，T5/T10，齿数 20–80。",
+  "Favorites only": "仅收藏",
+  "Add to favorites": "加入收藏",
+  "Remove from favorites": "取消收藏",
+  "Pipe Tee": "三通",
+  "Equal tee, DN15-DN50, main run and branch with the same bore.": "等径三通，公称直径 15–50，主管与支管同内径。",
+  "Run length": "主管长度",
+  "Branch length": "支管长度"
 }
