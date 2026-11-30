@@ -158,6 +158,31 @@ export function makeRoundTube(row: LibraryRow): PartDocument {
   return prism(doc, [...circleAt('ro', 0, 0, D / 2), ...circleAt('ri2', 0, 0, D / 2 - t)], L, 'Tube', '#9aa3ad');
 }
 
+export function makeSocketScrew(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L), dk = Number(row.params.dk), k = Number(row.params.k);
+  const doc = newDocument(`Socket Screw ${row.designation}`);
+  const head = baseSketch('s1', circleAt('sh', 0, 0, dk / 2));
+  const plane: Feature = { id: 'p1', name: tr("Shank plane"), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: k, flip: false };
+  const shank = baseSketch('s2', circleAt('ss', 0, 0, d / 2), { kind: 'feature', id: 'p1' });
+  const headExtrude: Feature = { id: 'f1', name: tr("Head"), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: k, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const shankExtrude: Feature = { id: 'f2', name: tr("Shank"), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [head, headExtrude, plane, shank, shankExtrude];
+  doc.nextId = 20;
+  return material(doc, 'Steel 12.9', 7850);
+}
+
+export function makeParallelKey(row: LibraryRow): PartDocument {
+  const b = Number(row.params.b), h = Number(row.params.h), L = Number(row.params.L);
+  const doc = newDocument(`Parallel Key ${row.designation}`);
+  return prism(doc, polygon('pk', [[0, 0], [b, 0], [b, h], [0, h]]), L, 'Key');
+}
+
+export function makeBushing(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D = Number(row.params.D), L = Number(row.params.L);
+  const doc = newDocument(`Bushing ${row.designation}`);
+  return prism(doc, [...circleAt('bo', 0, 0, D / 2), ...circleAt('bi', 0, 0, d / 2)], L, 'Bushing', '#b08a56');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -190,6 +215,16 @@ const rhsSizes: [number, number, number][] = [
 ];
 const tubeSizes: [number, number][] = [
   [25, 2], [32, 2.5], [42, 3], [50, 4], [60, 4],
+];
+const socketSizes: [number, number, number, number[]][] = [
+  [3, 5.5, 3, [8, 10, 12]], [4, 7, 4, [10, 12, 16]], [5, 8.5, 5, [12, 16, 20]], [6, 10, 6, [16, 20, 25]],
+  [8, 13, 8, [20, 25, 30]], [10, 16, 10, [25, 30, 40]], [12, 18, 12, [30, 40, 50]],
+];
+const keySizes: [number, number, number][] = [
+  [3, 3, 20], [4, 4, 25], [5, 5, 32], [6, 6, 40], [8, 7, 50], [10, 8, 63], [12, 8, 70],
+];
+const bushingSizes: [number, number, number][] = [
+  [8, 12, 10], [10, 14, 12], [12, 16, 15], [15, 20, 20], [20, 24, 25], [25, 30, 30],
 ];
 
 export const LIBRARY_FAMILIES: LibraryFamily[] = [
@@ -296,6 +331,40 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: tubeSizes.map(([D, t]) => ({ designation: `Ø${D} × ${t} × 1000`, params: { D, t, L: 1000 } })),
     make: makeRoundTube,
+  },
+  {
+    id: 'iso-4762', category: tr("Fasteners"), standard: 'ISO 4762', name: tr("Socket Head Cap Screw"),
+    description: tr("Hexagon socket head cap screw, M3–M12."),
+    params: [
+      { key: 'd', label: tr("Nominal diameter"), kind: 'length' },
+      { key: 'L', label: tr("Length"), kind: 'length' },
+      { key: 'dk', label: tr("Head diameter"), kind: 'length' },
+      { key: 'k', label: tr("Head height"), kind: 'length' },
+    ],
+    rows: socketSizes.flatMap(([d, dk, k, lengths]) => lengths.map((L) => ({ designation: `M${d} × ${L}`, params: { d, L, dk, k } }))),
+    make: makeSocketScrew,
+  },
+  {
+    id: 'din-6885', category: tr("Keys & Rings"), standard: 'DIN 6885', name: tr("Parallel Key"),
+    description: tr("Parallel key, form B, widths 3–12 mm."),
+    params: [
+      { key: 'b', label: tr("Width"), kind: 'length' },
+      { key: 'h', label: tr("Height"), kind: 'length' },
+      { key: 'L', label: tr("Length"), kind: 'length' },
+    ],
+    rows: keySizes.map(([b, h, L]) => ({ designation: `${b} × ${h} × ${L}`, params: { b, h, L } })),
+    make: makeParallelKey,
+  },
+  {
+    id: 'iso-4379', category: tr("Bearings"), standard: 'ISO 4379', name: tr("Sleeve Bushing"),
+    description: tr("Plain sleeve bearing, metric bore 8–25 mm."),
+    params: [
+      { key: 'd', label: tr("Bore diameter"), kind: 'length' },
+      { key: 'D', label: tr("Outer diameter"), kind: 'length' },
+      { key: 'L', label: tr("Length"), kind: 'length' },
+    ],
+    rows: bushingSizes.map(([d, D, L]) => ({ designation: `${d} × ${D} × ${L}`, params: { d, D, L } })),
+    make: makeBushing,
   },
 ];
 

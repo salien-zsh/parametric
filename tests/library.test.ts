@@ -58,3 +58,20 @@ describe('profile family tables', () => {
     expect(b.massProperties()!.volume).toBeCloseTo((2 * a * t - t * t) * L, 0);
   });
 });
+
+describe('keys and bushings', () => {
+  it('sizes a parallel key and a sleeve bushing from their tables', async () => {
+    const key = LIBRARY_FAMILIES.find((f) => f.id === 'din-6885')!;
+    const kr = key.rows[0];
+    const kb = new ModelBuilder();
+    await kb.build(req(key.make(kr).features));
+    expect(kb.massProperties()!.volume).toBeCloseTo(Number(kr.params.b) * Number(kr.params.h) * Number(kr.params.L), 1);
+
+    const bush = LIBRARY_FAMILIES.find((f) => f.id === 'iso-4379')!;
+    const br = bush.rows[0];
+    const bb = new ModelBuilder();
+    await bb.build(req(bush.make(br).features));
+    const d = Number(br.params.d), D = Number(br.params.D), L = Number(br.params.L);
+    expect(bb.massProperties()!.volume).toBeCloseTo((Math.PI / 4) * (D * D - d * d) * L, 0);
+  });
+});
