@@ -401,6 +401,32 @@ export function makeBevelGear(row: LibraryRow): PartDocument {
   return material(doc, 'Steel 42CrMo4', 7850, '#9aa3ad');
 }
 
+export function makeVBeltDrive(row: LibraryRow): PartDocument {
+  const p1 = Number(row.params.p1), p2 = Number(row.params.p2), c = Number(row.params.c), beltWidth = Number(row.params.bw);
+  const beltThickness = Number(row.params.bt), grooves = Number(row.params.n);
+  const doc = newDocument(`V-Belt Drive ${row.designation}`);
+  const drive: Feature = {
+    id: 'f1', name: tr("V-belt drive"), type: 'vBelt', pulley1: p1, pulley2: p2, centerDistance: c,
+    beltWidth, beltThickness, grooves, material: 'Rubber', power: 1, speed: 100, serviceFactor: 1,
+  };
+  doc.features = [drive];
+  doc.nextId = 10;
+  return material(doc, 'Rubber / Steel', 1400, '#3a3d42');
+}
+
+export function makeSyncBeltDrive(row: LibraryRow): PartDocument {
+  const pitch = Number(row.params.pitch), p1 = Number(row.params.p1), p2 = Number(row.params.p2);
+  const c = Number(row.params.c), beltWidth = Number(row.params.bw), beltThickness = Number(row.params.bt);
+  const doc = newDocument(`Sync Belt Drive ${row.designation}`);
+  const drive: Feature = {
+    id: 'f1', name: tr("Synchronous belt drive"), type: 'syncBelt', toothPitch: pitch, pulley1: p1, pulley2: p2,
+    centerDistance: c, beltWidth, beltThickness, material: 'Rubber', power: 1, speed: 100, serviceFactor: 1,
+  };
+  doc.features = [drive];
+  doc.nextId = 10;
+  return material(doc, 'Rubber / Aluminium', 1600, '#4a4d52');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -508,6 +534,14 @@ const wormSizes: [string, number, number, number, number, number, number, number
 ];
 const bevelSizes: [number, number, number, number, number][] = [
   [1.5, 20, 20, 6, 10], [2, 20, 20, 8, 12], [2, 25, 25, 10, 15], [2.5, 20, 40, 16, 16], [3, 25, 25, 16, 20],
+];
+const vbeltSizes: [string, number, number, number, number, number, number][] = [
+  ['SPA 80/160', 80, 160, 400, 25, 8, 2], ['SPA 90/180', 90, 180, 450, 25, 8, 2],
+  ['SPA 100/200', 100, 200, 500, 25, 8, 2], ['SPB 140/280', 140, 280, 630, 48, 10, 3], ['SPB 180/355', 180, 355, 800, 48, 10, 3],
+];
+const syncbeltSizes: [string, number, number, number, number, number, number][] = [
+  ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
+  ['T10 20/40', 10, 20, 40, 400, 25, 3], ['T10 30/60', 10, 30, 60, 500, 25, 3], ['T10 40/80', 10, 40, 80, 600, 25, 3],
 ];
 
 export const LIBRARY_FAMILIES: LibraryFamily[] = [
@@ -932,6 +966,34 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: bevelSizes.map(([m, z, z2, b, d]) => ({ designation: `m${m} z${z}/${z2}`, params: { m, z, z2, b, d } })),
     make: makeBevelGear,
+  },
+  {
+    id: 'din-2211-vbelt', category: tr("Power Transmission"), standard: 'DIN 2211', name: tr("V-Belt Drive"),
+    description: tr("Two-sheave V-belt drive, SPA/SPB pulleys 80–355 mm."),
+    params: [
+      { key: 'p1', label: tr("Driver pulley"), kind: 'length' },
+      { key: 'p2', label: tr("Driven pulley"), kind: 'length' },
+      { key: 'c', label: tr("Center distance"), kind: 'length' },
+      { key: 'bw', label: tr("Belt width"), kind: 'length' },
+      { key: 'bt', label: tr("Belt thickness"), kind: 'length' },
+      { key: 'n', label: tr("Grooves"), kind: 'count' },
+    ],
+    rows: vbeltSizes.map(([designation, p1, p2, c, bw, bt, n]) => ({ designation, params: { p1, p2, c, bw, bt, n } })),
+    make: makeVBeltDrive,
+  },
+  {
+    id: 'iso-13050-syncbelt', category: tr("Power Transmission"), standard: 'ISO 13050', name: tr("Synchronous Belt Drive"),
+    description: tr("Two-pulley synchronous belt drive, T5/T10, 20–80 teeth."),
+    params: [
+      { key: 'pitch', label: tr("Tooth pitch"), kind: 'length' },
+      { key: 'p1', label: tr("Driver pulley"), kind: 'count' },
+      { key: 'p2', label: tr("Driven pulley"), kind: 'count' },
+      { key: 'c', label: tr("Center distance"), kind: 'length' },
+      { key: 'bw', label: tr("Belt width"), kind: 'length' },
+      { key: 'bt', label: tr("Belt thickness"), kind: 'length' },
+    ],
+    rows: syncbeltSizes.map(([designation, pitch, p1, p2, c, bw, bt]) => ({ designation, params: { pitch, p1, p2, c, bw, bt } })),
+    make: makeSyncBeltDrive,
   },
 ];
 

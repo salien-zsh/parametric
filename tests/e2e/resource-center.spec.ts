@@ -180,3 +180,21 @@ test('the resource center inserts a rotary shaft seal', async ({ page }) => {
   expect(doc).toContain('Rotary Shaft Seal');
   expect(errors).toEqual([]);
 });
+
+test('the resource center inserts a V-belt drive', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Power Transmission');
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('din-2211-vbelt');
+  await dialog.locator('tbody tr').filter({ hasText: 'SPA 80/160' }).getByRole('button', { name: 'Insert as Copy' }).click();
+  const doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('V-Belt Drive');
+  expect(doc.types).toContain('vBelt');
+  expect(errors).toEqual([]);
+});

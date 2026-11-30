@@ -2181,5 +2181,10 @@
   "Cased rotary shaft oil seal, 10–40 mm shafts.": "带骨架旋转轴油封，轴径 10–40 mm。",
   "Solid round-head rivet, diameters 3–8 mm.": "实心圆头铆钉，直径 3–8 mm。",
   "Worm and worm wheel pair, modules 1–2, ratios 40–80.": "蜗杆与蜗轮副，模数 1–2，传动比 40–80。",
-  "Straight bevel gear, modules 1.5–3, 20–25 teeth.": "直齿锥齿轮，模数 1.5–3，齿数 20–25。"
+  "Straight bevel gear, modules 1.5–3, 20–25 teeth.": "直齿锥齿轮，模数 1.5–3，齿数 20–25。",
+  "Synchronous Belt Drive": "同步带传动",
+  "Driver pulley": "主动轮",
+  "Driven pulley": "从动轮",
+  "Two-sheave V-belt drive, SPA/SPB pulleys 80–355 mm.": "双带轮 V 带传动，带轮直径 80–355 mm。",
+  "Two-pulley synchronous belt drive, T5/T10, 20–80 teeth.": "双带轮同步带传动，T5/T10，齿数 20–80。"
 }

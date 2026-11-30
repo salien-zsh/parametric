@@ -1,3 +1,4 @@
+- **Resource center belt drives**: DIN 2211 V-belt drives (SPA/SPB sheaves) and ISO 13050 synchronous belt drives (T5/T10) add two-sheave power-transmission assemblies.
 - **Resource center seals, rivets and worm/bevel gears**: ISO 6194 rotary shaft seals, ISO 8670 round-head rivets, DIN 3975 worm pairs and DIN 3960 bevel gears extend the catalogue; bevel rows respect the face-width limit of the generator.
 - **Resource center fittings/couplings and user families**: EN 10253 90-degree elbows and DIN 808 rigid coupling sleeves join the catalogue; imported CSV families can be deleted again from the family header.
 - **Resource center power transmission**: ISO 54 spur gears (modules 1–3, 20–40 teeth), ISO 606 06B/08B chain sprockets and ISO 775 stepped shafts join the catalogue and use the existing transmission generators.
