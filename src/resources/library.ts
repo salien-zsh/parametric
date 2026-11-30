@@ -183,6 +183,19 @@ export function makeBushing(row: LibraryRow): PartDocument {
   return prism(doc, [...circleAt('bo', 0, 0, D / 2), ...circleAt('bi', 0, 0, d / 2)], L, 'Bushing', '#b08a56');
 }
 
+export function makeRetainingRing(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), b = Number(row.params.b), s = Number(row.params.s);
+  const doc = newDocument(`Retaining Ring ${row.designation}`);
+  const inner = d / 2 - s / 2;
+  const outer = inner + b;
+  // Revolve a rectangle through 340° so the ring is split by a 20° gap.
+  const profile = baseSketch('s1', polygon('rr', [[inner, 0], [outer, 0], [outer, s], [inner, s]]));
+  const revolve: Feature = { id: 'f1', name: tr("Ring"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 340, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Spring Steel', 7850, '#8f99a5');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -225,6 +238,9 @@ const keySizes: [number, number, number][] = [
 ];
 const bushingSizes: [number, number, number][] = [
   [8, 12, 10], [10, 14, 12], [12, 16, 15], [15, 20, 20], [20, 24, 25], [25, 30, 30],
+];
+const ringSizes: [number, number, number][] = [
+  [10, 1.5, 1], [12, 2, 1], [15, 2, 1], [20, 2.5, 1.2], [25, 2.5, 1.2], [30, 3, 1.5], [35, 3, 1.5], [40, 3.5, 1.75], [50, 4, 2],
 ];
 
 export const LIBRARY_FAMILIES: LibraryFamily[] = [
@@ -365,6 +381,17 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: bushingSizes.map(([d, D, L]) => ({ designation: `${d} × ${D} × ${L}`, params: { d, D, L } })),
     make: makeBushing,
+  },
+  {
+    id: 'din-471', category: tr("Keys & Rings"), standard: 'DIN 471', name: tr("Retaining Ring"),
+    description: tr("Shaft retaining ring, split with a narrow wedge, 10–50 mm shafts."),
+    params: [
+      { key: 'd', label: tr("Shaft diameter"), kind: 'length' },
+      { key: 'b', label: tr("Radial width"), kind: 'length' },
+      { key: 's', label: tr("Thickness"), kind: 'length' },
+    ],
+    rows: ringSizes.map(([d, b, s]) => ({ designation: `Ø${d}`, params: { d, b, s } })),
+    make: makeRetainingRing,
   },
 ];
 

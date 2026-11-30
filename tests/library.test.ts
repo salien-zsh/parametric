@@ -75,3 +75,18 @@ describe('keys and bushings', () => {
     expect(bb.massProperties()!.volume).toBeCloseTo((Math.PI / 4) * (D * D - d * d) * L, 0);
   });
 });
+
+describe('retaining rings', () => {
+  it('leaves a split gap in the ring', async () => {
+    const ring = LIBRARY_FAMILIES.find((f) => f.id === 'din-471')!;
+    const row = ring.rows[0];
+    const d = Number(row.params.d), b = Number(row.params.b), s = Number(row.params.s);
+    const inner = d / 2 - s / 2, outer = inner + b;
+    const full = Math.PI * (outer * outer - inner * inner) * s;
+    const builder = new ModelBuilder();
+    await builder.build(req(ring.make(row).features));
+    const volume = builder.massProperties()!.volume;
+    // A 340° revolve leaves a 20° split gap.
+    expect(volume).toBeCloseTo(full * (340 / 360), 0);
+  });
+});

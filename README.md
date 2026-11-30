@@ -1,3 +1,4 @@
+- **Resource center P2 retaining rings**: DIN 471 shaft retaining rings are revolved through 340° so the split gap is part of the geometry; the ring volume is asserted against 340/360 of the full ring.
 - **Resource center P2 keys/bushings**: ISO 4762 socket head cap screws, DIN 6885 parallel keys and ISO 4379 sleeve bushings; key and bushing volumes are asserted from their tables.
 - **Resource center P2 profiles**: dowel pins (ISO 2338), O-rings (ISO 3601), equal angles, channels, rectangular and round tubes join the ISO fasteners; each family is a table plus one generator, and profile/tube volumes are asserted against their analytic values.
 - **Standard-part resource center (P1/P2 start)**: family-table driven ISO fasteners — ISO 4014 hex bolts, ISO 4032 nuts and ISO 7089 washers — with a Standard Parts tab, category/family filters, size tables and Insert as Copy; the existing published parametric parts stay in My Published.
