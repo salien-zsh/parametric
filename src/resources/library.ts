@@ -20,6 +20,16 @@ export interface LibraryRow {
   params: Record<string, number | string>;
 }
 
+export interface LibraryConnectionPoint {
+  id: string;
+  name: string;
+  kind: 'axis' | 'plane' | 'point';
+  /** Position in part coordinates (mm). */
+  origin: [number, number, number];
+  /** Axis/face normal in part coordinates. */
+  direction?: [number, number, number];
+}
+
 export interface LibraryFamily {
   id: string;
   category: string;
@@ -29,6 +39,8 @@ export interface LibraryFamily {
   params: LibraryParam[];
   rows: LibraryRow[];
   make: (row: LibraryRow) => PartDocument;
+  /** Where the part can mate: derived from the row's dimensions. */
+  connectionPoints?: (row: LibraryRow) => LibraryConnectionPoint[];
 }
 
 const polygon = (prefix: string, pts: [number, number][]): SkEntity[] => {
@@ -394,6 +406,49 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     make: makeRetainingRing,
   },
 ];
+
+/** Standard connection points derived from one row's dimensions. */
+function standardConnections(family: LibraryFamily, row: LibraryRow): LibraryConnectionPoint[] {
+  const axis = (z: number, name = tr("Axis")): LibraryConnectionPoint => ({ id: `axis-${z}`, name, kind: 'axis', origin: [0, 0, z], direction: [0, 0, 1] });
+  const face = (z: number, name: string): LibraryConnectionPoint => ({ id: `face-${z}`, name, kind: 'plane', origin: [0, 0, z], direction: [0, 0, 1] });
+  switch (family.id) {
+    case 'iso-4014': {
+      const k = Number(row.params.k), L = Number(row.params.L);
+      return [axis(0), face(k, tr("Seat")), face(k + L, tr("Tip"))];
+    }
+    case 'iso-4762': {
+      const k = Number(row.params.k), L = Number(row.params.L);
+      return [axis(0), face(k, tr("Seat")), face(k + L, tr("Tip"))];
+    }
+    case 'iso-4032': {
+      const m = Number(row.params.m);
+      return [axis(0), face(0, tr("Bottom")), face(m, tr("Top"))];
+    }
+    case 'iso-7089':
+      return [axis(0), face(0, tr("Bottom"))];
+    case 'iso-2338': {
+      const L = Number(row.params.L);
+      return [axis(0), face(0, tr("Start")), face(L, tr("End"))];
+    }
+    case 'iso-3601':
+      return [axis(0), face(0, tr("Center plane"))];
+    case 'din-6885':
+      return [face(0, tr("Bottom")), face(Number(row.params.h), tr("Top"))];
+    case 'din-471':
+      return [axis(0), face(0, tr("Shaft axis"))];
+    case 'iso-4379': {
+      const L = Number(row.params.L);
+      return [axis(0), face(0, tr("Start")), face(L, tr("End"))];
+    }
+    default: {
+      const L = Number(row.params.L ?? 1000);
+      return [axis(0), face(0, tr("Start")), face(L, tr("End"))];
+    }
+  }
+}
+for (const family of LIBRARY_FAMILIES) {
+  family.connectionPoints ??= (row) => standardConnections(family, row);
+}
 
 export const libraryCategories = (): string[] => [...new Set(LIBRARY_FAMILIES.map((f) => f.category))];
 

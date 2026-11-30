@@ -90,3 +90,15 @@ describe('retaining rings', () => {
     expect(volume).toBeCloseTo(full * (340 / 360), 0);
   });
 });
+
+describe('connection points', () => {
+  it('derives axis, seat and tip from a bolt row', () => {
+    const family = LIBRARY_FAMILIES.find((f) => f.id === 'iso-4014')!;
+    const row = family.rows.find((r) => r.designation === 'M6 × 20')!;
+    const points = family.connectionPoints!(row);
+    expect(points.map((p) => p.name)).toEqual(['Axis', 'Seat', 'Tip']);
+    expect(points[1].origin[2]).toBeCloseTo(Number(row.params.k), 6);
+    expect(points[2].origin[2]).toBeCloseTo(Number(row.params.k) + Number(row.params.L), 6);
+    expect(points[0].direction).toEqual([0, 0, 1]);
+  });
+});

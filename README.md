@@ -1,3 +1,4 @@
+- **Resource center P3 start**: families derive connection points (axis, seat, tip/start/end) from their table row; the standard-part table shows the points and can insert a part straight into an open assembly.
 - **Resource center P2 retaining rings**: DIN 471 shaft retaining rings are revolved through 340° so the split gap is part of the geometry; the ring volume is asserted against 340/360 of the full ring.
 - **Resource center P2 keys/bushings**: ISO 4762 socket head cap screws, DIN 6885 parallel keys and ISO 4379 sleeve bushings; key and bushing volumes are asserted from their tables.
 - **Resource center P2 profiles**: dowel pins (ISO 2338), O-rings (ISO 3601), equal angles, channels, rectangular and round tubes join the ISO fasteners; each family is a table plus one generator, and profile/tube volumes are asserted against their analytic values.

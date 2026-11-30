@@ -2086,5 +2086,13 @@
   "Retaining Ring": "轴用挡圈",
   "Shaft diameter": "轴径",
   "Radial width": "径向宽度",
-  "Shaft retaining ring, split with a narrow wedge, 10–50 mm shafts.": "轴用挡圈，带 20° 开口，适用轴径 10–50 mm。"
+  "Shaft retaining ring, split with a narrow wedge, 10–50 mm shafts.": "轴用挡圈，带 20° 开口，适用轴径 10–50 mm。",
+  "{0} connection point(s): {1}": "{0} 个连接点：{1}",
+  "Insert into Assembly": "插入到装配",
+  "Seat": "贴合面",
+  "Tip": "末端",
+  "Start": "起点",
+  "End": "终点",
+  "Center plane": "中心平面",
+  "Shaft axis": "轴心"
 }

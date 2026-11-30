@@ -508,6 +508,9 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       return;
     }
     standardHost.append(h('p', {}, `${family.standard} · ${family.description}`));
+    const sampleRow = family.rows[0];
+    const points = sampleRow && family.connectionPoints ? family.connectionPoints(sampleRow) : [];
+    if (points.length) standardHost.append(h('p', { class: 'field-label' }, tr("{0} connection point(s): {1}", [points.length, points.map((p) => p.name).join(', ')])));
     const table = h('table', { class: 'table' },
       h('thead', {}, h('tr', {}, h('th', {}, tr("Designation")), ...family.params.map((p) => h('th', { class: 'num' }, p.label)), h('th', {}, tr("Actions")))),
     );
@@ -515,10 +518,16 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     for (const row of family.rows) {
       const insert = h('button', { class: 'btn small', type: 'button' }, icon('open', 14), tr("Insert as Copy"));
       insert.addEventListener('click', () => { void openCopy(family.make(row), `${family.name} ${row.designation}`); });
+      const toAssembly = app.isAssembly ? h('button', { class: 'btn small', type: 'button' }, icon('part', 14), tr("Insert into Assembly")) : null;
+      toAssembly?.addEventListener('click', () => {
+        const doc = family.make(row);
+        closeDialog?.(null);
+        files.insertPartDocument(doc, `${family.name} ${row.designation}`);
+      });
       body.append(h('tr', {},
         h('td', {}, row.designation),
         ...family.params.map((p) => h('td', { class: 'num' }, String(row.params[p.key] ?? '—'))),
-        h('td', {}, insert),
+        h('td', {}, insert, toAssembly ? ' ' : null, toAssembly),
       ));
     }
     table.append(body);
