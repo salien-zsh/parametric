@@ -91,3 +91,36 @@ test('the resource center inserts a pipe flange', async ({ page }) => {
   expect(doc.types).toContain('revolve');
   expect(errors).toEqual([]);
 });
+
+test('a CSV family can be imported and inserted', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('button', { name: 'Import CSV' }).click();
+  const importDialog = page.getByRole('dialog', { name: 'Import CSV Library' });
+  await expect(importDialog).toBeVisible();
+  await importDialog.getByRole('textbox', { name: 'Library family name' }).fill('Shop Bolts');
+  await importDialog.getByRole('textbox', { name: 'Family standard' }).fill('ACME');
+  await importDialog.getByRole('combobox', { name: 'CSV template' }).selectOption('iso-4014');
+  await importDialog.locator('input[type=file]').setInputFiles({
+    name: 'shop-bolts.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('designation,d,L,s,k\nM8 x 30,8,30,13,5.3\nM10 x 40,10,40,16,6.4\n'),
+  });
+  await importDialog.getByRole('button', { name: 'Import' }).click();
+  await expect(importDialog).toHaveCount(0);
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+  await family.selectOption({ label: 'ACME — Shop Bolts' });
+  const row = dialog.locator('tbody tr').filter({ hasText: 'M10 x 40' });
+  await expect(row).toHaveCount(1);
+  await row.getByRole('button', { name: 'Insert as Copy' }).click();
+  const doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, stored: localStorage.getItem('parametric:user-library') };
+  });
+  expect(doc.name).toContain('Shop Bolts');
+  expect(doc.stored).toContain('Shop Bolts');
+  expect(errors).toEqual([]);
+});

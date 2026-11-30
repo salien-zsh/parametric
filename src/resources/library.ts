@@ -39,6 +39,8 @@ export interface LibraryFamily {
   params: LibraryParam[];
   rows: LibraryRow[];
   make: (row: LibraryRow) => PartDocument;
+  /** Built-in generator template for an imported user family. */
+  templateId?: string;
   /** Where the part can mate: derived from the row's dimensions. */
   connectionPoints?: (row: LibraryRow) => LibraryConnectionPoint[];
 }
@@ -747,4 +749,106 @@ export function makeLibraryPart(familyId: string, designation: string): PartDocu
   const family = findFamily(familyId);
   const row = family?.rows.find((r) => r.designation === designation);
   return family && row ? family.make(row) : null;
+}
+
+// ---- user libraries -------------------------------------------------------
+
+const USER_LIBRARY_KEY = 'parametric:user-library';
+
+/** One user family, as persisted (the generator comes from its template). */
+interface UserFamilyData {
+  id: string;
+  name: string;
+  category: string;
+  standard: string;
+  templateId: string;
+  rows: LibraryRow[];
+}
+
+function builtinTemplate(id: string): LibraryFamily | undefined {
+  return LIBRARY_FAMILIES.find((f) => f.id === id && !f.id.startsWith('user-'));
+}
+
+function persistUserFamilies() {
+  if (typeof localStorage === 'undefined') return;
+  const data: UserFamilyData[] = [];
+  for (const family of LIBRARY_FAMILIES) {
+    if (!family.id.startsWith('user-')) continue;
+    data.push({ id: family.id, name: family.name, category: family.category, standard: family.standard, templateId: family.templateId ?? '', rows: family.rows });
+  }
+  try { localStorage.setItem(USER_LIBRARY_KEY, JSON.stringify(data)); } catch { /* storage unavailable */ }
+}
+
+function loadUserFamilies() {
+  if (typeof localStorage === 'undefined') return;
+  let data: unknown;
+  try { data = JSON.parse(localStorage.getItem(USER_LIBRARY_KEY) || '[]'); } catch { return; }
+  if (!Array.isArray(data)) return;
+  for (const raw of data) {
+    if (!raw || typeof raw !== 'object') continue;
+    const r = raw as UserFamilyData;
+    if (typeof r.id !== 'string' || !r.id.startsWith('user-') || typeof r.templateId !== 'string') continue;
+    const template = builtinTemplate(r.templateId);
+    if (!template || !Array.isArray(r.rows)) continue;
+    LIBRARY_FAMILIES.push({
+      id: r.id, name: String(r.name || template.name), category: String(r.category || template.category),
+      standard: String(r.standard || template.standard), description: tr("Imported library family"),
+      params: template.params, rows: r.rows, make: template.make, connectionPoints: template.connectionPoints, templateId: template.id,
+    });
+  }
+}
+loadUserFamilies();
+
+/** Register a family imported from CSV, using an existing family as generator. */
+export function addUserFamily(input: { name: string; category: string; standard: string; templateId: string; rows: LibraryRow[] }): LibraryFamily | null {
+  const template = builtinTemplate(input.templateId);
+  if (!template || !input.rows.length) return null;
+  let n = 1;
+  while (LIBRARY_FAMILIES.some((f) => f.id === `user-${n}`)) n++;
+  const family: LibraryFamily = {
+    id: `user-${n}`, name: input.name.trim() || template.name, category: input.category.trim() || template.category,
+    standard: input.standard.trim() || template.standard, description: tr("Imported library family"),
+    params: template.params, rows: input.rows, make: template.make, connectionPoints: template.connectionPoints, templateId: template.id,
+  };
+  LIBRARY_FAMILIES.push(family);
+  persistUserFamilies();
+  return family;
+}
+
+/** Parses a CSV family table: a designation column plus the template's parameters. */
+export function parseCsvFamily(text: string, template: LibraryFamily): { rows: LibraryRow[]; error: string | null } {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 2) return { rows: [], error: tr("The CSV needs a header row and at least one data row") };
+  const split = (line: string) => line.split(',').map((s) => s.trim());
+  const header = split(lines[0]).map((h) => h.toLowerCase());
+  const designation = header.findIndex((h) => h === 'designation' || h === 'size' || h === '规格');
+  if (designation < 0) return { rows: [], error: tr("The CSV needs a designation column") };
+  // Match columns to parameters by key, then by label.
+  const columns = template.params.map((p) => {
+    let i = header.indexOf(p.key.toLowerCase());
+    if (i < 0) i = header.indexOf(p.label.toLowerCase());
+    return i;
+  });
+  if (columns.some((i) => i < 0)) return { rows: [], error: tr("The CSV is missing one of the template parameters") };
+  const rows: LibraryRow[] = [];
+  const seen = new Set<string>();
+  for (const line of lines.slice(1)) {
+    const cells = split(line);
+    const key = cells[designation] ?? '';
+    if (!key || seen.has(key)) continue;
+    const params: Record<string, number | string> = {};
+    let ok = true;
+    template.params.forEach((p, i) => {
+      const cell = cells[columns[i]] ?? '';
+      if (p.kind === 'text') { params[p.key] = cell; return; }
+      const value = Number(cell);
+      if (!Number.isFinite(value)) { ok = false; return; }
+      params[p.key] = value;
+    });
+    if (!ok) continue;
+    seen.add(key);
+    rows.push({ designation: key, params });
+  }
+  if (!rows.length) return { rows: [], error: tr("No valid rows were found in the CSV") };
+  return { rows, error: null };
 }

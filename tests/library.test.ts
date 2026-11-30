@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import init from 'replicad-opencascadejs';
 import { ModelBuilder } from '../src/kernel/build';
 import { setOc } from '../src/kernel/occ';
-import { LIBRARY_FAMILIES } from '../src/resources/library';
+import { LIBRARY_FAMILIES, addUserFamily, findFamily, parseCsvFamily } from '../src/resources/library';
 import { req } from './helpers';
 
 beforeAll(async () => {
@@ -138,5 +138,26 @@ describe('structural and pipe families', () => {
     await pb.build(req(pipe.make(pr).features));
     const d = Number(pr.params.d), tw2 = Number(pr.params.t), L3 = Number(pr.params.L);
     expect(pb.massProperties()!.volume).toBeCloseTo((Math.PI / 4) * (d * d - (d - 2 * tw2) ** 2) * L3, 0);
+  });
+});
+
+describe('CSV user libraries', () => {
+  it('parses a table and registers a user family from a template', async () => {
+    const template = LIBRARY_FAMILIES.find((f) => f.id === 'iso-4014')!;
+    const csv = 'designation,d,L,s,k\nM8 x 30,8,30,13,5.3\nM10 x 40,10,40,16,6.4\n';
+    const parsed = parseCsvFamily(csv, template);
+    expect(parsed.error).toBeNull();
+    expect(parsed.rows).toHaveLength(2);
+    expect(parsed.rows[1].params).toMatchObject({ d: 10, L: 40, s: 16, k: 6.4 });
+    const family = addUserFamily({ name: 'Custom Bolts', standard: 'ACME', category: template.category, templateId: template.id, rows: parsed.rows })!;
+    expect(family.name).toBe('Custom Bolts');
+    expect(findFamily(family.id)?.rows).toHaveLength(2);
+    LIBRARY_FAMILIES.splice(LIBRARY_FAMILIES.indexOf(family), 1);
+  });
+
+  it('reports a missing designation or parameter column', () => {
+    const template = LIBRARY_FAMILIES.find((f) => f.id === 'iso-4014')!;
+    expect(parseCsvFamily('d,L,s,k\n8,30,13,5.3\n', template).error).toBeTruthy();
+    expect(parseCsvFamily('designation,d\nM8,8\n', template).error).toBeTruthy();
   });
 });
