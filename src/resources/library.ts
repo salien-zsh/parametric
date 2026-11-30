@@ -100,6 +100,64 @@ export function makePlainWasher(row: LibraryRow): PartDocument {
   return material(doc, 'Steel', 7850, '#b7bdc5');
 }
 
+export function makeDowelPin(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d);
+  const L = Number(row.params.L);
+  const doc = newDocument(`Dowel Pin ${row.designation}`);
+  const profile = baseSketch('s1', circleAt('dp', 0, 0, d / 2));
+  const extrude: Feature = { id: 'f1', name: tr("Pin"), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [profile, extrude];
+  doc.nextId = 10;
+  return material(doc, 'Steel', 7850, '#c2c8cf');
+}
+
+export function makeOring(row: LibraryRow): PartDocument {
+  const d1 = Number(row.params.d1);
+  const d2 = Number(row.params.d2);
+  const doc = newDocument(`O-Ring ${row.designation}`);
+  // Torus: a cord-diameter circle swept around the ring centreline.
+  const centre = (d1 + d2) / 2;
+  const profile = baseSketch('s1', circleAt('or', centre, 0, d2 / 2));
+  const revolve: Feature = { id: 'f1', name: tr("O-Ring"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'NBR', 1200, '#2f3033');
+}
+
+const prism = (doc: PartDocument, entities: SkEntity[], length: number, name: string, color?: string) => {
+  const profile = baseSketch('s1', entities);
+  const extrude: Feature = { id: 'f1', name, type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: length, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [profile, extrude];
+  doc.nextId = 10;
+  return material(doc, 'Steel S235', 7850, color ?? '#8e9aa8');
+};
+
+export function makeEqualAngle(row: LibraryRow): PartDocument {
+  const a = Number(row.params.a), t = Number(row.params.t), L = Number(row.params.L);
+  const doc = newDocument(`Equal Angle ${row.designation}`);
+  return prism(doc, polygon('an', [[0, 0], [a, 0], [a, t], [t, t], [t, a], [0, a]]), L, 'Angle');
+}
+
+export function makeChannel(row: LibraryRow): PartDocument {
+  const h = Number(row.params.h), b = Number(row.params.b), tw = Number(row.params.tw), tf = Number(row.params.tf), L = Number(row.params.L);
+  const doc = newDocument(`Channel ${row.designation}`);
+  return prism(doc, polygon('ch', [[0, 0], [b, 0], [b, tf], [tw, tf], [tw, h - tf], [b, h - tf], [b, h], [0, h]]), L, 'Channel');
+}
+
+export function makeRectTube(row: LibraryRow): PartDocument {
+  const h = Number(row.params.h), b = Number(row.params.b), t = Number(row.params.t), L = Number(row.params.L);
+  const doc = newDocument(`Rect Tube ${row.designation}`);
+  const outer = polygon('rt', [[0, 0], [b, 0], [b, h], [0, h]]);
+  const inner = polygon('ri', [[t, t], [b - t, t], [b - t, h - t], [t, h - t]]);
+  return prism(doc, [...outer, ...inner], L, 'Tube', '#9aa3ad');
+}
+
+export function makeRoundTube(row: LibraryRow): PartDocument {
+  const D = Number(row.params.D), t = Number(row.params.t), L = Number(row.params.L);
+  const doc = newDocument(`Round Tube ${row.designation}`);
+  return prism(doc, [...circleAt('ro', 0, 0, D / 2), ...circleAt('ri2', 0, 0, D / 2 - t)], L, 'Tube', '#9aa3ad');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -114,6 +172,24 @@ const nutSizes: [number, number, number][] = [
 ];
 const washerSizes: [number, number, number, number][] = [
   [3, 3.2, 7, 0.5], [4, 4.3, 9, 0.8], [5, 5.3, 10, 1], [6, 6.4, 12, 1.6], [8, 8.4, 16, 1.6], [10, 10.5, 20, 2], [12, 13, 24, 2.5],
+];
+const pinSizes: [number, number[]][] = [
+  [3, [8, 10, 12, 16]], [4, [10, 12, 16, 20]], [5, [12, 16, 20, 25]], [6, [16, 20, 25, 30]], [8, [20, 25, 30, 40]], [10, [25, 30, 40, 50]],
+];
+const oringSizes: [number, number][] = [
+  [10, 2], [12, 2], [16, 2], [20, 2.5], [25, 3], [30, 3], [40, 3.5], [50, 3.5],
+];
+const angleSizes: [number, number][] = [
+  [20, 3], [25, 3], [30, 4], [40, 4], [50, 5], [60, 6],
+];
+const channelSizes: [number, number, number, number][] = [
+  [50, 30, 4, 5], [65, 42, 5, 5.5], [80, 45, 5, 6], [100, 50, 6, 7], [120, 55, 7, 8],
+];
+const rhsSizes: [number, number, number][] = [
+  [40, 40, 3], [50, 50, 3], [60, 40, 3], [80, 40, 4], [100, 50, 5],
+];
+const tubeSizes: [number, number][] = [
+  [25, 2], [32, 2.5], [42, 3], [50, 4], [60, 4],
 ];
 
 export const LIBRARY_FAMILIES: LibraryFamily[] = [
@@ -153,6 +229,73 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: washerSizes.map(([nominal, d1, d2, t]) => ({ designation: `M${nominal}`, params: { d1, d2, t } })),
     make: makePlainWasher,
+  },
+  {
+    id: 'iso-2338', category: tr("Pins"), standard: 'ISO 2338', name: tr("Dowel Pin"),
+    description: tr("Hardened parallel dowel pin, diameters 3–10 mm."),
+    params: [
+      { key: 'd', label: tr("Nominal diameter"), kind: 'length' },
+      { key: 'L', label: tr("Length"), kind: 'length' },
+    ],
+    rows: pinSizes.flatMap(([d, lengths]) => lengths.map((L) => ({ designation: `Ø${d} × ${L}`, params: { d, L } }))),
+    make: makeDowelPin,
+  },
+  {
+    id: 'iso-3601', category: tr("Seals"), standard: 'ISO 3601', name: tr("O-Ring"),
+    description: tr("NBR O-ring by inner diameter and cord diameter."),
+    params: [
+      { key: 'd1', label: tr("Inner diameter"), kind: 'length' },
+      { key: 'd2', label: tr("Cord diameter"), kind: 'length' },
+    ],
+    rows: oringSizes.map(([d1, d2]) => ({ designation: `${d1} × ${d2}`, params: { d1, d2 } })),
+    make: makeOring,
+  },
+  {
+    id: 'en-equal-angle', category: tr("Profiles"), standard: 'EN 10056', name: tr("Equal Angle"),
+    description: tr("Hot-rolled equal-leg angle steel, 1 m bars."),
+    params: [
+      { key: 'a', label: tr("Leg width"), kind: 'length' },
+      { key: 't', label: tr("Leg thickness"), kind: 'length' },
+      { key: 'L', label: tr("Bar length"), kind: 'length' },
+    ],
+    rows: angleSizes.map(([a, t]) => ({ designation: `L ${a} × ${t} × 1000`, params: { a, t, L: 1000 } })),
+    make: makeEqualAngle,
+  },
+  {
+    id: 'en-channel', category: tr("Profiles"), standard: 'DIN 1026', name: tr("Channel"),
+    description: tr("U-channel steel, 1 m bars."),
+    params: [
+      { key: 'h', label: tr("Height"), kind: 'length' },
+      { key: 'b', label: tr("Flange width"), kind: 'length' },
+      { key: 'tw', label: tr("Web thickness"), kind: 'length' },
+      { key: 'tf', label: tr("Flange thickness"), kind: 'length' },
+      { key: 'L', label: tr("Bar length"), kind: 'length' },
+    ],
+    rows: channelSizes.map(([h, b, tw, tf]) => ({ designation: `${h} × ${b} × ${tw} × 1000`, params: { h, b, tw, tf, L: 1000 } })),
+    make: makeChannel,
+  },
+  {
+    id: 'en-rhs', category: tr("Profiles"), standard: 'EN 10219', name: tr("Rectangular Tube"),
+    description: tr("Cold-formed rectangular hollow section, 1 m bars."),
+    params: [
+      { key: 'h', label: tr("Height"), kind: 'length' },
+      { key: 'b', label: tr("Width"), kind: 'length' },
+      { key: 't', label: tr("Wall thickness"), kind: 'length' },
+      { key: 'L', label: tr("Bar length"), kind: 'length' },
+    ],
+    rows: rhsSizes.map(([h, b, t]) => ({ designation: `${h} × ${b} × ${t} × 1000`, params: { h, b, t, L: 1000 } })),
+    make: makeRectTube,
+  },
+  {
+    id: 'en-tube', category: tr("Profiles"), standard: 'EN 10219', name: tr("Round Tube"),
+    description: tr("Cold-formed circular hollow section, 1 m bars."),
+    params: [
+      { key: 'D', label: tr("Outer diameter"), kind: 'length' },
+      { key: 't', label: tr("Wall thickness"), kind: 'length' },
+      { key: 'L', label: tr("Bar length"), kind: 'length' },
+    ],
+    rows: tubeSizes.map(([D, t]) => ({ designation: `Ø${D} × ${t} × 1000`, params: { D, t, L: 1000 } })),
+    make: makeRoundTube,
   },
 ];
 

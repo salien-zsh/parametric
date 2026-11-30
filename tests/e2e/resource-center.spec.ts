@@ -27,3 +27,24 @@ test('the resource center inserts a standard part from its family table', async 
   expect(doc.features).toContain('extrude');
   expect(errors).toEqual([]);
 });
+
+test('the resource center switches to a profile family and inserts it', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Profiles');
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+  await family.selectOption('en-tube');
+  const row = dialog.locator('tbody tr').filter({ hasText: 'Ø25' });
+  await expect(row).toHaveCount(1);
+  await row.getByRole('button', { name: 'Insert as Copy' }).click();
+  const doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, features: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('Round Tube');
+  expect(doc.features).toContain('extrude');
+  expect(errors).toEqual([]);
+});

@@ -37,3 +37,24 @@ describe('resource library generators', () => {
     expect(nb.massProperties()!.volume).toBeCloseTo((hexArea - (Math.PI / 4) * d * d) * m, 0);
   });
 });
+
+describe('profile family tables', () => {
+  it('sizes a round tube from its outer diameter and wall', async () => {
+    const tube = LIBRARY_FAMILIES.find((f) => f.id === 'en-tube')!;
+    const row = tube.rows[0];
+    const D = Number(row.params.D), t = Number(row.params.t), L = Number(row.params.L);
+    const b = new ModelBuilder();
+    await b.build(req(tube.make(row).features));
+    const expected = (Math.PI / 4) * (D ** 2 - (D - 2 * t) ** 2) * L;
+    expect(b.massProperties()!.volume).toBeCloseTo(expected, 0);
+  });
+
+  it('sizes an equal angle from its legs', async () => {
+    const angle = LIBRARY_FAMILIES.find((f) => f.id === 'en-equal-angle')!;
+    const row = angle.rows[0];
+    const a = Number(row.params.a), t = Number(row.params.t), L = Number(row.params.L);
+    const b = new ModelBuilder();
+    await b.build(req(angle.make(row).features));
+    expect(b.massProperties()!.volume).toBeCloseTo((2 * a * t - t * t) * L, 0);
+  });
+});
