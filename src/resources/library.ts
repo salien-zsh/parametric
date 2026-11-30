@@ -350,6 +350,57 @@ export function makeCouplingSleeve(row: LibraryRow): PartDocument {
   return prism(doc, [...circleAt('ko', 0, 0, D / 2), ...circleAt('ki', 0, 0, d / 2)], L, 'Coupling', '#8f99a5');
 }
 
+export function makeOilSeal(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D = Number(row.params.D), b = Number(row.params.b);
+  const doc = newDocument(`Oil Seal ${row.designation}`);
+  const lip = Math.max(0.5, (D - d) * 0.2);
+  // Cased rotary shaft seal: outer case, inner lip at the bore.
+  const profile = baseSketch('s1', polygon('os', [
+    [d / 2, 0], [D / 2, 0], [D / 2, b], [d / 2 + lip, b], [d / 2, b * 0.45],
+  ]));
+  const revolve: Feature = { id: 'f1', name: tr("Seal"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'NBR', 1200, '#2f3033');
+}
+
+export function makeRivet(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L);
+  const doc = newDocument(`Rivet ${row.designation}`);
+  const shank = baseSketch('s1', circleAt('rv', 0, 0, d / 2));
+  const extrude: Feature = { id: 'f1', name: tr("Shank"), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const head: Feature = { id: 'f2', name: tr("Head"), type: 'sphere', radius: d * 0.85, center: [0, 0, L] };
+  doc.features = [shank, extrude, head];
+  doc.nextId = 10;
+  return material(doc, 'Steel', 7850, '#b0b7bf');
+}
+
+export function makeWormGear(row: LibraryRow): PartDocument {
+  const module = Number(row.params.m), starts = Number(row.params.starts), wheelTeeth = Number(row.params.z);
+  const wormDiameter = Number(row.params.dw), wormLength = Number(row.params.lw), faceWidth = Number(row.params.b), bore = Number(row.params.d);
+  const doc = newDocument(`Worm Gear ${row.designation}`);
+  const gear: Feature = {
+    id: 'f1', name: tr("Worm gear"), type: 'wormGear', module, wormStarts: starts, wheelTeeth, wormDiameter, wormLength,
+    faceWidth, bore, material: 'Steel', power: 1, speed: 100, serviceFactor: 1,
+  };
+  doc.features = [gear];
+  doc.nextId = 10;
+  return material(doc, 'Steel 42CrMo4', 7850, '#9aa3ad');
+}
+
+export function makeBevelGear(row: LibraryRow): PartDocument {
+  const module = Number(row.params.m), teeth = Number(row.params.z), mateTeeth = Number(row.params.z2);
+  const faceWidth = Number(row.params.b), bore = Number(row.params.d);
+  const doc = newDocument(`Bevel Gear ${row.designation}`);
+  const gear: Feature = {
+    id: 'f1', name: tr("Bevel gear"), type: 'bevelGear', module, teeth, mateTeeth, faceWidth, bore,
+    pressureAngle: 20, material: 'Steel', power: 1, speed: 100, serviceFactor: 1,
+  };
+  doc.features = [gear];
+  doc.nextId = 10;
+  return material(doc, 'Steel 42CrMo4', 7850, '#9aa3ad');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -444,6 +495,19 @@ const elbowSizes: [string, number, number, number][] = [
 ];
 const couplingSizes: [number, number, number][] = [
   [10, 20, 40], [12, 24, 45], [15, 30, 50], [20, 40, 60], [25, 50, 70], [30, 58, 80], [40, 75, 100],
+];
+const sealSizes: [number, number, number][] = [
+  [20, 10, 7], [25, 12, 7], [30, 15, 7], [35, 17, 7], [40, 20, 8], [45, 25, 8], [50, 30, 8], [55, 32, 8], [60, 35, 8], [65, 40, 10],
+];
+const rivetSizes: [number, number[]][] = [
+  [3, [6, 8, 10, 12]], [4, [8, 10, 12, 16]], [5, [10, 12, 16, 20]], [6, [12, 16, 20, 25]], [8, [16, 20, 25, 30]],
+];
+const wormSizes: [string, number, number, number, number, number, number, number][] = [
+  ['40/1', 1, 1, 40, 20, 30, 12, 10], ['50/1', 1.5, 1, 50, 25, 40, 14, 12],
+  ['63/1', 2, 1, 63, 30, 50, 16, 15], ['80/2', 2, 2, 80, 40, 60, 20, 20],
+];
+const bevelSizes: [number, number, number, number, number][] = [
+  [1.5, 20, 20, 6, 10], [2, 20, 20, 8, 12], [2, 25, 25, 10, 15], [2.5, 20, 40, 16, 16], [3, 25, 25, 16, 20],
 ];
 
 export const LIBRARY_FAMILIES: LibraryFamily[] = [
@@ -819,6 +883,55 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: couplingSizes.map(([d, D, L]) => ({ designation: `Ø${d} × ${L}`, params: { d, D, L } })),
     make: makeCouplingSleeve,
+  },
+  {
+    id: 'iso-6194-seal', category: tr("Seals"), standard: 'ISO 6194', name: tr("Rotary Shaft Seal"),
+    description: tr("Cased rotary shaft oil seal, 10–40 mm shafts."),
+    params: [
+      { key: 'D', label: tr("Outer diameter"), kind: 'length' },
+      { key: 'd', label: tr("Shaft diameter"), kind: 'length' },
+      { key: 'b', label: tr("Width"), kind: 'length' },
+    ],
+    rows: sealSizes.map(([D, d, b]) => ({ designation: `${d} × ${D} × ${b}`, params: { D, d, b } })),
+    make: makeOilSeal,
+  },
+  {
+    id: 'iso-8670-rivet', category: tr("Fasteners"), standard: 'ISO 8670', name: tr("Round Head Rivet"),
+    description: tr("Solid round-head rivet, diameters 3–8 mm."),
+    params: [
+      { key: 'd', label: tr("Nominal diameter"), kind: 'length' },
+      { key: 'L', label: tr("Length"), kind: 'length' },
+    ],
+    rows: rivetSizes.flatMap(([d, lengths]) => lengths.map((L) => ({ designation: `Ø${d} × ${L}`, params: { d, L } }))),
+    make: makeRivet,
+  },
+  {
+    id: 'din-3975-worm', category: tr("Power Transmission"), standard: 'DIN 3975', name: tr("Worm Gear Pair"),
+    description: tr("Worm and worm wheel pair, modules 1–2, ratios 40–80."),
+    params: [
+      { key: 'm', label: tr("Module"), kind: 'length' },
+      { key: 'starts', label: tr("Worm starts"), kind: 'count' },
+      { key: 'z', label: tr("Wheel teeth"), kind: 'count' },
+      { key: 'dw', label: tr("Worm diameter"), kind: 'length' },
+      { key: 'lw', label: tr("Worm length"), kind: 'length' },
+      { key: 'b', label: tr("Wheel width"), kind: 'length' },
+      { key: 'd', label: tr("Bore diameter"), kind: 'length' },
+    ],
+    rows: wormSizes.map(([designation, m, starts, z, dw, lw, b, d]) => ({ designation, params: { m, starts, z, dw, lw, b, d } })),
+    make: makeWormGear,
+  },
+  {
+    id: 'din-3960-bevel', category: tr("Power Transmission"), standard: 'DIN 3960', name: tr("Bevel Gear"),
+    description: tr("Straight bevel gear, modules 1.5–3, 20–25 teeth."),
+    params: [
+      { key: 'm', label: tr("Module"), kind: 'length' },
+      { key: 'z', label: tr("Teeth"), kind: 'count' },
+      { key: 'z2', label: tr("Mate teeth"), kind: 'count' },
+      { key: 'b', label: tr("Face width"), kind: 'length' },
+      { key: 'd', label: tr("Bore diameter"), kind: 'length' },
+    ],
+    rows: bevelSizes.map(([m, z, z2, b, d]) => ({ designation: `m${m} z${z}/${z2}`, params: { m, z, z2, b, d } })),
+    make: makeBevelGear,
   },
 ];
 

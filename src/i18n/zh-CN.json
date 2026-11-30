@@ -2172,5 +2172,14 @@
   "Delete Library Family": "删除库族",
   "Long-radius 90° butt-weld elbow, DN15–DN50.": "长半径 90° 对焊弯头，公称直径 15–50。",
   "Rigid shaft coupling sleeve, bore 10–40 mm.": "刚性轴套联轴器，内径 10–40 mm。",
-  "Delete the imported family \"{0}\"?": "删除导入的族“{0}”？"
+  "Delete the imported family \"{0}\"?": "删除导入的族“{0}”？",
+  "Rotary Shaft Seal": "旋转轴油封",
+  "Round Head Rivet": "圆头铆钉",
+  "Worm Gear Pair": "蜗轮蜗杆副",
+  "Wheel width": "蜗轮宽度",
+  "Mate teeth": "配对齿数",
+  "Cased rotary shaft oil seal, 10–40 mm shafts.": "带骨架旋转轴油封，轴径 10–40 mm。",
+  "Solid round-head rivet, diameters 3–8 mm.": "实心圆头铆钉，直径 3–8 mm。",
+  "Worm and worm wheel pair, modules 1–2, ratios 40–80.": "蜗杆与蜗轮副，模数 1–2，传动比 40–80。",
+  "Straight bevel gear, modules 1.5–3, 20–25 teeth.": "直齿锥齿轮，模数 1.5–3，齿数 20–25。"
 }

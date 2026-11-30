@@ -166,3 +166,17 @@ test('an imported CSV family can be deleted again', async ({ page }) => {
   expect(await page.evaluate(() => localStorage.getItem('parametric:user-library'))).not.toContain('Temp Bolts');
   expect(errors).toEqual([]);
 });
+
+test('the resource center inserts a rotary shaft seal', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Seals');
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-6194-seal');
+  await dialog.locator('tbody tr').filter({ hasText: '20 × 40 × 8' }).getByRole('button', { name: 'Insert as Copy' }).click();
+  const doc = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.name);
+  expect(doc).toContain('Rotary Shaft Seal');
+  expect(errors).toEqual([]);
+});
