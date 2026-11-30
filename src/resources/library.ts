@@ -221,6 +221,30 @@ export function makeSpring(row: LibraryRow): PartDocument {
   return material(doc, 'Spring Steel', 7850, '#b7a27a');
 }
 
+export function makeBallBearing(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D = Number(row.params.D), B = Number(row.params.B);
+  const doc = newDocument(`Ball Bearing ${row.designation}`);
+  const t = Math.max(0.8, B * 0.16);
+  const outer = baseSketch('s1', polygon('ob', [[D / 2 - t, 0], [D / 2, 0], [D / 2, B], [D / 2 - t, B]]));
+  const outerRev: Feature = { id: 'f1', name: tr("Outer ring"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  const inner = baseSketch('s2', polygon('ib', [[d / 2, 0], [d / 2 + t, 0], [d / 2 + t, B], [d / 2, B]]));
+  const innerRev: Feature = { id: 'f2', name: tr("Inner ring"), type: 'revolve', sketch: 's2', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  const pitch = (d + D) / 4;
+  const ballR = Math.max(0.5, ((D / 2 - t) - (d / 2 + t)) * 0.4);
+  const count = D < 36 ? 8 : D < 52 ? 9 : 10;
+  const balls: Feature[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = (Math.PI * 2 * i) / count;
+    balls.push({
+      id: `b${i}`, name: `Ball ${i + 1}`, type: 'sphere', radius: ballR,
+      center: [pitch * Math.cos(a), B / 2, pitch * Math.sin(a)],
+    });
+  }
+  doc.features = [outer, outerRev, inner, innerRev, ...balls];
+  doc.nextId = 40;
+  return material(doc, 'Bearing Steel', 7850, '#aab3bd');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -269,6 +293,11 @@ const ringSizes: [number, number, number][] = [
 ];
 const springSizes: [number, number, number, number][] = [
   [0.5, 4, 10, 8], [0.8, 5, 15, 8], [1, 6, 20, 9], [1.2, 8, 25, 9], [1.5, 10, 30, 8], [2, 12, 40, 8], [2.5, 16, 50, 7],
+];
+const bearingSizes: [string, number, number, number][] = [
+  ['6000', 10, 26, 8], ['6001', 12, 28, 8], ['6002', 15, 32, 9], ['6003', 17, 35, 10], ['6004', 20, 42, 12], ['6005', 25, 47, 12], ['6006', 30, 55, 13],
+  ['6200', 10, 30, 9], ['6201', 12, 32, 10], ['6202', 15, 35, 11], ['6203', 17, 40, 12], ['6204', 20, 47, 14], ['6205', 25, 52, 15], ['6206', 30, 62, 16],
+  ['6300', 10, 35, 11], ['6301', 12, 37, 12], ['6302', 15, 42, 13], ['6303', 17, 47, 14], ['6304', 20, 52, 15], ['6305', 25, 62, 17],
 ];
 
 export const LIBRARY_FAMILIES: LibraryFamily[] = [
@@ -501,6 +530,17 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     rows: springSizes.map(([d, Dm, L, n]) => ({ designation: `Ø${d} × ${Dm} × ${L}`, params: { d, Dm, L, n } })),
     make: makeSpring,
   },
+  {
+    id: 'iso-15-bearing', category: tr("Bearings"), standard: 'ISO 15', name: tr("Deep Groove Ball Bearing"),
+    description: tr("Single-row deep groove ball bearing, 6000/6200/6300 series, two rings and balls."),
+    params: [
+      { key: 'd', label: tr("Bore diameter"), kind: 'length' },
+      { key: 'D', label: tr("Outer diameter"), kind: 'length' },
+      { key: 'B', label: tr("Width"), kind: 'length' },
+    ],
+    rows: bearingSizes.map(([designation, d, D, B]) => ({ designation, params: { d, D, B } })),
+    make: makeBallBearing,
+  },
 ];
 
 /** Standard connection points derived from one row's dimensions. */
@@ -532,6 +572,10 @@ function standardConnections(family: LibraryFamily, row: LibraryRow): LibraryCon
       return [face(0, tr("Bottom")), face(Number(row.params.h), tr("Top"))];
     case 'din-471':
       return [axis(0), face(0, tr("Shaft axis"))];
+    case 'iso-15-bearing': {
+      const B = Number(row.params.B);
+      return [axis(0), face(0, tr("Start")), face(B, tr("End"))];
+    }
     case 'iso-4379': {
       const L = Number(row.params.L);
       return [axis(0), face(0, tr("Start")), face(L, tr("End"))];

@@ -1,7 +1,7 @@
 // Feature factories, display names and parameter metadata.
 
 import type {
-  AxisFeature, AxisRef, BaseFlangeFeature, BevelGearFeature, CoilFeature, EdgeFlangeFeature, FlatPatternFeature, MoveBodyFeature, OffsetFaceFeature, ScaleBodyFeature, SplitBodyFeature, RibFeature, ThreadFeature, ChamferFeature, CircularPatternFeature, DraftFeature, ExtrudeFeature, Feature, FeatureType, FilletFeature, HoleFeature,
+  AxisFeature, AxisRef, BaseFlangeFeature, SphereFeature, BevelGearFeature, CoilFeature, EdgeFlangeFeature, FlatPatternFeature, MoveBodyFeature, OffsetFaceFeature, ScaleBodyFeature, SplitBodyFeature, RibFeature, ThreadFeature, ChamferFeature, CircularPatternFeature, DraftFeature, ExtrudeFeature, Feature, FeatureType, FilletFeature, HoleFeature,
   Id, LinearPatternFeature, LoftFeature, MirrorFeature, PartDocument, PlaneFeature, PlaneRef, RevolveFeature, ShaftFeature, ShellFeature,
   PointFeature, SketchFeature, SpurGearFeature, SprocketFeature, SweepFeature, SyncBeltFeature, VBeltFeature, WormGearFeature,
 } from './types';
@@ -52,6 +52,7 @@ export const PARAM_FIELDS: Partial<Record<FeatureType, { path: string; kind: Par
     { path: 'draft', kind: 'angle', label: tr("Draft angle") },
   ],
   revolve: [{ path: 'angle', kind: 'angle', label: tr("Angle") }],
+  sphere: [{ path: 'radius', kind: 'length', label: tr("Radius") }],
   coil: [
     { path: 'pitch', kind: 'length', label: tr("Pitch") },
     { path: 'revolutions', kind: 'count', label: tr("Revolutions") },
@@ -190,6 +191,7 @@ const BASE_NAMES: Record<FeatureType, string> = {
   plane: tr('Plane'),
   axis: tr('Axis'),
   coil: tr('Coil'),
+  sphere: tr('Sphere'),
   rib: tr('Rib'),
   thread: tr('Thread'),
   offsetFace: tr('Offset Face'),
@@ -227,6 +229,7 @@ export const FEATURE_LABELS: Record<FeatureType, string> = {
   plane: tr('Reference Plane'),
   axis: tr('Axis'),
   coil: tr('Coil'),
+  sphere: tr('Sphere'),
   rib: tr('Rib'),
   thread: tr('Thread'),
   offsetFace: tr('Offset Face'),
@@ -258,6 +261,7 @@ export function featureIcon(f: Feature): string {
     case 'loft': return 'loft';
     case 'sweep': return 'sweep';
     case 'coil': return 'sweep';
+    case 'sphere': return 'part';
     case 'rib': return 'extrude';
     case 'thread': return 'hole';
     case 'offsetFace': return 'edit';
@@ -409,6 +413,8 @@ export const newThread = (id: Id, name: string): ThreadFeature => ({
 export const newRib = (id: Id, name: string, thickness: number, depth: number): RibFeature => ({
   id, name, type: 'rib', sketch: null, thickness, depth, symmetric: false, flip: false, cut: false,
 });
+
+export const newSphere = (id: Id, name: string): SphereFeature => ({ id, name, type: 'sphere', radius: 10, center: [0, 0, 0] });
 
 export const newCoil = (id: Id, name: string): CoilFeature => ({
   id, name, type: 'coil', profile: null, pitch: 5, revolutions: 5, height: 25, byHeight: false, left: false, cut: false,

@@ -16,7 +16,7 @@ import type { Frame, Vec2, Vec3 } from '../math/vec';
 import { add, cross, dist, dot, frameFrom, len, normalize, perpendicular, qAxisAngle, qRotate, scale, sub, toLocal, toWorld } from '../math/vec';
 import type {
   AxisFeature, AxisRef, BaseFlangeFeature, BevelGearFeature, ChamferFeature, CircularPatternFeature, CoilFeature, DraftFeature, EdgeFlangeFeature, EdgeRef, ExtrudeFeature, FlatPatternFeature, FaceRef, Feature, MoveBodyFeature, OffsetFaceFeature, RibFeature, ScaleBodyFeature, SplitBodyFeature, ThreadFeature,
-  FilletFeature, HoleFeature, Id, ImportFeature, LinearPatternFeature, LoftFeature, MirrorFeature, PatternDir, PlaneFeature,
+  FilletFeature, HoleFeature, Id, ImportFeature, SphereFeature, LinearPatternFeature, LoftFeature, MirrorFeature, PatternDir, PlaneFeature,
   PlaneRef, PointFeature, RevolveFeature, ShaftFeature, ShellFeature, SkDimension, SketchFeature, SpurGearFeature, SprocketFeature, SweepFeature,
   SyncBeltFeature, VBeltFeature, WormGearFeature,
 } from '../model/types';
@@ -434,6 +434,7 @@ export class ModelBuilder {
       case 'loft': this.applyLoft(f, st); return 'tool';
       case 'sweep': this.applySweep(f, st); return 'tool';
       case 'coil': this.applyCoil(f, st); return 'tool';
+      case 'sphere': this.applySphere(f, st); return 'tool';
       case 'rib': this.applyRib(f, st); return 'tool';
       case 'thread': this.applyThread(f, st); return 'tool';
       case 'offsetFace': this.applyOffsetFace(f, st); return 'tool';
@@ -1573,6 +1574,14 @@ export class ModelBuilder {
    * A coil: a circular profile swept along a helix about the profile sketch's
    * origin. The profile's distance from that origin is the coil radius.
    */
+  private applySphere(f: SphereFeature, st: State) {
+    const radius = num(f.radius);
+    if (!(radius > 0)) throw new FeatureError(tr('The sphere radius must be greater than zero'));
+    const ball = R.makeSphere(radius).translate(f.center[0], f.center[1], f.center[2]);
+    const tool = ball as unknown as Sh;
+    this.applyTool(f.id, st, tool, this.nameTool(f.id, tool, (_d, k) => `s${k}`), false);
+  }
+
   private applyCoil(f: CoilFeature, st: State) {
     if (!f.profile) throw new FeatureError(tr("Select the profile sketch"));
     const sk = st.sketches.get(f.profile);

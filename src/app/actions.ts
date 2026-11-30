@@ -526,6 +526,7 @@ export function registerCommands(app: App, files: FileOps) {
     feature('sweep', tr("Swept Boss"), 'sweep', tr("Sweep a profile along a path."), { keywords: 'pipe' }),
     feature('sweep', tr("Swept Cut"), 'sweep', tr("Sweep a profile along a path to remove material."), { cut: true, needsBody: true }),
     feature('coil', tr("Coil"), 'sweep', tr("Sweep a circle into a coil about the profile sketch's origin."), { keywords: tr("spring helix thread spiral") }),
+    feature('sphere', tr("Sphere"), 'part', tr("Add a sphere primitive at a point."), { keywords: tr("sphere ball primitive") }),
     feature('rib', tr("Rib"), 'extrude', tr("Thicken the sketch lines into ribs along the sketch normal."), { keywords: tr("rib web gusset stiffener") }),
     feature('thread', tr("Thread"), 'hole', tr("Cut a helical thread into a cylindrical face."), { needsBody: true, keywords: tr("thread screw bolt tapped helix") }),
     feature('offsetFace', tr("Offset Face"), 'edit', tr("Push a planar face along its normal to add or remove material."), { needsBody: true, keywords: tr("direct edit push pull face offset") }),

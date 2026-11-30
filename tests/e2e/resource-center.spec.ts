@@ -52,3 +52,23 @@ test('the resource center switches to a profile family and inserts it', async ({
   expect(doc.features).toContain('extrude');
   expect(errors).toEqual([]);
 });
+
+test('the resource center inserts a ball bearing from the Bearings category', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Bearings');
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-15-bearing');
+  const row = dialog.locator('tbody tr').filter({ hasText: '6200' }).first();
+  await expect(row).toContainText('6200');
+  await row.getByRole('button', { name: 'Insert as Copy' }).click();
+  const doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, spheres: a.store.doc.features.filter((f) => f.type === 'sphere').length };
+  });
+  expect(doc.name).toContain('Ball Bearing');
+  expect(doc.spheres).toBe(8);
+  expect(errors).toEqual([]);
+});

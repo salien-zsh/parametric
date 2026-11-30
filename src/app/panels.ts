@@ -17,7 +17,7 @@ import { buildProfiles, inRegion } from '../sketch/profiles';
 import type {
   AxisFeature, AxisKind, AxisRef, BaseFlangeFeature, ChamferFeature, CoilFeature, EdgeFlangeFeature, FlatPatternFeature, MoveBodyFeature, OffsetFaceFeature, RibFeature, ScaleBodyFeature, SplitBodyFeature, ThreadFeature, CircularPatternFeature, DraftFeature, EdgeRef, ExtrudeFeature, FaceRef, Feature, FilletFeature,
   HoleFeature, HoleKind, Id, LinearPatternFeature, LoftFeature, MirrorFeature, PatternDir, PlaneFeature, PlaneKind, PlaneRef, PointFeature, PointKind, RevolveFeature,
-  ShaftFeature, ShellFeature, SketchFeature, SweepFeature,
+  ShaftFeature, ShellFeature, SketchFeature, SphereFeature, SweepFeature,
 } from '../model/types';
 import { h } from '../ui/dom';
 import type { App } from './app';
@@ -2158,6 +2158,23 @@ export class CoilPanel extends FeaturePanel<CoilFeature> {
   }
 }
 
+export class SpherePanel extends FeaturePanel<SphereFeature> {
+  render(): HTMLElement[] {
+    const f = this.f;
+    const ctx = this.ctx();
+    const radius = numberField({ label: tr("Radius"), icon: 'ruler', value: f.radius, kind: 'length', ctx, min: 1e-6, onChange: (v) => { f.radius = v; this.changed(); } });
+    const axis = (i: 0 | 1 | 2, label: string) => numberField({
+      label, icon: 'ruler', value: f.center[i], kind: 'length', ctx,
+      onChange: (v) => { if (typeof v === 'number' && Number.isFinite(v)) { f.center = [...f.center] as typeof f.center; f.center[i] = v; this.changed(); } },
+    });
+    return [section(tr("Sphere"), [radius, axis(0, 'X'), axis(1, 'Y'), axis(2, 'Z')])];
+  }
+
+  protected validate() {
+    return Number(this.f.radius) > 0 ? null : tr("The sphere radius must be greater than zero");
+  }
+}
+
 export function panelFor(app: App, f: Feature, editing: boolean): PropertyPanel | null {
   switch (f.type) {
     case 'extrude': return new ExtrudePanel(app, f, editing);
@@ -2173,6 +2190,7 @@ export function panelFor(app: App, f: Feature, editing: boolean): PropertyPanel 
     case 'loft': return new LoftPanel(app, f, editing);
     case 'sweep': return new SweepPanel(app, f, editing);
     case 'coil': return new CoilPanel(app, f, editing);
+    case 'sphere': return new SpherePanel(app, f, editing);
     case 'rib': return new RibPanel(app, f, editing);
     case 'thread': return new ThreadPanel(app, f, editing);
     case 'offsetFace': return new OffsetFacePanel(app, f, editing);

@@ -108,6 +108,9 @@ export function validFeature(f: Feature): boolean {
         && numeric(r.pitch) && numeric(r.revolutions) && numeric(r.height)
         && typeof r.byHeight === 'boolean' && typeof r.left === 'boolean' && typeof r.cut === 'boolean';
     }
+    case 'sphere': {
+      return numeric(r.radius) && vector3(r.center);
+    }
     case 'axis': {
       const kind = r.kind ?? 'cylinder';
       if (!['cylinder', 'twoPoints', 'edge', 'perpendicular'].includes(String(kind))) return false;

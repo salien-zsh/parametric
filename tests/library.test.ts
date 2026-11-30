@@ -102,3 +102,16 @@ describe('connection points', () => {
     expect(points[0].direction).toEqual([0, 0, 1]);
   });
 });
+
+describe('ball bearings', () => {
+  it('builds rings and a full set of balls', async () => {
+    const family = LIBRARY_FAMILIES.find((f) => f.id === 'iso-15-bearing')!;
+    const row = family.rows.find((r) => r.designation === '6200')!;
+    const doc = family.make(row);
+    expect(doc.features.filter((f) => f.type === 'sphere')).toHaveLength(8);
+    const builder = new ModelBuilder();
+    await builder.build(req(doc.features));
+    expect(builder.massProperties()!.volume).toBeGreaterThan(1000);
+    expect(doc.name).toContain('Ball Bearing');
+  });
+});

@@ -445,6 +445,13 @@ export interface CoilFeature extends FeatureBase {
   cut: boolean;
 }
 
+/** A sphere primitive at a point; used by library parts such as bearing balls. */
+export interface SphereFeature extends FeatureBase {
+  type: 'sphere';
+  radius: Param;
+  center: Vec3;
+}
+
 /**
  * A rib: each straight line in the sketch is thickened into a wall of the
  * given thickness and extruded along the sketch plane's normal.
@@ -697,6 +704,7 @@ export type Feature =
   | MirrorFeature
   | PlaneFeature
   | CoilFeature
+  | SphereFeature
   | RibFeature
   | ThreadFeature
   | OffsetFaceFeature

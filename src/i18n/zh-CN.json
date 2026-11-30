@@ -2115,5 +2115,10 @@
   "DIN hexagon head bolt, fully threaded look, M3–M12.": "六角头螺栓（近似全螺纹），M3–M12。",
   "DIN hexagon nut, M3–M12.": "六角螺母，M3–M12。",
   "DIN flat washer, M3–M12.": "平垫圈，M3–M12。",
-  "Helical compression spring, wire 0.5–2.5 mm, free length 10–50 mm.": "圆柱螺旋压缩弹簧，线径 0.5–2.5 mm，自由长度 10–50 mm。"
+  "Helical compression spring, wire 0.5–2.5 mm, free length 10–50 mm.": "圆柱螺旋压缩弹簧，线径 0.5–2.5 mm，自由长度 10–50 mm。",
+  "Sphere": "球体",
+  "Add a sphere primitive at a point.": "在指定点添加球体基元。",
+  "Deep Groove Ball Bearing": "深沟球轴承",
+  "Single-row deep groove ball bearing, 6000/6200/6300 series, two rings and balls.": "单列深沟球轴承，6000/6200/6300 系列，包含内外圈与滚珠。",
+  "The sphere radius must be greater than zero": "球体半径必须大于零"
 }
