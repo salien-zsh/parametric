@@ -1,6 +1,6 @@
 // Project manager, parameter configurations and reusable part library.
 
-import type { ParameterConfiguration } from '../model/types';
+import type { ParameterConfiguration, PartDocument } from '../model/types';
 import { configurationVariables } from '../model/document';
 import { uniqueId } from '../model/ids';
 import { evaluateVariables } from '../model/expr';
@@ -12,6 +12,7 @@ import {
   readResource, renameLocalProject, resourceEntries, setActiveProject, setLocalProjectAutoSave, setLocalProjectPath,
   type PublishResourceInput,
 } from '../platform/workspace-library';
+import { LIBRARY_FAMILIES, familiesFor, findFamily, libraryCategories } from '../resources/library';
 import { h } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { confirmDialog, promptDialog, showDialog, toast } from '../ui/overlay';
@@ -464,24 +465,79 @@ export async function publishCurrentPart(app: App): Promise<boolean> {
 }
 
 export async function resourceCenterDialog(app: App, files: FileOps, onPartOpened?: () => void) {
+  let mode: 'standard' | 'published' = 'standard';
   let query = '';
   let category = '';
+  let publishedCategory = '';
+  let familyId = LIBRARY_FAMILIES[0].id;
   let closeDialog: ((value: string | null) => void) | null = null;
   const search = h('input', { class: 'input', placeholder: tr("Search the part library"), 'aria-label': tr("Search the part library") }) as HTMLInputElement;
+  const standardTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'true' }, tr("Standard Parts"));
+  const publishedTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false' }, tr("My Published"));
   const categorySelect = h('select', { class: 'input', 'aria-label': tr("Library category") }) as HTMLSelectElement;
-  const host = h('div');
-  const draw = () => {
-    const all = resourceEntries();
-    const categories = [...new Set(all.map((r) => r.category))].sort();
+  const familySelect = h('select', { class: 'input', 'aria-label': tr("Library family") }) as HTMLSelectElement;
+  const publish = h('button', { class: 'btn primary small', type: 'button' }, icon('plus', 14), tr("Publish Current Part"));
+  const standardHost = h('div');
+  const publishedHost = h('div');
+
+  const openCopy = async (doc: PartDocument, title: string) => {
+    closeDialog?.(null);
+    if (!(await files.confirmDiscard(tr("open a library part")))) return;
+    onPartOpened?.();
+    doc.name = title;
+    doc.created = Date.now();
+    doc.modified = Date.now();
+    app.loadDocument(doc, null);
+  };
+
+  const drawStandard = () => {
     categorySelect.textContent = '';
-    categorySelect.append(h('option', { value: '' }, tr("All Categories")), ...categories.map((c) => h('option', { value: c }, c)));
+    categorySelect.append(h('option', { value: '' }, tr("All Categories")), ...libraryCategories().map((c) => h('option', { value: c }, c)));
+    if (!libraryCategories().includes(category)) category = '';
     categorySelect.value = category;
     const q = query.trim().toLowerCase();
-    const rows = all.filter((r) => (!category || r.category === category) &&
+    const families = familiesFor(category).filter((f) => !q || `${f.name} ${f.standard} ${f.description}`.toLowerCase().includes(q));
+    familySelect.textContent = '';
+    for (const family of families) familySelect.append(h('option', { value: family.id }, `${family.standard} — ${family.name}`));
+    if (!families.some((f) => f.id === familyId) && families.length) familyId = families[0].id;
+    familySelect.value = familyId;
+    const family = findFamily(familyId) ?? families[0];
+    standardHost.textContent = '';
+    if (!family) {
+      standardHost.append(h('p', {}, tr("No standard parts match this search.")));
+      return;
+    }
+    standardHost.append(h('p', {}, `${family.standard} · ${family.description}`));
+    const table = h('table', { class: 'table' },
+      h('thead', {}, h('tr', {}, h('th', {}, tr("Designation")), ...family.params.map((p) => h('th', { class: 'num' }, p.label)), h('th', {}, tr("Actions")))),
+    );
+    const body = h('tbody');
+    for (const row of family.rows) {
+      const insert = h('button', { class: 'btn small', type: 'button' }, icon('open', 14), tr("Insert as Copy"));
+      insert.addEventListener('click', () => { void openCopy(family.make(row), `${family.name} ${row.designation}`); });
+      body.append(h('tr', {},
+        h('td', {}, row.designation),
+        ...family.params.map((p) => h('td', { class: 'num' }, String(row.params[p.key] ?? '—'))),
+        h('td', {}, insert),
+      ));
+    }
+    table.append(body);
+    standardHost.append(h('div', { class: 'pm-table-scroll' }, table));
+  };
+
+  const drawPublished = () => {
+    categorySelect.textContent = '';
+    const all = resourceEntries();
+    const categories = [...new Set(all.map((r) => r.category))].sort();
+    categorySelect.append(h('option', { value: '' }, tr("All Categories")), ...categories.map((c) => h('option', { value: c }, c)));
+    if (!categories.includes(publishedCategory)) publishedCategory = '';
+    categorySelect.value = publishedCategory;
+    const q = query.trim().toLowerCase();
+    const rows = all.filter((r) => (!publishedCategory || r.category === publishedCategory) &&
       (!q || `${r.name} ${r.description} ${r.parameters.join(' ')}`.toLowerCase().includes(q)));
-    host.textContent = '';
+    publishedHost.textContent = '';
     if (!rows.length) {
-      host.append(h('p', {}, tr("No published parts match this search.")));
+      publishedHost.append(h('p', {}, tr("No published parts match this search.")));
       return;
     }
     const table = h('table', { class: 'table' }, h('thead', {}, h('tr', {},
@@ -493,13 +549,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       open.addEventListener('click', async () => {
         try {
           const doc = await readResource(entry);
-          closeDialog?.(null);
-          if (!(await files.confirmDiscard(tr("open a library part")))) return;
-          onPartOpened?.();
-          doc.name = entry.name;
-          doc.created = Date.now();
-          doc.modified = Date.now();
-          app.loadDocument(doc, null);
+          await openCopy(doc, entry.name);
         } catch (e) {
           toast({ kind: 'error', message: (e as Error).message });
         }
@@ -519,11 +569,30 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       ));
     }
     table.append(body);
-    host.append(table);
+    publishedHost.append(table);
   };
+
+  const draw = () => {
+    const standard = mode === 'standard';
+    standardTab.setAttribute('aria-pressed', String(standard));
+    publishedTab.setAttribute('aria-pressed', String(!standard));
+    standardHost.hidden = !standard;
+    publishedHost.hidden = standard;
+    familySelect.hidden = !standard;
+    publish.hidden = standard;
+    if (standard) drawStandard();
+    else drawPublished();
+    standardHost.hidden = !standard;
+    publishedHost.hidden = standard;
+  };
+  standardTab.addEventListener('click', () => { mode = 'standard'; draw(); });
+  publishedTab.addEventListener('click', () => { mode = 'published'; draw(); });
   search.addEventListener('input', () => { query = search.value; draw(); });
-  categorySelect.addEventListener('change', () => { category = categorySelect.value; draw(); });
-  const publish = h('button', { class: 'btn primary small', type: 'button' }, icon('plus', 14), tr("Publish Current Part"));
+  categorySelect.addEventListener('change', () => {
+    if (mode === 'standard') category = categorySelect.value; else publishedCategory = categorySelect.value;
+    draw();
+  });
+  familySelect.addEventListener('change', () => { familyId = familySelect.value; draw(); });
   publish.addEventListener('click', async () => { if (await publishDialog(app)) draw(); });
   draw();
   await showDialog({
@@ -531,11 +600,17 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     wide: true,
     signal: app.documentSignal,
     body: [
-      h('div', { class: 'row' }, h('div', { class: 'grow' }, search), categorySelect, publish),
-      h('p', {}, tr("Reusable parameterized parts can be opened as independent copies. Published parts keep their fx parameters and configurations.")),
-      host,
+      h('div', { class: 'row' }, standardTab, publishedTab, h('div', { class: 'grow' }, search)),
+      h('div', { class: 'row' }, categorySelect, familySelect, publish),
+      h('p', {}, modeHelp(mode)),
+      standardHost,
+      publishedHost,
     ],
     buttons: [{ label: tr("Close"), value: 'close', primary: true }],
     onReady: (close) => { closeDialog = close; },
   });
 }
+
+const modeHelp = (mode: 'standard' | 'published') => mode === 'standard'
+  ? tr("Standard parts are generated from family tables: pick a family and a size, then insert an independent copy.")
+  : tr("Reusable parameterized parts keep their fx parameters and configurations; they open as independent copies.");

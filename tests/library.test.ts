@@ -1,0 +1,39 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import init from 'replicad-opencascadejs';
+import { ModelBuilder } from '../src/kernel/build';
+import { setOc } from '../src/kernel/occ';
+import { LIBRARY_FAMILIES } from '../src/resources/library';
+import { req } from './helpers';
+
+beforeAll(async () => {
+  setOc(await init());
+});
+
+describe('resource library generators', () => {
+  it('builds every family\'s first size into a solid', async () => {
+    for (const family of LIBRARY_FAMILIES) {
+      const doc = family.make(family.rows[0]);
+      const builder = new ModelBuilder();
+      const result = await builder.build(req(doc.features));
+      expect(result.status.every((s) => s.ok), family.id).toBe(true);
+      expect(builder.massProperties()!.volume, family.id).toBeGreaterThan(0);
+    }
+  });
+
+  it('sizes a washer and a nut from their family table', async () => {
+    const washer = LIBRARY_FAMILIES.find((f) => f.id === 'iso-7089')!;
+    const row = washer.rows.find((r) => r.params.d1 === 6.4)!;
+    const wb = new ModelBuilder();
+    await wb.build(req(washer.make(row).features));
+    const expected = (Math.PI / 4) * (Number(row.params.d2) ** 2 - Number(row.params.d1) ** 2) * Number(row.params.t);
+    expect(wb.massProperties()!.volume).toBeCloseTo(expected, 1);
+
+    const nut = LIBRARY_FAMILIES.find((f) => f.id === 'iso-4032')!;
+    const nr = nut.rows.find((r) => r.params.d === 6)!;
+    const nb = new ModelBuilder();
+    await nb.build(req(nut.make(nr).features));
+    const d = Number(nr.params.d), s = Number(nr.params.s), m = Number(nr.params.m);
+    const hexArea = (Math.sqrt(3) / 2) * s * s;
+    expect(nb.massProperties()!.volume).toBeCloseTo((hexArea - (Math.PI / 4) * d * d) * m, 0);
+  });
+});

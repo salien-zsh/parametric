@@ -1,0 +1,29 @@
+import { expect, test } from '@playwright/test';
+import { openApp } from './helpers';
+
+type W = { __parametric: import('../../src/app/app').App };
+
+test('the resource center inserts a standard part from its family table', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Standard Parts' })).toHaveAttribute('aria-pressed', 'true');
+
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+  await family.selectOption('iso-4014');
+  const row = dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' });
+  await expect(row).toHaveCount(1);
+  await row.getByRole('button', { name: 'Insert as Copy' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, features: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('Hex Bolt');
+  expect(doc.features).toContain('extrude');
+  expect(errors).toEqual([]);
+});

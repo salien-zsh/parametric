@@ -1,0 +1,171 @@
+// Standard-part resource library: family tables plus the generators that turn
+// one table row into a part. Geometry is never stored in the table, so a new
+// size only needs a new row.
+
+import { newDocument } from '../model/document';
+import type { Feature, PartDocument, SkEntity, SketchFeature } from '../model/types';
+import { tr } from '../i18n';
+
+export type LibraryParamKind = 'length' | 'count' | 'text' | 'angle';
+
+export interface LibraryParam {
+  key: string;
+  label: string;
+  kind: LibraryParamKind;
+}
+
+export interface LibraryRow {
+  /** e.g. M6 × 20 */
+  designation: string;
+  params: Record<string, number | string>;
+}
+
+export interface LibraryFamily {
+  id: string;
+  category: string;
+  standard: string;
+  name: string;
+  description: string;
+  params: LibraryParam[];
+  rows: LibraryRow[];
+  make: (row: LibraryRow) => PartDocument;
+}
+
+const polygon = (prefix: string, pts: [number, number][]): SkEntity[] => {
+  const entities: SkEntity[] = pts.map(([x, y], i) => ({ id: `${prefix}p${i}`, t: 'point', x, y }));
+  pts.forEach((_, i) => entities.push({ id: `${prefix}l${i}`, t: 'line', a: `${prefix}p${i}`, b: `${prefix}p${(i + 1) % pts.length}` }));
+  return entities;
+};
+
+/** Regular hexagon with the given width across flats. */
+export const hexPoints = (acrossFlats: number, prefix = 'h'): SkEntity[] => {
+  const r = acrossFlats / Math.sqrt(3);
+  return polygon(prefix, Array.from({ length: 6 }, (_, i) => {
+    const a = (Math.PI / 3) * i;
+    return [Math.cos(a) * r, Math.sin(a) * r] as [number, number];
+  }));
+};
+
+const baseSketch = (id: string, entities: SkEntity[], plane: SketchFeature['plane'] = { kind: 'base', plane: 'front' }): SketchFeature =>
+  ({ id, name: id, type: 'sketch', plane, entities, constraints: [] });
+
+const circleAt = (prefix: string, x: number, y: number, r: number): SkEntity[] => [
+  { id: `${prefix}c`, t: 'point', x, y },
+  { id: `${prefix}circle`, t: 'circle', c: `${prefix}c`, r },
+];
+
+const material = (doc: PartDocument, name: string, density: number, color = '#9aa3ad') => {
+  doc.material = { name, density };
+  doc.color = color;
+  return doc;
+};
+
+export function makeHexBolt(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d);
+  const L = Number(row.params.L);
+  const s = Number(row.params.s);
+  const k = Number(row.params.k);
+  const doc = newDocument(`Hex Bolt ${row.designation}`);
+  const head = baseSketch('s1', hexPoints(s, 'hh'));
+  const shankPlane: Feature = { id: 'p1', name: tr("Shank plane"), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: k, flip: false };
+  const shank = baseSketch('s2', circleAt('sc', 0, 0, d / 2), { kind: 'feature', id: 'p1' });
+  const headExtrude: Feature = { id: 'f1', name: tr("Head"), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: k, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const shankExtrude: Feature = { id: 'f2', name: tr("Shank"), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [head, headExtrude, shankPlane, shank, shankExtrude];
+  doc.nextId = 20;
+  return material(doc, 'Steel 8.8', 7850);
+}
+
+export function makeHexNut(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d);
+  const s = Number(row.params.s);
+  const m = Number(row.params.m);
+  const doc = newDocument(`Hex Nut ${row.designation}`);
+  const profile = baseSketch('s1', [...hexPoints(s, 'nh'), ...circleAt('nc', 0, 0, d / 2)]);
+  const extrude: Feature = { id: 'f1', name: tr("Nut"), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: m, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [profile, extrude];
+  doc.nextId = 10;
+  return material(doc, 'Steel 8', 7850);
+}
+
+export function makePlainWasher(row: LibraryRow): PartDocument {
+  const d1 = Number(row.params.d1);
+  const d2 = Number(row.params.d2);
+  const t = Number(row.params.t);
+  const doc = newDocument(`Washer ${row.designation}`);
+  const profile = baseSketch('s1', polygon('wr', [[d1 / 2, 0], [d2 / 2, 0], [d2 / 2, t], [d1 / 2, t]]));
+  const revolve: Feature = { id: 'f1', name: tr("Washer"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Steel', 7850, '#b7bdc5');
+}
+
+const boltSizes: [number, number, number, number[]][] = [
+  [3, 5.5, 2, [10, 12, 16]],
+  [4, 7, 2.8, [12, 16, 20]],
+  [5, 8, 3.5, [16, 20, 25]],
+  [6, 10, 4, [16, 20, 25, 30]],
+  [8, 13, 5.3, [20, 25, 30, 40]],
+  [10, 16, 6.4, [25, 30, 40, 50]],
+  [12, 18, 7.5, [30, 40, 50, 60]],
+];
+const nutSizes: [number, number, number][] = [
+  [3, 5.5, 2.4], [4, 7, 3.2], [5, 8, 4], [6, 10, 5], [8, 13, 6.5], [10, 16, 8], [12, 18, 10],
+];
+const washerSizes: [number, number, number, number][] = [
+  [3, 3.2, 7, 0.5], [4, 4.3, 9, 0.8], [5, 5.3, 10, 1], [6, 6.4, 12, 1.6], [8, 8.4, 16, 1.6], [10, 10.5, 20, 2], [12, 13, 24, 2.5],
+];
+
+export const LIBRARY_FAMILIES: LibraryFamily[] = [
+  {
+    id: 'iso-4014', category: tr("Fasteners"), standard: 'ISO 4014', name: tr("Hex Bolt"),
+    description: tr("Hexagon head bolt with a plain shank, full sizes M3–M12."),
+    params: [
+      { key: 'd', label: tr("Nominal diameter"), kind: 'length' },
+      { key: 'L', label: tr("Length"), kind: 'length' },
+      { key: 's', label: tr("Width across flats"), kind: 'length' },
+      { key: 'k', label: tr("Head height"), kind: 'length' },
+    ],
+    rows: boltSizes.flatMap(([d, s, k, lengths]) => lengths.map((L) => ({
+      designation: `M${d} × ${L}`,
+      params: { d, L, s, k },
+    }))),
+    make: makeHexBolt,
+  },
+  {
+    id: 'iso-4032', category: tr("Fasteners"), standard: 'ISO 4032', name: tr("Hex Nut"),
+    description: tr("Hexagon nut with a through hole, M3–M12."),
+    params: [
+      { key: 'd', label: tr("Nominal diameter"), kind: 'length' },
+      { key: 's', label: tr("Width across flats"), kind: 'length' },
+      { key: 'm', label: tr("Nut height"), kind: 'length' },
+    ],
+    rows: nutSizes.map(([d, s, m]) => ({ designation: `M${d}`, params: { d, s, m } })),
+    make: makeHexNut,
+  },
+  {
+    id: 'iso-7089', category: tr("Fasteners"), standard: 'ISO 7089', name: tr("Plain Washer"),
+    description: tr("Flat washer, normal series, M3–M12."),
+    params: [
+      { key: 'd1', label: tr("Inner diameter"), kind: 'length' },
+      { key: 'd2', label: tr("Outer diameter"), kind: 'length' },
+      { key: 't', label: tr("Thickness"), kind: 'length' },
+    ],
+    rows: washerSizes.map(([nominal, d1, d2, t]) => ({ designation: `M${nominal}`, params: { d1, d2, t } })),
+    make: makePlainWasher,
+  },
+];
+
+export const libraryCategories = (): string[] => [...new Set(LIBRARY_FAMILIES.map((f) => f.category))];
+
+export const findFamily = (id: string): LibraryFamily | undefined => LIBRARY_FAMILIES.find((f) => f.id === id);
+
+export const familiesFor = (category: string): LibraryFamily[] =>
+  LIBRARY_FAMILIES.filter((f) => !category || f.category === category);
+
+/** Insert-ready document for one table row. */
+export function makeLibraryPart(familyId: string, designation: string): PartDocument | null {
+  const family = findFamily(familyId);
+  const row = family?.rows.find((r) => r.designation === designation);
+  return family && row ? family.make(row) : null;
+}

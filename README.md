@@ -1,3 +1,4 @@
+- **Standard-part resource center (P1/P2 start)**: family-table driven ISO fasteners — ISO 4014 hex bolts, ISO 4032 nuts and ISO 7089 washers — with a Standard Parts tab, category/family filters, size tables and Insert as Copy; the existing published parametric parts stay in My Published.
 - **Choose the project folder**: the New Project dialog can pick a parent directory; the project gets a same-named folder inside it (or uses a folder already carrying the name).
 - **Project search**: the home sidebar filters the project dropdown as you type, keeping All Local Projects at the top.
 - **Projects own a folder**: creating a project on the desktop also creates Documents\Parametric Projects\<name>, and saving a part while that project is current writes it straight into that folder (no project chooser).
