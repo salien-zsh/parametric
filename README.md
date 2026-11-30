@@ -1,3 +1,4 @@
+- **Connection-aware Insert + Mate and recent families**: mate creation prefers the parts circular edges (actual connection axes) and falls back to component origins; inserted families are remembered and can be filtered with Recent only.
 - **Resource center tees and favorites**: EN 10253 equal tees (run plus right-plane branch) join the pipe fittings; families can be starred and the Standard Parts list filtered to Favorites only, with the choice saved locally.
 - **Resource center belt drives**: DIN 2211 V-belt drives (SPA/SPB sheaves) and ISO 13050 synchronous belt drives (T5/T10) add two-sheave power-transmission assemblies.
 - **Resource center seals, rivets and worm/bevel gears**: ISO 6194 rotary shaft seals, ISO 8670 round-head rivets, DIN 3975 worm pairs and DIN 3960 bevel gears extend the catalogue; bevel rows respect the face-width limit of the generator.

@@ -519,6 +519,14 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   const FAV_KEY = 'parametric:library-favorites';
   const favorites = (() => { try { const v = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); return new Set<string>(Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []); } catch { return new Set<string>(); } })();
   const saveFavorites = () => { try { localStorage.setItem(FAV_KEY, JSON.stringify([...favorites])); } catch { /* storage unavailable */ } };
+  const RECENT_KEY = 'parametric:library-recent';
+  const recent = (() => { try { const v = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return new Set<string>(Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []); } catch { return new Set<string>(); } })();
+  const recordRecent = (id: string) => {
+    recent.delete(id); recent.add(id);
+    while (recent.size > 8) { const first = recent.values().next().value as string | undefined; if (first === undefined) break; recent.delete(first); }
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify([...recent])); } catch { /* storage unavailable */ }
+  };
+  let recentOnly = false;
   let closeDialog: ((value: string | null) => void) | null = null;
   const search = h('input', { class: 'input', placeholder: tr("Search the part library"), 'aria-label': tr("Search the part library") }) as HTMLInputElement;
   const standardTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'true' }, tr("Standard Parts"));
@@ -529,6 +537,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   const publish = h('button', { class: 'btn primary small', type: 'button' }, icon('plus', 14), tr("Publish Current Part"));
   const importBtn = h('button', { class: 'btn small', type: 'button' }, icon('upload', 14), tr("Import CSV"));
   const favoritesBox = checkbox(tr("Favorites only"), false, (v) => { favoritesOnly = v; draw(); });
+  const recentBox = checkbox(tr("Recent only"), false, (v) => { recentOnly = v; draw(); });
   const standardHost = h('div');
   const publishedHost = h('div');
 
@@ -555,6 +564,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     const q = query.trim().toLowerCase();
     const families = familiesFor(category)
       .filter((f) => !favoritesOnly || favorites.has(f.id))
+      .filter((f) => !recentOnly || recent.has(f.id))
       .filter((f) => !standardFilter || f.standard === standardFilter)
       .filter((f) => !q || `${f.name} ${f.standard} ${f.description}`.toLowerCase().includes(q));
     familySelect.textContent = '';
@@ -594,17 +604,19 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     const body = h('tbody');
     for (const row of family.rows) {
       const insert = h('button', { class: 'btn small', type: 'button' }, icon('open', 14), tr("Insert as Copy"));
-      insert.addEventListener('click', () => { void openCopy(family.make(row), `${family.name} ${row.designation}`); });
+      insert.addEventListener('click', () => { recordRecent(family.id); void openCopy(family.make(row), `${family.name} ${row.designation}`); });
       const toAssembly = app.isAssembly ? h('button', { class: 'btn small', type: 'button' }, icon('part', 14), tr("Insert into Assembly")) : null;
       const mateAssembly = app.isAssembly && (app.store.doc.components ?? []).length > 0 ? h('button', { class: 'btn small', type: 'button' }, icon('relation', 14), tr("Insert + Mate")) : null;
       toAssembly?.addEventListener('click', () => {
         const doc = family.make(row);
         closeDialog?.(null);
+        recordRecent(family.id);
         files.insertPartDocument(doc, `${family.name} ${row.designation}`);
       });
       mateAssembly?.addEventListener('click', () => {
         const doc = family.make(row);
         closeDialog?.(null);
+        recordRecent(family.id);
         files.insertPartDocument(doc, family.name + ' ' + row.designation);
         // Align the new component's Z axis with the reference component.
         const components = app.store.doc.components ?? [];
@@ -612,11 +624,31 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
         const a = components.find((c) => c.id !== b?.id && c.fixed) ?? components.find((c) => c.id !== b?.id);
         if (!b || !a || b.fixed) return;
         const draft: AssemblyJoint = { id: app.store.nextId('j'), name: tr("Joint"), type: 'rigid', component: b.id, relativeTo: a.id, axis: 'z', value: 0, min: -180, max: 180 };
-        void import('./assembly').then(({ geometryJoint }) => setTimeout(() => {
-          const made = geometryJoint(app, { a: a.id, b: b.id }, 'origin', 'origin', draft, true);
-          if ('error' in made) { toast({ kind: 'warning', message: made.error }); return; }
-          app.addGeometryJoint(made.result.joint, made.result.placement);
-          toast({ kind: 'success', message: tr('Mated the inserted part to the assembly.') });
+        void import('./assembly').then(({ connectorValueFor, geometryJoint }) => setTimeout(() => {
+          // Prefer the parts' own circular edges (connection axes); fall back
+          // to the component origins when a part has no round edge.
+          const edgeChoice = (id: string) => {
+            const edges = app.edges.filter((e) => e.type === 'circle' && e.axis && Math.abs(e.axis[2]) > 0.99
+              && String(e.component ?? '').split('/')[0].split('#')[0] === id);
+            return edges.sort((x, y) => (y.radius ?? 0) - (x.radius ?? 0))[0];
+          };
+          const pairs: [string, string][] = [];
+          const ea = edgeChoice(a.id), eb = edgeChoice(b.id);
+          if (ea && eb) {
+            const av = connectorValueFor(app, { kind: 'edge', name: ea.name });
+            const bv = connectorValueFor(app, { kind: 'edge', name: eb.name });
+            if (av && bv) pairs.push([av, bv]);
+          }
+          pairs.push(['origin', 'origin']);
+          let lastError = '';
+          for (const [av, bv] of pairs) {
+            const made = geometryJoint(app, { a: a.id, b: b.id }, av, bv, draft, true);
+            if ('error' in made) { lastError = made.error; continue; }
+            app.addGeometryJoint(made.result.joint, made.result.placement);
+            toast({ kind: 'success', message: tr('Mated the inserted part to the assembly.') });
+            return;
+          }
+          toast({ kind: 'warning', message: lastError || tr('No matching geometry was found for the mate.') });
         }, 400)).catch((e) => toast({ kind: 'error', message: (e as Error).message }));
       });
       body.append(h('tr', {},
@@ -687,6 +719,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     publish.hidden = standard;
     importBtn.hidden = !standard;
     favoritesBox.hidden = !standard;
+    recentBox.hidden = !standard;
     if (standard) drawStandard();
     else drawPublished();
     standardHost.hidden = !standard;
@@ -710,7 +743,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     signal: app.documentSignal,
     body: [
       h('div', { class: 'row' }, standardTab, publishedTab, h('div', { class: 'grow' }, search)),
-      h('div', { class: 'row' }, categorySelect, standardSelect, familySelect, favoritesBox, importBtn, publish),
+      h('div', { class: 'row' }, categorySelect, standardSelect, familySelect, favoritesBox, recentBox, importBtn, publish),
       h('p', {}, modeHelp(mode)),
       standardHost,
       publishedHost,

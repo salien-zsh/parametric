@@ -215,3 +215,22 @@ test('families can be starred and filtered to favorites', async ({ page }) => {
   await dialog.getByRole('checkbox', { name: 'Favorites only' }).uncheck();
   expect(errors).toEqual([]);
 });
+
+test('recently inserted families can be filtered', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  const center = async () => {
+    await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+    return page.getByRole('dialog', { name: 'Part Resource Center' });
+  };
+  let dialog = await center();
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-4014');
+  await dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' }).getByRole('button', { name: 'Insert as Copy' }).click();
+  dialog = await center();
+  await dialog.getByRole('checkbox', { name: 'Recent only' }).check();
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+  await expect(family).toHaveValue('iso-4014');
+  expect(await page.evaluate(() => localStorage.getItem('parametric:library-recent'))).toContain('iso-4014');
+  expect(errors).toEqual([]);
+});

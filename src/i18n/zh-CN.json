@@ -2193,5 +2193,7 @@
   "Pipe Tee": "三通",
   "Equal tee, DN15-DN50, main run and branch with the same bore.": "等径三通，公称直径 15–50，主管与支管同内径。",
   "Run length": "主管长度",
-  "Branch length": "支管长度"
+  "Branch length": "支管长度",
+  "Recent only": "仅最近使用",
+  "No matching geometry was found for the mate.": "未找到可用于配合的匹配几何。"
 }
