@@ -2284,5 +2284,9 @@
   "Pipe Elbow 45°": "45° 弯头",
   "Return Bend 180°": "180° 回弯管",
   "Long-radius 45° butt-weld elbow, DN15-DN50.": "长半径 45° 对焊弯头，公称直径 15–50。",
-  "180° return bend, DN15-DN50.": "180° 回弯管，公称直径 15–50。"
+  "180° return bend, DN15-DN50.": "180° 回弯管，公称直径 15–50。",
+  "Pipe Coupling": "管接头",
+  "Pipe Nipple": "短节",
+  "Threaded pipe coupling socket, DN15-DN50.": "螺纹管接头（套管），公称直径 15–50。",
+  "Threaded pipe nipple, DN15-DN50.": "螺纹短节，公称直径 15–50。"
 }

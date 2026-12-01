@@ -904,6 +904,14 @@ const saddleSizes: [string, number, number, number, number][] = [
   ['DN15', 21.3, 60, 40, 40], ['DN25', 33.7, 80, 50, 50], ['DN50', 60.3, 120, 70, 70],
   ['DN80', 88.9, 160, 90, 90], ['DN100', 114.3, 200, 110, 100],
 ];
+const pipeCouplingSizes: [string, number, number, number][] = [
+  ['DN15', 21.3, 2.8, 35], ['DN20', 26.9, 2.8, 40], ['DN25', 33.7, 3.2, 45],
+  ['DN32', 42.4, 3.2, 50], ['DN40', 48.3, 3.5, 55], ['DN50', 60.3, 3.6, 60],
+];
+const pipeNippleSizes: [string, number, number, number][] = [
+  ['DN15', 21.3, 2.8, 80], ['DN20', 26.9, 2.8, 90], ['DN25', 33.7, 3.2, 100],
+  ['DN32', 42.4, 3.2, 110], ['DN40', 48.3, 3.5, 120], ['DN50', 60.3, 3.6, 150],
+];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
   ['T10 20/40', 10, 20, 40, 400, 25, 3], ['T10 30/60', 10, 30, 60, 500, 25, 3], ['T10 40/80', 10, 40, 80, 600, 25, 3],
@@ -1720,6 +1728,28 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: elbowSizes.map(([designation, d, t, R]) => ({ designation: designation + ' 180', params: { d, t, R: R * 0.75, angle: 180 } })),
     make: makePipeElbow,
+  },
+  {
+    id: 'en-10241-coupling', category: tr('Pipe Fittings'), standard: 'EN 10241', name: tr('Pipe Coupling'),
+    description: tr('Threaded pipe coupling socket, DN15-DN50.'),
+    params: [
+      { key: 'd', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: pipeCouplingSizes.map(([designation, d, t, L]) => ({ designation, params: { d, t, L } })),
+    make: makePipeSegment,
+  },
+  {
+    id: 'en-10241-nipple', category: tr('Pipe Fittings'), standard: 'EN 10241', name: tr('Pipe Nipple'),
+    description: tr('Threaded pipe nipple, DN15-DN50.'),
+    params: [
+      { key: 'd', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: pipeNippleSizes.map(([designation, d, t, L]) => ({ designation, params: { d, t, L } })),
+    make: makePipeSegment,
   },
 ];
 

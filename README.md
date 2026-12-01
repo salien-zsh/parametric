@@ -1,3 +1,4 @@
+- **Resource center couplings and nipples**: EN 10241 threaded pipe couplings and pipe nipples join the pipe fittings, reusing the hollow-cylinder generator.
 - **Resource center elbow variants**: the pipe elbow generator takes a bend angle, so 45-degree elbows and 180-degree return bends share the same verified geometry path.
 - **Resource center pipe saddles**: pipe saddle supports (block with a half-round seat cut through the length) open a Supports category.
 - **Resource center GB families**: GB/T 70.1 socket head cap screws, GB/T 5783 full-thread hex bolts, GB/T 6172.1 hex flange nuts and GB/T 119.1 dowel pins bring the GB set alongside ISO/DIN.
