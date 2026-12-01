@@ -102,6 +102,23 @@ export function makeHexNut(row: LibraryRow): PartDocument {
   return material(doc, 'Steel 8', 7850);
 }
 
+export function makeFlangeBolt(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L), s = Number(row.params.s), k = Number(row.params.k);
+  const fd = Number(row.params.fd), fh = Number(row.params.fh);
+  const doc = newDocument('Flange Bolt ' + row.designation);
+  const flangePlane: Feature = { id: 'p1', name: tr('Flange plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: -fh, flip: false };
+  const flange = baseSketch('s1', [...circleAt('fo', 0, 0, fd / 2), ...circleAt('fi', 0, 0, d / 2)], { kind: 'feature', id: 'p1' });
+  const flangeExtrude: Feature = { id: 'f1', name: tr('Flange'), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: fh, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const head = baseSketch('s2', hexPoints(s, 'fh'));
+  const headExtrude: Feature = { id: 'f2', name: tr('Head'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: k, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const shankPlane: Feature = { id: 'p2', name: tr('Shank plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: k, flip: false };
+  const shank = baseSketch('s3', circleAt('fs', 0, 0, d / 2), { kind: 'feature', id: 'p2' });
+  const shankExtrude: Feature = { id: 'f3', name: tr('Shank'), type: 'extrude', sketch: 's3', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [flangePlane, flange, flangeExtrude, head, headExtrude, shankPlane, shank, shankExtrude];
+  doc.nextId = 20;
+  return material(doc, 'Steel 8.8', 7850);
+}
+
 export function makeFlangeNut(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), s = Number(row.params.s), m = Number(row.params.m);
   const fh = Number(row.params.fh), fd = Number(row.params.fd);
@@ -1135,6 +1152,10 @@ const clevisPinSizes: [number, number, number, number, number][] = [
 ];
 const hexBarSizes: number[] = [10, 12, 14, 17, 19, 22, 24, 27, 30];
 const squareTubeSizes: [number, number][] = [[20, 2], [25, 2], [30, 2.5], [40, 3], [50, 3], [60, 3.5], [80, 4], [100, 5]];
+const flangeBoltSizes: [number, number, number, number, number, number[]][] = [
+  [6, 10, 4, 14, 1.5, [16, 20, 25, 30]], [8, 13, 5.3, 18, 1.8, [20, 25, 30, 40]],
+  [10, 16, 6.4, 22, 2, [25, 30, 40, 50]], [12, 18, 7.5, 26, 2.2, [30, 40, 50, 60]],
+];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
   ['T10 20/40', 10, 20, 40, 400, 25, 3], ['T10 30/60', 10, 30, 60, 500, 25, 3], ['T10 40/80', 10, 40, 80, 600, 25, 3],
@@ -2179,6 +2200,20 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: squareTubeSizes.map(([h, t]) => ({ designation: h + ' × ' + t + ' × 1000', params: { h, b: h, t, L: 1000 } })),
     make: makeRectTube,
+  },
+  {
+    id: 'din-6921-flange-bolt', category: tr('Fasteners'), standard: 'DIN 6921', name: tr('Hex Flange Bolt'),
+    description: tr('Hex head bolt with an integrated flange, M6-M12.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 's', label: tr('Width across flats'), kind: 'length' },
+      { key: 'k', label: tr('Head height'), kind: 'length' },
+      { key: 'fd', label: tr('Flange diameter'), kind: 'length' },
+      { key: 'fh', label: tr('Flange thickness'), kind: 'length' },
+    ],
+    rows: flangeBoltSizes.flatMap(([d, s, k, fd, fh, lengths]) => lengths.map((L) => ({ designation: 'M' + d + ' × ' + L, params: { d, L, s, k, fd, fh } }))),
+    make: makeFlangeBolt,
   },
 ];
 
