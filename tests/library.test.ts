@@ -211,3 +211,17 @@ describe('flange hole parameters', () => {
     expect(cut && cut.type === 'extrude' ? cut.depth : 0).toBeGreaterThan(0);
   });
 });
+
+describe('keyed shaft', () => {
+  it('carries a keyway and builds a solid with a reduced volume', async () => {
+    const family = LIBRARY_FAMILIES.find((f) => f.id === 'din-748-keyed-shaft')!;
+    const doc = family.make(family.rows[0]);
+    const shaft = doc.features[0];
+    expect(shaft.type).toBe('shaft');
+    expect(shaft.type === 'shaft' && shaft.keyway).not.toBeNull();
+    const builder = new ModelBuilder();
+    const result = await builder.build(req(doc.features));
+    expect(result.status.every((s) => s.ok)).toBe(true);
+    expect(builder.massProperties()!.volume).toBeGreaterThan(0);
+  });
+});

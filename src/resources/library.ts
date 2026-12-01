@@ -478,6 +478,20 @@ export function makeSteppedShaft(row: LibraryRow): PartDocument {
   return material(doc, 'Steel C45', 7850, '#9aa3ad');
 }
 
+export function makeKeyedShaft(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L), chamfer = Number(row.params.chamfer);
+  const kw = Number(row.params.kw), kd = Number(row.params.kd), kl = Number(row.params.kl);
+  const doc = newDocument('Keyed Shaft ' + row.designation);
+  const shaft: Feature = {
+    id: 'f1', name: tr('Shaft'), type: 'shaft', segments: [{ diameter: d, length: L }], endChamfer: chamfer,
+    keyway: { segment: 0, width: kw, depth: kd, length: kl },
+    material: 'Steel C45', power: 1, speed: 100, serviceFactor: 1, allowableShear: 120,
+  };
+  doc.features = [shaft];
+  doc.nextId = 10;
+  return material(doc, 'Steel C45', 7850, '#9aa3ad');
+}
+
 export function makePipeElbow(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), t = Number(row.params.t), R = Number(row.params.R);
   const angle = Number(row.params.angle ?? 90);
@@ -1034,6 +1048,10 @@ const boreRingSizes: [number, number, number][] = [
 ];
 const conicalWasherSizes: [number, number, number, number][] = [
   [6.4, 14, 1.5, 0.55], [8.4, 18, 1.8, 0.7], [10.5, 23, 2, 0.8], [13, 28, 2.5, 1], [16, 34, 3, 1.2], [20, 42, 3.5, 1.5],
+];
+const keyedShaftSizes: [number, number, number, number, number, number][] = [
+  [20, 100, 1.5, 6, 3.5, 40], [25, 120, 2, 8, 4, 50], [30, 140, 2, 8, 4, 56],
+  [35, 160, 2.5, 10, 5, 63], [40, 180, 2.5, 12, 5, 70], [50, 200, 3, 14, 5.5, 80],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1995,6 +2013,20 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: conicalWasherSizes.map(([d, D, t, h]) => ({ designation: 'Ø' + d, params: { d, D, t, h } })),
     make: makeDiscSpring,
+  },
+  {
+    id: 'din-748-keyed-shaft', category: tr('Shaft Parts'), standard: 'DIN 748', name: tr('Keyed Shaft'),
+    description: tr('Cylindrical shaft end with one parallel keyway, 20-50 mm.'),
+    params: [
+      { key: 'd', label: tr('Diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 'chamfer', label: tr('End chamfer'), kind: 'length' },
+      { key: 'kw', label: tr('Keyway width'), kind: 'length' },
+      { key: 'kd', label: tr('Keyway depth'), kind: 'length' },
+      { key: 'kl', label: tr('Keyway length'), kind: 'length' },
+    ],
+    rows: keyedShaftSizes.map(([d, L, chamfer, kw, kd, kl]) => ({ designation: 'Ø' + d + ' × ' + L, params: { d, L, chamfer, kw, kd, kl } })),
+    make: makeKeyedShaft,
   },
 ];
 

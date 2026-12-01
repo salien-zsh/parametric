@@ -1,3 +1,4 @@
+- **Resource center keyed shafts**: DIN 748 keyed shaft ends generate one parallel keyway through the shaft feature, 20-50 mm diameters.
 - **Resource center conical spring washers**: DIN 6796 washers reuse the disc-spring conical section with bore 6.4-20 mm.
 - **Resource center bore retaining rings**: DIN 472 rings reuse the split-ring generator for bore grooves, 20-70 mm.
 - **Automatic previews**: selecting a family auto-builds its first size after a short delay, caches the canvas across dialog reopens, and keeps the Preview button for a manual refresh.
