@@ -496,6 +496,44 @@ export function makeGateValve(row: LibraryRow): PartDocument {
   return material(doc, 'Cast Steel', 7850, '#7d8791');
 }
 
+export function makeBallValve(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L), b = Number(row.params.b);
+  const rF = Number(row.params.rF), rB = Number(row.params.rB), rS = Number(row.params.rS);
+  const stemD = Number(row.params.stemD), stemH = Number(row.params.stemH);
+  const handleL = Number(row.params.handleL), handleW = Number(row.params.handleW), handleT = Number(row.params.handleT);
+  const doc = newDocument(`Ball Valve ${row.designation}`);
+  const body = baseSketch('s1', polygon('bv', [
+    [0, d / 2], [0, rF], [b, rF], [b, rB], [L - b, rB], [L - b, rF], [L, rF], [L, d / 2],
+  ]));
+  const shell: Feature = { id: 'f1', name: tr("Body"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'x' }, end: 'blind', angle: 360, flip: false, thin: null };
+  const ball: Feature = { id: 'f2', name: tr("Ball"), type: 'sphere', radius: rS, center: [L / 2, 0, 0] };
+  const stemPlane: Feature = { id: 'p1', name: tr("Stem plane"), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: rS, flip: false };
+  const stem = baseSketch('s2', circleAt('bs', L / 2, 0, stemD / 2), { kind: 'feature', id: 'p1' });
+  const stemFeature: Feature = { id: 'f3', name: tr("Stem"), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: stemH, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const handlePlane: Feature = { id: 'p2', name: tr("Handle plane"), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: rS + stemH, flip: false };
+  const handle = baseSketch('s3', polygon('bh', [
+    [L / 2 - handleL / 2, -handleW / 2], [L / 2 + handleL / 2, -handleW / 2],
+    [L / 2 + handleL / 2, handleW / 2], [L / 2 - handleL / 2, handleW / 2],
+  ]), { kind: 'feature', id: 'p2' });
+  const handleFeature: Feature = { id: 'f4', name: tr("Handle"), type: 'extrude', sketch: 's3', cut: false, end: 'blind', depth: handleT, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [body, shell, ball, stemPlane, stem, stemFeature, handlePlane, handle, handleFeature];
+  doc.nextId = 20;
+  return material(doc, 'Cast Steel', 7850, '#7d8791');
+}
+
+export function makePipeCap(row: LibraryRow): PartDocument {
+  const D = Number(row.params.D), t = Number(row.params.t), L = Number(row.params.L), capT = Number(row.params.capT);
+  const doc = newDocument(`Pipe Cap ${row.designation}`);
+  const tube = baseSketch('s1', [...circleAt('co', 0, 0, D / 2), ...circleAt('ci', 0, 0, D / 2 - t)]);
+  const sleeve: Feature = { id: 'f1', name: tr("Sleeve"), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const capPlane: Feature = { id: 'p1', name: tr("Cap plane"), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: L, flip: false };
+  const capSketch = baseSketch('s2', circleAt('cd', 0, 0, D / 2), { kind: 'feature', id: 'p1' });
+  const cap: Feature = { id: 'f2', name: tr("Cap"), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: capT, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [tube, sleeve, capPlane, capSketch, cap];
+  doc.nextId = 10;
+  return material(doc, 'Steel P235GH', 7850, '#8e9aa8');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -628,6 +666,14 @@ const gateSizes: [string, number, number, number, number, number, number, number
   ['DN15', 21.3, 130, 14, 47.5, 25, 10, 70, 80, 6], ['DN20', 26.9, 150, 16, 52.5, 28, 10, 75, 90, 6],
   ['DN25', 33.7, 160, 16, 57.5, 32, 12, 85, 100, 8], ['DN32', 42.4, 180, 18, 70, 38, 12, 95, 120, 8],
   ['DN40', 48.3, 200, 18, 75, 42, 14, 105, 130, 8], ['DN50', 60.3, 230, 20, 82.5, 50, 16, 120, 150, 10],
+];
+const ballValveSizes: [string, number, number, number, number, number, number, number, number, number, number, number][] = [
+  ['DN15', 21.3, 130, 14, 47.5, 25, 30, 10, 70, 150, 20, 6], ['DN20', 26.9, 150, 16, 52.5, 28, 34, 10, 75, 160, 20, 6],
+  ['DN25', 33.7, 160, 16, 57.5, 32, 38, 12, 85, 180, 25, 8], ['DN32', 42.4, 180, 18, 70, 38, 45, 12, 95, 200, 25, 8],
+  ['DN40', 48.3, 200, 18, 75, 42, 50, 14, 105, 220, 30, 8], ['DN50', 60.3, 230, 20, 82.5, 50, 60, 16, 120, 250, 30, 10],
+];
+const capSizes: [number, number, number, number][] = [
+  [21.3, 2.8, 30, 2.8], [26.9, 2.8, 35, 2.8], [33.7, 3.2, 40, 3.2], [42.4, 3.2, 45, 3.2], [48.3, 3.5, 50, 3.5], [60.3, 3.6, 60, 3.6],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1155,6 +1201,37 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: gateSizes.map(([designation, d, L, b, rF, rB, stemD, stemH, wheelD, wheelT]) => ({ designation, params: { d, L, b, rF, rB, stemD, stemH, wheelD, wheelT } })),
     make: makeGateValve,
+  },
+  {
+    id: 'en-1983-ball-valve', category: tr('Valves'), standard: 'EN 1983', name: tr('Ball Valve'),
+    description: tr('Flanged ball valve with spherical ball, stem and lever handle, DN15-DN50.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'L', label: tr('Face to face'), kind: 'length' },
+      { key: 'b', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'rF', label: tr('Flange radius'), kind: 'length' },
+      { key: 'rB', label: tr('Body radius'), kind: 'length' },
+      { key: 'rS', label: tr('Ball radius'), kind: 'length' },
+      { key: 'stemD', label: tr('Stem diameter'), kind: 'length' },
+      { key: 'stemH', label: tr('Stem height'), kind: 'length' },
+      { key: 'handleL', label: tr('Handle length'), kind: 'length' },
+      { key: 'handleW', label: tr('Handle width'), kind: 'length' },
+      { key: 'handleT', label: tr('Handle thickness'), kind: 'length' },
+    ],
+    rows: ballValveSizes.map(([designation, d, L, b, rF, rB, rS, stemD, stemH, handleL, handleW, handleT]) => ({ designation, params: { d, L, b, rF, rB, rS, stemD, stemH, handleL, handleW, handleT } })),
+    make: makeBallValve,
+  },
+  {
+    id: 'en-10253-cap', category: tr('Pipe Fittings'), standard: 'EN 10253-4', name: tr('Pipe Cap'),
+    description: tr('Welded pipe cap, DN15-DN50.'),
+    params: [
+      { key: 'D', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'L', label: tr('Sleeve length'), kind: 'length' },
+      { key: 'capT', label: tr('Cap thickness'), kind: 'length' },
+    ],
+    rows: capSizes.map(([D, t, L, capT]) => ({ designation: 'DN' + Math.round(D), params: { D, t, L, capT } })),
+    make: makePipeCap,
   },
 ];
 

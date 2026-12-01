@@ -273,3 +273,20 @@ test('the resource center inserts a gate valve', async ({ page }) => {
   expect(doc.types).toContain('revolve');
   expect(errors).toEqual([]);
 });
+
+test('the resource center inserts a ball valve', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('en-1983-ball-valve');
+  await dialog.locator('tbody tr').filter({ hasText: 'DN20' }).getByRole('button', { name: 'Insert as Copy' }).click();
+  const doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, spheres: a.store.doc.features.filter((f) => f.type === 'sphere').length };
+  });
+  expect(doc.name).toContain('Ball Valve');
+  expect(doc.spheres).toBe(1);
+  expect(errors).toEqual([]);
+});

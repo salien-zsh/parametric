@@ -2220,5 +2220,18 @@
   "Stem height": "阀杆高度",
   "Handwheel diameter": "手轮直径",
   "Handwheel thickness": "手轮厚度",
-  "Flanged rising-stem gate valve with handwheel, DN15-DN50.": "法兰连接明杆闸阀（带手轮），公称直径 15–50。"
+  "Flanged rising-stem gate valve with handwheel, DN15-DN50.": "法兰连接明杆闸阀（带手轮），公称直径 15–50。",
+  "Ball Valve": "球阀",
+  "Pipe Cap": "管帽",
+  "Ball radius": "球体半径",
+  "Handle length": "手柄长度",
+  "Handle width": "手柄宽度",
+  "Handle thickness": "手柄厚度",
+  "Sleeve length": "套管长度",
+  "Cap thickness": "封头厚度",
+  "Handle": "手柄",
+  "Sleeve": "套管",
+  "Cap": "封头",
+  "Flanged ball valve with spherical ball, stem and lever handle, DN15-DN50.": "法兰球阀（球体、阀杆与手柄），公称直径 15–50。",
+  "Welded pipe cap, DN15-DN50.": "焊接管帽，公称直径 15–50。"
 }
