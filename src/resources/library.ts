@@ -560,6 +560,48 @@ export function makeReducer(row: LibraryRow): PartDocument {
   return material(doc, 'Steel P235GH', 7850, '#8e9aa8');
 }
 
+export function makeCheckValve(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L), b = Number(row.params.b);
+  const rF = Number(row.params.rF), rB = Number(row.params.rB);
+  const doc = newDocument(`Check Valve ${row.designation}`);
+  const body = baseSketch('s1', polygon('cv', [
+    [0, d / 2], [0, rF], [b, rF], [b, rB], [L - b, rB], [L - b, rF], [L, rF], [L, d / 2],
+  ]));
+  const shell: Feature = { id: 'f1', name: tr("Body"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'x' }, end: 'blind', angle: 360, flip: false, thin: null };
+  const dome: Feature = { id: 'f2', name: tr("Cover"), type: 'sphere', radius: rB, center: [L / 2, 0, 0] };
+  doc.features = [body, shell, dome];
+  doc.nextId = 10;
+  return material(doc, 'Cast Steel', 7850, '#7d8791');
+}
+
+export function makeButterflyValve(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L), b = Number(row.params.b);
+  const rF = Number(row.params.rF), rB = Number(row.params.rB), rD = Number(row.params.rD), discT = Number(row.params.discT);
+  const stemD = Number(row.params.stemD), stemH = Number(row.params.stemH);
+  const handleL = Number(row.params.handleL), handleW = Number(row.params.handleW), handleT = Number(row.params.handleT);
+  const doc = newDocument(`Butterfly Valve ${row.designation}`);
+  const body = baseSketch('s1', polygon('bw', [
+    [0, d / 2], [0, rF], [b, rF], [b, rB], [L - b, rB], [L - b, rF], [L, rF], [L, d / 2],
+  ]));
+  const shell: Feature = { id: 'f1', name: tr("Body"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'x' }, end: 'blind', angle: 360, flip: false, thin: null };
+  // Disc: a short cylinder on the flow axis, centred in the body.
+  const discPlane: Feature = { id: 'p1', name: tr("Disc plane"), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'right' }, offset: L / 2 - discT / 2, flip: false };
+  const discSketch = baseSketch('s2', circleAt('bd', 0, 0, rD), { kind: 'feature', id: 'p1' });
+  const disc: Feature = { id: 'f2', name: tr("Disc"), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: discT, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const stemPlane: Feature = { id: 'p2', name: tr("Stem plane"), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: rB, flip: false };
+  const stem = baseSketch('s3', circleAt('bs', L / 2, 0, stemD / 2), { kind: 'feature', id: 'p2' });
+  const stemFeature: Feature = { id: 'f3', name: tr("Stem"), type: 'extrude', sketch: 's3', cut: false, end: 'blind', depth: stemH, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const handlePlane: Feature = { id: 'p3', name: tr("Handle plane"), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: rB + stemH, flip: false };
+  const handle = baseSketch('s4', polygon('bh', [
+    [L / 2 - handleL / 2, -handleW / 2], [L / 2 + handleL / 2, -handleW / 2],
+    [L / 2 + handleL / 2, handleW / 2], [L / 2 - handleL / 2, handleW / 2],
+  ]), { kind: 'feature', id: 'p3' });
+  const handleFeature: Feature = { id: 'f4', name: tr("Handle"), type: 'extrude', sketch: 's4', cut: false, end: 'blind', depth: handleT, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [body, shell, discPlane, discSketch, disc, stemPlane, stem, stemFeature, handlePlane, handle, handleFeature];
+  doc.nextId = 20;
+  return material(doc, 'Cast Steel', 7850, '#7d8791');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -708,6 +750,15 @@ const blindFlangeSizes: [string, number, number, number, number][] = [
 const reducerSizes: [string, number, number, number, number][] = [
   ['DN20 x DN15', 26.9, 21.3, 2.8, 40], ['DN25 x DN20', 33.7, 26.9, 3.2, 50], ['DN32 x DN25', 42.4, 33.7, 3.2, 55],
   ['DN40 x DN32', 48.3, 42.4, 3.5, 60], ['DN50 x DN40', 60.3, 48.3, 3.6, 70], ['DN65 x DN50', 76.1, 60.3, 3.6, 80],
+];
+const checkValveSizes: [string, number, number, number, number, number][] = [
+  ['DN15', 21.3, 130, 14, 47.5, 25], ['DN20', 26.9, 150, 16, 52.5, 28], ['DN25', 33.7, 160, 16, 57.5, 32],
+  ['DN32', 42.4, 180, 18, 70, 38], ['DN40', 48.3, 200, 18, 75, 42], ['DN50', 60.3, 230, 20, 82.5, 50],
+];
+const butterflySizes: [string, number, number, number, number, number, number, number, number, number, number, number, number][] = [
+  ['DN50', 60.3, 60, 16, 82.5, 50, 24, 8, 12, 60, 180, 20, 8], ['DN65', 76.1, 70, 16, 92.5, 62, 30, 10, 14, 70, 200, 20, 8],
+  ['DN80', 88.9, 80, 18, 100, 72, 36, 10, 14, 80, 220, 25, 10], ['DN100', 114.3, 90, 18, 110, 90, 46, 10, 18, 90, 250, 25, 10],
+  ['DN150', 168.3, 110, 20, 142.5, 130, 68, 12, 22, 110, 320, 30, 12],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1290,6 +1341,39 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: reducerSizes.map(([designation, d1, d2, t, L]) => ({ designation, params: { d1, d2, t, L } })),
     make: makeReducer,
+  },
+  {
+    id: 'en-12334-check-valve', category: tr('Valves'), standard: 'EN 12334', name: tr('Swing Check Valve'),
+    description: tr('Flanged swing check valve with domed cover, DN15-DN50.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'L', label: tr('Face to face'), kind: 'length' },
+      { key: 'b', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'rF', label: tr('Flange radius'), kind: 'length' },
+      { key: 'rB', label: tr('Body radius'), kind: 'length' },
+    ],
+    rows: checkValveSizes.map(([designation, d, L, b, rF, rB]) => ({ designation, params: { d, L, b, rF, rB } })),
+    make: makeCheckValve,
+  },
+  {
+    id: 'en-593-butterfly', category: tr('Valves'), standard: 'EN 593', name: tr('Butterfly Valve'),
+    description: tr('Wafer butterfly valve with disc, stem and lever, DN50-DN150.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'L', label: tr('Face to face'), kind: 'length' },
+      { key: 'b', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'rF', label: tr('Flange radius'), kind: 'length' },
+      { key: 'rB', label: tr('Body radius'), kind: 'length' },
+      { key: 'rD', label: tr('Disc radius'), kind: 'length' },
+      { key: 'discT', label: tr('Disc thickness'), kind: 'length' },
+      { key: 'stemD', label: tr('Stem diameter'), kind: 'length' },
+      { key: 'stemH', label: tr('Stem height'), kind: 'length' },
+      { key: 'handleL', label: tr('Handle length'), kind: 'length' },
+      { key: 'handleW', label: tr('Handle width'), kind: 'length' },
+      { key: 'handleT', label: tr('Handle thickness'), kind: 'length' },
+    ],
+    rows: butterflySizes.map(([designation, d, L, b, rF, rB, rD, discT, stemD, stemH, handleL, handleW, handleT]) => ({ designation, params: { d, L, b, rF, rB, rD, discT, stemD, stemH, handleL, handleW, handleT } })),
+    make: makeButterflyValve,
   },
 ];
 

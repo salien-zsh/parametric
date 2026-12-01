@@ -2239,5 +2239,11 @@
   "Large end diameter": "大端直径",
   "Small end diameter": "小端直径",
   "Blind plate flange with a raised hub, DN15-DN50.": "带凸台盲板法兰，公称直径 15–50。",
-  "Concentric reducer, DN65 to DN15 sizes.": "同心异径管，公称直径 65–15。"
+  "Concentric reducer, DN65 to DN15 sizes.": "同心异径管，公称直径 65–15。",
+  "Swing Check Valve": "旋启式止回阀",
+  "Butterfly Valve": "蝶阀",
+  "Disc radius": "蝶板半径",
+  "Disc thickness": "蝶板厚度",
+  "Flanged swing check valve with domed cover, DN15-DN50.": "法兰旋启式止回阀（带顶盖），公称直径 15–50。",
+  "Wafer butterfly valve with disc, stem and lever, DN50-DN150.": "对夹式蝶阀（蝶板、阀杆与手柄），公称直径 50–150。"
 }

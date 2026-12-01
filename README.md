@@ -1,3 +1,4 @@
+- **Resource center check and butterfly valves**: EN 12334 swing check valves (flanged body plus domed cover) and EN 593 wafer butterfly valves (disc on a right-plane cylinder, stem and lever) extend the Valves category.
 - **Resource center blind flanges and reducers**: EN 1092-1 blind plate flanges and EN 10253-2 concentric reducers (hollow conical frustum) complete the pipe-fittings set.
 - **Resource center ball valves and pipe caps**: EN 1983 flanged ball valves (body revolve, sphere ball, stem and lever handle) and EN 10253-4 welded pipe caps (sleeve plus closing disc) extend the catalogue.
 - **Resource center valves**: EN 1171 flanged rising-stem gate valves (DN15-DN50) revolve the flanged body about the flow axis and add a stem and hollow handwheel.
