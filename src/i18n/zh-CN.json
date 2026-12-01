@@ -2320,5 +2320,8 @@
   "V-Belt Pulley": "V 带轮",
   "Pitch diameter": "节圆直径",
   "Pulley": "带轮",
-  "Single V-belt pulley with 2-5 grooves, 90-250 mm pitch diameter.": "单槽 V 带轮，2–5 槽，节圆直径 90–250 mm。"
+  "Single V-belt pulley with 2-5 grooves, 90-250 mm pitch diameter.": "单槽 V 带轮，2–5 槽，节圆直径 90–250 mm。",
+  "Preview": "预览",
+  "Loading preview…": "正在生成预览…",
+  "Preview unavailable": "无法生成预览"
 }

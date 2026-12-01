@@ -613,6 +613,9 @@ a.icon-btn { text-decoration: none; }
 .pm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .pm-actions > .btn { flex: none; }
 .pm-table-scroll { overflow-x: auto; }
+.library-preview { margin: 8px 0; display: flex; align-items: center; min-height: 24px; }
+.library-preview canvas { border-radius: 8px; background: color-mix(in srgb, var(--panel) 80%, black); }
+
 .table td.actions { white-space: nowrap; }
 .table td.pm-part { overflow-wrap: anywhere; }
 @media (max-width: 640px) {

@@ -324,3 +324,15 @@ test('the resource center remembers the last category and family', async ({ page
   await expect(dialog.getByRole('combobox', { name: 'Library family' })).toHaveValue('iso-54-gear');
   expect(errors).toEqual([]);
 });
+
+test('the resource center renders a family preview thumbnail', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-7089');
+  await dialog.getByRole('button', { name: 'Preview' }).click();
+  await expect(dialog.locator('.library-preview canvas')).toBeVisible({ timeout: 30000 });
+  expect(errors).toEqual([]);
+});

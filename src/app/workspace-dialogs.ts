@@ -580,6 +580,68 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     download(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' }), `${safeName(`${family.standard} ${family.name}`)}.csv`, 'text/csv');
   };
 
+  const drawThumbnail = async (family: LibraryFamily): Promise<HTMLCanvasElement | null> => {
+    const doc = family.make(family.rows[0]);
+    const res = await app.kernel.build({ features: doc.features, upTo: doc.features.length, blobs: doc.blobs, quality: 0, preview: null });
+    const mesh = res.mesh;
+    if (!mesh) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 240;
+    canvas.height = 180;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const pos = mesh.positions;
+    const indices = mesh.indices;
+    const ca = Math.cos(Math.PI / 6), sa = Math.sin(Math.PI / 6);
+    const projected: [number, number, number][] = [];
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < pos.length; i += 3) {
+      const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+      const xr = x * ca - z * sa;
+      const zr = x * sa + z * ca;
+      const yr = y * ca - zr * sa;
+      const depth = y * sa + zr * ca;
+      projected.push([xr, -yr, depth]);
+      if (xr < minX) minX = xr;
+      if (xr > maxX) maxX = xr;
+      if (-yr < minY) minY = -yr;
+      if (-yr > maxY) maxY = -yr;
+    }
+    const spanX = Math.max(1e-6, maxX - minX), spanY = Math.max(1e-6, maxY - minY);
+    const scale = Math.min((canvas.width - 24) / spanX, (canvas.height - 24) / spanY);
+    const ox = canvas.width / 2 - ((minX + maxX) / 2) * scale;
+    const oy = canvas.height / 2 - ((minY + maxY) / 2) * scale;
+    const triangles: { pts: [number, number][]; depth: number; shade: number }[] = [];
+    const light: [number, number, number] = [0.35, 0.55, 0.75];
+    for (let i = 0; i + 2 < indices.length; i += 3) {
+      const a = indices[i], b = indices[i + 1], c = indices[i + 2];
+      const pa = projected[a], pb = projected[b], pc = projected[c];
+      const ux = pos[b * 3] - pos[a * 3], uy = pos[b * 3 + 1] - pos[a * 3 + 1], uz = pos[b * 3 + 2] - pos[a * 3 + 2];
+      const vx = pos[c * 3] - pos[a * 3], vy = pos[c * 3 + 1] - pos[a * 3 + 1], vz = pos[c * 3 + 2] - pos[a * 3 + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      const shade = Math.abs((nx * light[0] + ny * light[1] + nz * light[2]) / nl);
+      triangles.push({
+        pts: [[pa[0] * scale + ox, pa[1] * scale + oy], [pb[0] * scale + ox, pb[1] * scale + oy], [pc[0] * scale + ox, pc[1] * scale + oy]],
+        depth: (pa[2] + pb[2] + pc[2]) / 3,
+        shade,
+      });
+    }
+    triangles.sort((a, b) => a.depth - b.depth);
+    const base = 110;
+    for (const t of triangles) {
+      const v = Math.round(base + t.shade * 120);
+      ctx.fillStyle = `rgb(${v},${v + 4},${v + 10})`;
+      ctx.beginPath();
+      ctx.moveTo(t.pts[0][0], t.pts[0][1]);
+      ctx.lineTo(t.pts[1][0], t.pts[1][1]);
+      ctx.lineTo(t.pts[2][0], t.pts[2][1]);
+      ctx.closePath();
+      ctx.fill();
+    }
+    return canvas;
+  };
+
   const drawStandard = () => {
     categorySelect.textContent = '';
     categorySelect.append(h('option', { value: '' }, tr("All Categories")), ...libraryCategories().map((c) => h('option', { value: c }, c)));
@@ -617,6 +679,22 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     });
     standardHost.append(star);
     exportBtn.onclick = () => exportFamilyCsv(family);
+    const previewButton = h('button', { class: 'btn small', type: 'button' }, icon('eye', 14), tr('Preview'));
+    const previewHost = h('div', { class: 'library-preview' });
+    previewButton.addEventListener('click', async () => {
+      previewButton.disabled = true;
+      previewHost.textContent = tr('Loading preview…');
+      try {
+        const canvas = await drawThumbnail(family);
+        if (canvas) previewHost.replaceChildren(canvas);
+        else previewHost.textContent = tr('Preview unavailable');
+      } catch (e) {
+        previewHost.textContent = (e as Error).message;
+      } finally {
+        previewButton.disabled = false;
+      }
+    });
+    standardHost.append(previewButton, previewHost);
     if (family.id.startsWith('user-')) {
       const del = h('button', { class: 'btn danger small', type: 'button' }, icon('trash', 14), tr('Delete Family'));
       del.addEventListener('click', async () => {
