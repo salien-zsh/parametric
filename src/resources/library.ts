@@ -988,6 +988,9 @@ const wingNutSizes: [number, number, number, number][] = [
 const uBoltSizes: [number, number, number][] = [
   [6, 20, 50], [8, 25, 60], [10, 30, 80], [12, 40, 100], [16, 50, 120],
 ];
+const splitPinSizes: [number, number, number][] = [
+  [2, 3, 20], [2.5, 4, 25], [3, 5, 32], [4, 6, 40], [5, 8, 50], [6, 10, 63],
+];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
   ['T10 20/40', 10, 20, 40, 400, 25, 3], ['T10 30/60', 10, 30, 60, 500, 25, 3], ['T10 40/80', 10, 40, 80, 600, 25, 3],
@@ -1868,6 +1871,17 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
       { key: 'L', label: tr('Leg length'), kind: 'length' },
     ],
     rows: uBoltSizes.map(([d, R, L]) => ({ designation: 'M' + d, params: { d, R, L } })),
+    make: makeUBolt,
+  },
+  {
+    id: 'iso-1234-split-pin', category: tr('Pins'), standard: 'ISO 1234', name: tr('Split Pin'),
+    description: tr('Split cotter pin formed as a U, diameters 2-6 mm.'),
+    params: [
+      { key: 'd', label: tr('Wire diameter'), kind: 'length' },
+      { key: 'R', label: tr('Bend radius'), kind: 'length' },
+      { key: 'L', label: tr('Leg length'), kind: 'length' },
+    ],
+    rows: splitPinSizes.map(([d, R, L]) => ({ designation: 'Ø' + d + ' × ' + L, params: { d, R, L } })),
     make: makeUBolt,
   },
 ];
