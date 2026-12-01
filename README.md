@@ -1,3 +1,4 @@
+- **Resource center hex bars and square tubes**: DIN 1018 hex bars and EN 10219 square hollow sections (SHS) expand the Profiles category.
 - **Resource center spring and clevis pins**: ISO 8752 slotted spring pins revolve a 350-degree tube; DIN 1434 clevis pins add a head and a cross hole.
 - **Resource center grease nipples**: DIN 71412 grease nipples add a hex body and a nipple cylinder on an offset Front plane, opening a Lubrication Fittings category.
 - **Resource center thrust bearings**: ISO 104 single-direction thrust ball bearings build two washers on Top-offset planes with a ring of ball primitives between them.

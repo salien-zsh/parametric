@@ -146,6 +146,12 @@ export function makeFlatBar(row: LibraryRow): PartDocument {
   return prism(doc, polygon('fb', [[-w / 2, -t / 2], [w / 2, -t / 2], [w / 2, t / 2], [-w / 2, t / 2]]), L, 'Bar');
 }
 
+export function makeHexBar(row: LibraryRow): PartDocument {
+  const s = Number(row.params.s), L = Number(row.params.L);
+  const doc = newDocument('Hex Bar ' + row.designation);
+  return prism(doc, hexPoints(s, 'hb'), L, 'Bar');
+}
+
 export function makePipeSaddle(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), W = Number(row.params.W), H = Number(row.params.H), L = Number(row.params.L);
   const doc = newDocument(`Pipe Saddle ${row.designation}`);
@@ -1127,6 +1133,8 @@ const springPinSizes: [number, number, number][] = [
 const clevisPinSizes: [number, number, number, number, number][] = [
   [6, 30, 10, 2, 2.5], [8, 40, 13, 2.5, 3], [10, 50, 16, 3, 3.5], [12, 60, 20, 3, 4], [16, 80, 26, 4, 5], [20, 100, 32, 5, 6],
 ];
+const hexBarSizes: number[] = [10, 12, 14, 17, 19, 22, 24, 27, 30];
+const squareTubeSizes: [number, number][] = [[20, 2], [25, 2], [30, 2.5], [40, 3], [50, 3], [60, 3.5], [80, 4], [100, 5]];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
   ['T10 20/40', 10, 20, 40, 400, 25, 3], ['T10 30/60', 10, 30, 60, 500, 25, 3], ['T10 40/80', 10, 40, 80, 600, 25, 3],
@@ -2149,6 +2157,28 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: clevisPinSizes.map(([d, L, headD, headT, dh]) => ({ designation: 'Ø' + d + ' × ' + L, params: { d, L, headD, headT, dh } })),
     make: makeClevisPin,
+  },
+  {
+    id: 'din-1018-hex-bar', category: tr('Profiles'), standard: 'DIN 1018', name: tr('Hex Bar'),
+    description: tr('Hexagonal steel bar, 10-30 mm across flats, 1 m lengths.'),
+    params: [
+      { key: 's', label: tr('Width across flats'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: hexBarSizes.map((s) => ({ designation: s + ' × 1000', params: { s, L: 1000 } })),
+    make: makeHexBar,
+  },
+  {
+    id: 'en-10219-square-tube', category: tr('Profiles'), standard: 'EN 10219', name: tr('Square Tube'),
+    description: tr('Cold-formed square hollow section, 20-100 mm, 1 m bars.'),
+    params: [
+      { key: 'h', label: tr('Height'), kind: 'length' },
+      { key: 'b', label: tr('Width'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'L', label: tr('Bar length'), kind: 'length' },
+    ],
+    rows: squareTubeSizes.map(([h, t]) => ({ designation: h + ' × ' + t + ' × 1000', params: { h, b: h, t, L: 1000 } })),
+    make: makeRectTube,
   },
 ];
 
