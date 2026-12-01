@@ -239,6 +239,9 @@ export class Timeline {
   private beginScrub(e: PointerEvent) {
     if (this.locked() || e.button !== 0) return;
     e.preventDefault();
+    // preventDefault keeps the browser from focusing the slider; keyboard
+    // rollback must work straight after a click on the marker.
+    this.marker.focus({ preventScroll: true });
     this.stopPlay();
     this.dragging = true;
     this.el.classList.add('scrubbing');

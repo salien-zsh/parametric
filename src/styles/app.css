@@ -502,14 +502,21 @@ a.icon-btn { text-decoration: none; }
 .tl-node.error { color: var(--danger); }
 .tl-node.error[aria-pressed='true'] { border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: var(--danger-weak); color: var(--danger); }
 .tl-marker {
-  position: absolute; top: 7px; bottom: 7px; width: 3px; margin-left: -1.5px; padding: 0; border: 0; border-radius: 2px;
-  background: var(--accent); cursor: ew-resize; touch-action: none;
+  position: absolute; top: 7px; bottom: 7px; width: 15px; margin-left: -7.5px; padding: 0; border: 0; background: transparent;
+  cursor: ew-resize; touch-action: none;
 }
 .tl-marker::before {
+  content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; border-radius: 2px;
+  background: var(--accent); transform: translateX(-50%);
+}
+.tl-marker::after {
   content: ''; position: absolute; left: 50%; top: -5px; width: 9px; height: 9px; border-radius: 50%;
   background: var(--accent); transform: translateX(-50%);
 }
-.tl-marker:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tl-marker:focus-visible { outline: none; }
+.tl-marker:focus-visible::after {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--focus);
+}
 .tl-marker[aria-disabled='true'] { cursor: default; opacity: 0.55; }
 .tl-cap, .tl-play {
   flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid transparent;

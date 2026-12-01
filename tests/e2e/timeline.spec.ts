@@ -89,3 +89,24 @@ test('the timeline plays the build back and yields to sketch editing', async ({ 
   await expect(timeline).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('dragging the history marker rolls back and is one undo step', async ({ page }) => {
+  const errors = await openApp(page);
+  await extrudedPlate(page);
+
+  const timeline = page.locator('.timeline');
+  const before = await page.evaluate(() => (window as unknown as W).__parametric.store.undoDepth);
+  const marker = (await timeline.locator('.tl-marker').boundingBox())!;
+  const second = (await timeline.locator('.tl-node').nth(1).boundingBox())!;
+  const y = marker.y + marker.height / 2;
+  await page.mouse.move(marker.x + marker.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(second.x + second.width / 2, y, { steps: 8 });
+  await page.mouse.up();
+  // The marker now sits before Extrude1...
+  await expect(timeline.locator('.tl-count')).toHaveText('1/2');
+  expect(await built(page)).toBe(1);
+  // ...and the drag is a single undoable step.
+  expect(await page.evaluate(() => (window as unknown as W).__parametric.store.undoDepth)).toBe(before + 1);
+  expect(errors).toEqual([]);
+});
