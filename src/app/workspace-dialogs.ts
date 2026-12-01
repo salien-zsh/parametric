@@ -708,14 +708,18 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       standardHost.append(h('p', {}, tr("No standard parts match this search.")));
       return;
     }
-    standardHost.append(h('p', {}, `${family.standard} · ${family.description}`));
+    const headerHost = h('div', { class: 'library-header' });
+    const infoHost = h('div', { class: 'library-info' });
+    headerHost.append(infoHost);
+    standardHost.append(headerHost);
+    infoHost.append(h('p', {}, `${family.standard} · ${family.description}`));
     const star = h('button', { class: 'btn small', type: 'button', 'aria-label': favorites.has(family.id) ? tr('Remove from favorites') : tr('Add to favorites') }, favorites.has(family.id) ? '★' : '☆');
     star.addEventListener('click', () => {
       if (favorites.has(family.id)) favorites.delete(family.id); else favorites.add(family.id);
       saveFavorites();
       draw();
     });
-    standardHost.append(star);
+    infoHost.append(star);
     exportBtn.onclick = () => exportFamilyCsv(family);
     const previewButton = h('button', { class: 'btn small', type: 'button' }, icon('eye', 14), tr('Preview'));
     const previewHost = h('div', { class: 'library-preview' });
@@ -723,7 +727,8 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       previewHost.textContent = tr('Loading preview…');
       void showFamilyPreview(family, previewHost, true, 0);
     });
-    standardHost.append(previewButton, previewHost);
+    infoHost.append(previewButton);
+    headerHost.append(previewHost);
     void showFamilyPreview(family, previewHost);
     if (family.id.startsWith('user-')) {
       const del = h('button', { class: 'btn danger small', type: 'button' }, icon('trash', 14), tr('Delete Family'));
@@ -733,17 +738,17 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
         familyId = LIBRARY_FAMILIES[0].id;
         draw();
       });
-      standardHost.append(del);
+      infoHost.append(del);
     }
     const sampleRow = family.rows[0];
     const points = sampleRow && family.connectionPoints ? family.connectionPoints(sampleRow) : [];
-    if (points.length) standardHost.append(h('p', { class: 'field-label' }, tr("{0} connection point(s): {1}", [points.length, points.map((p) => p.name).join(', ')])));
+    if (points.length) infoHost.append(h('p', { class: 'field-label' }, tr("{0} connection point(s): {1}", [points.length, points.map((p) => p.name).join(', ')])));
     const pointKinds = [...new Set(points.map((p) => p.kind))];
     if (app.isAssembly && pointKinds.length > 1) {
       const mateSelect = h('select', { class: 'input', 'aria-label': tr('Mate point') }, h('option', { value: '' }, tr('Auto')), ...pointKinds.map((k) => h('option', { value: k }, k)));
       mateSelect.value = mateKind;
       mateSelect.addEventListener('change', () => { mateKind = mateSelect.value; });
-      standardHost.append(h('label', { class: 'field-label' }, tr('Mate point'), ' ', mateSelect));
+      infoHost.append(h('label', { class: 'field-label' }, tr('Mate point'), ' ', mateSelect));
     }
     const table = h('table', { class: 'table' },
       h('thead', {}, h('tr', {}, h('th', {}, tr("Designation")), ...family.params.map((p) => h('th', { class: 'num' }, p.label)), h('th', {}, tr("Actions")))),
