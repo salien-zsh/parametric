@@ -2372,5 +2372,13 @@
   "Families": "族数",
   "Sizes": "规格数",
   "Standards": "标准",
-  "{0} families, {1} sizes.": "{0} 个族，{1} 个规格。"
+  "{0} families, {1} sizes.": "{0} 个族，{1} 个规格。",
+  "Push-in Fitting": "快插接头",
+  "Lower plane": "下平面",
+  "Lower stub": "下接头",
+  "Upper stub": "上接头",
+  "Through bore": "通孔",
+  "Tube diameter": "管径",
+  "Stub length": "接头长度",
+  "Straight push-in pneumatic fitting, tube 6-12 mm.": "直通快插气动接头，管径 6–12 mm。"
 }

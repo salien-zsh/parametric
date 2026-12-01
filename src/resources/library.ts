@@ -102,6 +102,24 @@ export function makeHexNut(row: LibraryRow): PartDocument {
   return material(doc, 'Steel 8', 7850);
 }
 
+export function makePushInFitting(row: LibraryRow): PartDocument {
+  const s = Number(row.params.s), h = Number(row.params.h), tD = Number(row.params.tD), tL = Number(row.params.tL), bore = Number(row.params.bore);
+  const doc = newDocument('Push-in Fitting ' + row.designation);
+  const lowerPlane: Feature = { id: 'p1', name: tr('Lower plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: -tL, flip: false };
+  const lower = baseSketch('s1', circleAt('pl', 0, 0, tD / 2), { kind: 'feature', id: 'p1' });
+  const lowerStub: Feature = { id: 'f1', name: tr('Lower stub'), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: tL, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const body = baseSketch('s2', hexPoints(s, 'pf'));
+  const bodyExtrude: Feature = { id: 'f2', name: tr('Body'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: h, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const upperPlane: Feature = { id: 'p2', name: tr('Upper plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: h, flip: false };
+  const upper = baseSketch('s3', circleAt('pu', 0, 0, tD / 2), { kind: 'feature', id: 'p2' });
+  const upperStub: Feature = { id: 'f3', name: tr('Upper stub'), type: 'extrude', sketch: 's3', cut: false, end: 'blind', depth: tL, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const through = baseSketch('s4', circleAt('pb', 0, 0, bore / 2));
+  const throughCut: Feature = { id: 'f4', name: tr('Through bore'), type: 'extrude', sketch: 's4', cut: true, end: 'blind', depth: h + 2 * tL + 4, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [lowerPlane, lower, lowerStub, body, bodyExtrude, upperPlane, upper, upperStub, through, throughCut];
+  doc.nextId = 20;
+  return material(doc, 'Brass', 8500, '#c9a96a');
+}
+
 export function makeVRing(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), D = Number(row.params.D), b = Number(row.params.b);
   const doc = newDocument('V-Ring ' + row.designation);
@@ -1189,6 +1207,9 @@ const vRingSizes: [number, number, number][] = [
 ];
 const linearBushingSizes: [number, number, number][] = [
   [8, 15, 24], [10, 19, 29], [12, 21, 30], [16, 28, 37], [20, 32, 42], [25, 40, 59], [30, 45, 64],
+];
+const pushInSizes: [number, number, number, number, number][] = [
+  [10, 12, 6, 10, 4], [12, 14, 8, 12, 5], [14, 16, 10, 14, 6], [17, 18, 12, 16, 8],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -2282,6 +2303,19 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: linearBushingSizes.map(([d, D, L]) => ({ designation: 'Ø' + d + ' × ' + D + ' × ' + L, params: { d, D, L } })),
     make: makeBushing,
+  },
+  {
+    id: 'iso-16030-push-in', category: tr('Pneumatics'), standard: 'ISO 16030', name: tr('Push-in Fitting'),
+    description: tr('Straight push-in pneumatic fitting, tube 6-12 mm.'),
+    params: [
+      { key: 's', label: tr('Width across flats'), kind: 'length' },
+      { key: 'h', label: tr('Body height'), kind: 'length' },
+      { key: 'tD', label: tr('Tube diameter'), kind: 'length' },
+      { key: 'tL', label: tr('Stub length'), kind: 'length' },
+      { key: 'bore', label: tr('Bore diameter'), kind: 'length' },
+    ],
+    rows: pushInSizes.map(([s, h, tD, tL, bore]) => ({ designation: 'Ø' + tD, params: { s, h, tD, tL, bore } })),
+    make: makePushInFitting,
   },
 ];
 
