@@ -2415,5 +2415,12 @@
   "Hide Timeline": "隐藏时间轴",
   "Timeline": "时间轴",
   "Show the modeling history timeline": "显示建模历史时间轴",
-  "Show the modeling history bar along the bottom of the graphics area.": "在绘图区底部显示建模历史条。"
+  "Show the modeling history bar along the bottom of the graphics area.": "在绘图区底部显示建模历史条。",
+  "Document Settings": "文档设置",
+  "Precision": "精度",
+  "Design Properties": "设计属性",
+  "Named Views": "命名视图",
+  "Home": "主页",
+  "Bodies": "实体",
+  "Body": "实体"
 }

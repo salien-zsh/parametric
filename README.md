@@ -1,3 +1,4 @@
+- **Model browser sections**: the design tree groups document settings (units, precision, parameters, material, design properties), named views that aim the camera, origin (O, X, Y, Z, XY, XZ, YZ), bodies, sketches and features; each header collapses and the eye icons hide sketches, features, planes and the origin in one click.
 - **Modeling history timeline**: a Fusion-style bar along the bottom of the graphics area lists one node per feature in build order; the history marker drags (or takes the arrow keys) to roll the model back and forward, Play rebuilds the model feature by feature, and View › Hide/Show › Timeline hides the bar.
 - **Resource center cap nuts**: DIN 1587 hex cap nuts add a closed dome and a blind bore, M5-M16.
 - **Resource center gear racks**: ISO 54 straight gear racks build a toothed bar profile in one extrusion, modules 1-3 and 20-30 teeth.

@@ -2707,5 +2707,12 @@
   "Hide Timeline": "Hide Timeline",
   "Timeline": "Timeline",
   "Show the modeling history timeline": "Show the modeling history timeline",
-  "Show the modeling history bar along the bottom of the graphics area.": "Show the modeling history bar along the bottom of the graphics area."
+  "Show the modeling history bar along the bottom of the graphics area.": "Show the modeling history bar along the bottom of the graphics area.",
+  "Document Settings": "Document Settings",
+  "Precision": "Precision",
+  "Design Properties": "Design Properties",
+  "Named Views": "Named Views",
+  "Home": "Home",
+  "Bodies": "Bodies",
+  "Body": "Body"
 }

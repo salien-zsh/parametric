@@ -6,11 +6,13 @@ import { isAssembly } from '../model/document';
 import type { Feature, Id } from '../model/types';
 import { consumedSketches, featureIcon } from '../model/features';
 import { BASE_PLANE_NAMES } from '../model/planes';
+import { UNIT_SYSTEMS } from '../model/units';
 import type { BasePlane } from '../model/types';
 import { h } from '../ui/dom';
 import { icon } from '../ui/icons';
 import type { App } from './app';
 import type { SelItem } from './selection';
+import type { ViewName } from '../render/camera';
 import { tr } from '../i18n';
 
 const MATE_LABELS = {
@@ -43,6 +45,10 @@ interface Row {
   expanded?: boolean;
   muted?: string;
   action?: () => void;
+  /** Group header, or a read-only line such as a unit or a body. */
+  role?: 'section' | 'info' | 'body' | 'feature' | 'sketch' | 'view' | 'ref';
+  /** Row visibility toggle: shown only where hiding means something. */
+  eye?: { on: boolean; toggle: () => void };
 }
 
 export class FeatureTree {
@@ -50,6 +56,8 @@ export class FeatureTree {
   private list: HTMLElement;
   private filter = '';
   private expanded = new Set<Id>();
+  /** Section headers keep their own open/closed state, separate from features. */
+  private sections = new Map<string, boolean>();
   private focusKey: string | null = null;
   private renaming: Id | null = null;
   private renameEl: HTMLInputElement | null = null;
@@ -65,10 +73,63 @@ export class FeatureTree {
     this.el = flyout ? h('div', {}, this.list) : h('div', {}, h('div', { class: 'tree-filter' }, icon('search', 14), filterInput), this.list);
   }
 
+  /** Section headers start opened; the user's choice wins afterwards. */
+  private open(key: string): boolean {
+    return this.sections.get(key) ?? true;
+  }
+
+  private section(key: string, label: string, icon: string, count?: number): Row {
+    return {
+      key,
+      item: null,
+      label: count == null ? label : `${label} (${count})`,
+      icon,
+      depth: 1,
+      children: true,
+      expanded: !!this.filter || this.open(key),
+      role: 'section',
+    };
+  }
+
+  private featureRow(f: Feature, depth: number, role: 'feature' | 'sketch', kids = 0): Row {
+    const doc = this.app.store.doc;
+    const consumed = doc.features.some((x) => consumedSketches(x).includes(f.id));
+    const on = f.hidden === true ? false : f.hidden === false ? true : !(f.type === 'sketch' && consumed);
+    return {
+      key: f.id,
+      item: { kind: 'feature', id: f.id },
+      label: f.name,
+      icon: featureIcon(f),
+      depth,
+      feature: f,
+      role,
+      children: kids > 0,
+      expanded: this.expanded.has(f.id) || !!this.filter,
+      eye: { on, toggle: () => this.app.toggleHidden([f.id]) },
+    };
+  }
+
+  /** Keeps matches and their ancestor rows; the part row is always kept. */
+  private filtered(rows: Row[]): Row[] {
+    if (!this.filter) return rows;
+    const kept = new Set<number>();
+    rows.forEach((r, i) => {
+      if (`${r.label} ${r.muted ?? ''}`.toLowerCase().includes(this.filter)) kept.add(i);
+    });
+    for (const i of kept) {
+      let depth = rows[i].depth;
+      for (let j = i - 1; j >= 0 && depth > 0; j--) {
+        if (rows[j].depth < depth) { kept.add(j); depth = rows[j].depth; }
+      }
+    }
+    return rows.filter((_, i) => kept.has(i));
+  }
+
   private rows(): Row[] {
     const app = this.app;
     const doc = app.store.doc;
     const rows: Row[] = [];
+    const unit = UNIT_SYSTEMS[doc.units];
     rows.push({ key: 'part', item: null, label: doc.name, icon: 'part', depth: 0 });
     if (isAssembly(doc)) {
       for (const c of doc.components ?? []) {
@@ -102,31 +163,99 @@ export class FeatureTree {
         });
       }
       rows.push({ key: 'origin', item: { kind: 'origin' }, label: tr("Origin"), icon: 'origin', depth: 1 });
-      if (!this.filter) return rows;
-      return rows.filter((r) => r.depth === 0 || r.label.toLowerCase().includes(this.filter));
+      return this.filtered(rows);
     }
-    rows.push({
-      key: 'material', item: null, label: doc.material ? doc.material.name : tr("Material"), muted: doc.material ? '' : tr(' <not specified>'), icon: 'material', depth: 1,
-      action: () => app.commands.run('material'),
-    });
-    for (const k of ['front', 'top', 'right'] as BasePlane[]) rows.push({ key: `plane:${k}`, item: { kind: 'plane', ref: { kind: 'base', plane: k } }, label: BASE_PLANE_NAMES[k], icon: 'plane', depth: 1 });
-    rows.push({ key: 'origin', item: { kind: 'origin' }, label: tr("Origin"), icon: 'origin', depth: 1 });
+
+    // 文档设置：单位、精度、参数、材料和设计属性。
+    rows.push(this.section('sec:settings', tr('Document Settings'), 'settings'));
+    if (this.filter || this.open('sec:settings')) {
+      const zeros = (n: number) => `0.${'0'.repeat(Math.max(0, n))}`;
+      rows.push({
+        key: 'info:units', item: null, label: tr('Units'), icon: 'ruler', depth: 2, role: 'info',
+        muted: `: ${unit.length}`, action: () => app.commands.run('properties'),
+      });
+      rows.push({
+        key: 'info:precision', item: null, label: tr('Precision'), icon: 'smartDimension', depth: 2, role: 'info',
+        muted: `: ${zeros(doc.decimals)} ${unit.length}, 0.0°`, action: () => app.commands.run('properties'),
+      });
+      rows.push({
+        key: 'info:parameters', item: null, label: `${tr('Parameters')} (${doc.variables.length})`, icon: 'equations', depth: 2, role: 'info',
+        action: () => app.commands.run('equations'),
+      });
+      rows.push({
+        key: 'info:material', item: null, label: tr('Material'), icon: 'material', depth: 2, role: 'info',
+        muted: doc.material ? `: ${doc.material.name}` : `:${tr(' <not specified>')}`,
+        action: () => app.commands.run('material'),
+      });
+      rows.push({
+        key: 'info:properties', item: null, label: tr('Design Properties'), icon: 'file', depth: 2, role: 'info',
+        action: () => app.commands.run('properties'),
+      });
+    }
+
+    // 命名视图：点击即用相机对正。
+    rows.push(this.section('sec:views', tr('Named Views'), 'camera'));
+    if (this.filter || this.open('sec:views')) {
+      const views: [ViewName, string, string][] = [
+        ['top', tr('Top'), 'viewTop'],
+        ['front', tr('Front'), 'viewFront'],
+        ['right', tr('Right'), 'viewRight'],
+        ['trimetric', tr('Home'), 'viewIso'],
+      ];
+      for (const [name, label, icon] of views) {
+        rows.push({ key: `view:${name}`, item: null, label, icon, depth: 2, role: 'view', action: () => app.viewport.setView(name) });
+      }
+    }
+
+    // 原点：原点、三根轴和三个基准面，都可点选。
+    rows.push(this.section('sec:origin', tr('Origin'), 'origin'));
+    if (this.filter || this.open('sec:origin')) {
+      rows.push({
+        key: 'ref:origin', item: { kind: 'origin' }, label: 'O', icon: 'origin', depth: 2, role: 'ref',
+        eye: { on: app.settings.showOrigin, toggle: () => app.changeSettings({ showOrigin: !app.settings.showOrigin }) },
+      });
+      for (const axis of ['x', 'y', 'z'] as const) {
+        rows.push({ key: `ref:axis:${axis}`, item: { kind: 'axis', axis }, label: axis.toUpperCase(), icon: 'axis', depth: 2, role: 'ref' });
+      }
+      const planes: [string, BasePlane][] = [['XY', 'top'], ['XZ', 'front'], ['YZ', 'right']];
+      for (const [label, k] of planes) {
+        rows.push({
+          key: `plane:${k}`, item: { kind: 'plane', ref: { kind: 'base', plane: k } }, label, icon: 'plane', depth: 2, role: 'ref',
+          muted: ` · ${BASE_PLANE_NAMES[k]}`,
+          eye: { on: app.settings.showPlanes, toggle: () => app.changeSettings({ showPlanes: !app.settings.showPlanes }) },
+        });
+      }
+    }
+
+    // 实体与草图按类型分组，特征保持建模顺序。
     const consumedBy = new Map<Id, Id>();
     for (const f of doc.features) for (const s of consumedSketches(f)) if (!consumedBy.has(s)) consumedBy.set(s, f.id);
-    for (const f of doc.features) {
-      if (f.type === 'sketch' && consumedBy.has(f.id)) {
-        const owner = doc.features.find((x) => x.id === consumedBy.get(f.id));
-        // Show absorbed sketches only under their (later) owner.
-        if (owner && doc.features.indexOf(owner) > doc.features.indexOf(f)) continue;
+    const freeSketches = doc.features.filter((f) => f.type === 'sketch' && !consumedBy.has(f.id));
+    const solids = doc.features.filter((f) => f.type !== 'sketch');
+
+    rows.push(this.section('sec:bodies', tr('Bodies'), 'part', Math.max(1, app.bodyCount)));
+    if (this.filter || this.open('sec:bodies')) {
+      for (let i = 0; i < Math.max(1, app.bodyCount); i++) {
+        rows.push({ key: `body:${i}`, item: null, label: `${tr('Body')}${i + 1}`, icon: 'part', depth: 2, role: 'body' });
       }
-      const kids = consumedSketches(f).map((id) => doc.features.find((x) => x.id === id)).filter((x): x is Feature => !!x && x.type === 'sketch' && doc.features.indexOf(x) < doc.features.indexOf(f));
-      const expanded = this.expanded.has(f.id);
-      rows.push({ key: f.id, item: { kind: 'feature', id: f.id }, label: f.name, icon: featureIcon(f), depth: 1, feature: f, children: kids.length > 0, expanded });
-      // A filter also searches the sketches nested under collapsed features.
-      if (expanded || this.filter) for (const k of kids) rows.push({ key: k.id, item: { kind: 'feature', id: k.id }, label: k.name, icon: featureIcon(k), depth: 2, feature: k });
     }
-    if (!this.filter) return rows;
-    return rows.filter((r) => r.depth === 0 || r.label.toLowerCase().includes(this.filter));
+
+    rows.push(this.section('sec:sketches', tr('Sketches'), 'sketch', freeSketches.length));
+    if (this.filter || this.open('sec:sketches')) {
+      for (const f of freeSketches) rows.push(this.featureRow(f, 2, 'sketch'));
+    }
+
+    rows.push(this.section('sec:features', tr('Features'), 'tree', solids.length));
+    if (this.filter || this.open('sec:features')) {
+      for (const f of solids) {
+        const kids = consumedSketches(f)
+          .map((id) => doc.features.find((x) => x.id === id))
+          .filter((x): x is Feature => !!x && x.type === 'sketch' && doc.features.indexOf(x) < doc.features.indexOf(f));
+        rows.push(this.featureRow(f, 2, 'feature', kids.length));
+        if (this.expanded.has(f.id) || this.filter) for (const k of kids) rows.push(this.featureRow(k, 3, 'sketch'));
+      }
+    }
+    return this.filtered(rows);
   }
 
   render() {
@@ -144,12 +273,14 @@ export class FeatureTree {
     this.list.textContent = '';
     this.rendering = false;
     let rollbackPlaced = false;
+    let featuresEl: HTMLElement | null = null;
+    let lastFeatureEl: HTMLElement | null = null;
     const editingId = app.editingFeatureId;
     for (const r of rows) {
       const f = r.feature;
       const index = f ? doc.features.indexOf(f) : -1;
       // Rollback bar sits after the last built top-level feature.
-      if (f && r.depth === 1 && !rollbackPlaced && index >= built) {
+      if (f && r.role === 'feature' && !rollbackPlaced && index >= built) {
         this.list.append(this.rollbackBar());
         rollbackPlaced = true;
       }
@@ -157,13 +288,16 @@ export class FeatureTree {
       const componentId = r.item?.kind === 'component' ? r.item.id : null;
       const status = f ? app.featureStatus(f.id) : componentId ? app.featureStatus(componentId) : null;
       const el = h('div', {
-        class: `ti${f?.suppressed || status?.suppressed ? ' suppressed' : ''}${f && index >= built ? ' rolled' : ''}${status && !status.ok ? ' error' : ''}${editingId === f?.id || editingId === componentId ? ' editing' : ''}`,
+        class: `ti${r.role === 'section' ? ' section' : ''}${r.role === 'info' ? ' info' : ''}${r.role === 'body' ? ' body' : ''}${f?.suppressed || status?.suppressed ? ' suppressed' : ''}${f && index >= built ? ' rolled' : ''}${status && !status.ok ? ' error' : ''}${editingId === f?.id || editingId === componentId ? ' editing' : ''}`,
         role: 'treeitem',
         tabindex: r.key === tabKey ? '0' : '-1',
         'aria-selected': r.item ? String(selected) : null,
         'aria-level': String(r.depth + 1),
         'aria-expanded': r.children ? String(!!r.expanded) : null,
         'data-key': r.key,
+        'data-role': r.role ?? null,
+        // Explicit name: the eye button would otherwise join the row's name.
+        'aria-label': `${r.label}${r.muted ?? ''}`,
         style: { paddingLeft: `${4 + r.depth * 14}px` },
       });
       // Expansion is announced through aria-expanded and done with the arrow keys.
@@ -172,6 +306,16 @@ export class FeatureTree {
       el.append(twisty, icon(r.icon, 16));
       if (this.renaming && this.renaming === f?.id) el.append(this.renameInput(f));
       else el.append(h('span', { class: 'label' }, r.label, r.muted ? h('span', { class: 'muted' }, r.muted) : null));
+      if (r.eye) {
+        const eye = h('button', {
+          class: `ti-eye${r.eye.on ? '' : ' off'}`,
+          type: 'button',
+          title: r.eye.on ? tr('Hide') : tr('Show'),
+          'aria-label': r.eye.on ? tr('Hide') : tr('Show'),
+        }, icon(r.eye.on ? 'eye' : 'eyeOff', 14));
+        eye.addEventListener('click', (e) => { e.stopPropagation(); r.eye!.toggle(); });
+        el.append(eye);
+      }
       if (status && !status.ok) {
         const b = h('span', { class: 'badge', title: status.error ?? tr("Error") }, icon('error', 14));
         el.append(b);
@@ -179,7 +323,10 @@ export class FeatureTree {
       } else if (f && app.featureWarning(f.id)) {
         el.append(h('span', { class: 'badge warn', title: app.featureWarning(f.id)! }, icon('warning', 14)));
       }
-      el.addEventListener('click', (e) => this.onClick(r, e));
+      el.addEventListener('click', (e) => {
+        if (r.role === 'section') { this.toggle(r.key); return; }
+        this.onClick(r, e);
+      });
       el.addEventListener('dblclick', () => this.onDouble(r));
       el.addEventListener('contextmenu', (e) => {
         e.preventDefault();
@@ -194,8 +341,15 @@ export class FeatureTree {
       el.addEventListener('pointerleave', () => { if (r.item) sel.setHover(null); });
       el.addEventListener('focus', () => { this.focusKey = r.key; });
       this.list.append(el);
+      if (r.key === 'sec:features') featuresEl = el;
+      if (r.role === 'feature') lastFeatureEl = el;
     }
-    if (!rollbackPlaced && !isAssembly(doc)) this.list.append(this.rollbackBar());
+    // No feature rows to sit before (collapsed section or empty model): the
+    // bar still marks the end of the feature list.
+    if (!rollbackPlaced && !isAssembly(doc)) {
+      const anchor: HTMLElement | null = lastFeatureEl ?? featuresEl;
+      if (anchor) anchor.after(this.rollbackBar());
+    }
     if (hadFocus) {
       const target = this.renaming && this.renameEl?.isConnected ? this.renameEl
         : barFocused ? this.list.querySelector<HTMLElement>('.rollback-bar')
@@ -230,7 +384,7 @@ export class FeatureTree {
       const move = (ev: PointerEvent) => {
         if (ev.pointerId !== e.pointerId) return;
         // Find the feature row under the pointer.
-        const items = [...this.list.querySelectorAll<HTMLElement>('.ti[aria-level="2"]')].filter((x) => this.app.store.feature(x.dataset.key!));
+        const items = [...this.list.querySelectorAll<HTMLElement>('.ti[data-role="feature"]')].filter((x) => this.app.store.feature(x.dataset.key!));
         let idx = this.app.store.doc.features.length;
         for (const it of items) {
           const r = it.getBoundingClientRect();
@@ -288,6 +442,11 @@ export class FeatureTree {
   }
 
   private toggle(key: string) {
+    if (key.startsWith('sec:')) {
+      this.sections.set(key, !this.open(key));
+      this.render();
+      return;
+    }
     if (this.expanded.has(key)) this.expanded.delete(key);
     else this.expanded.add(key);
     this.render();
@@ -304,6 +463,7 @@ export class FeatureTree {
   }
 
   private onDouble(r: Row) {
+    if (r.role === 'section') return;
     if (r.feature) this.app.editFeature(r.feature.id);
     else if (r.item?.kind === 'component') this.app.editComponentPart(r.item.id);
     else if (r.item?.kind === 'assemblyMate') this.app.openMate(r.item.id);
@@ -357,6 +517,8 @@ export class FeatureTree {
         else if (this.app.component(key)) this.app.openComponent(key);
         else if (this.app.store.doc.mates?.some((m) => m.id === key)) this.app.openMate(key);
         else if (this.app.store.doc.joints?.some((j) => j.id === key)) this.app.openJoint(key);
+        // Sections, named views and the settings lines act like a click.
+        else items[cur].click();
         break;
       case ' ':
         e.preventDefault();
