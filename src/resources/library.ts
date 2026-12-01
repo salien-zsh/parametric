@@ -636,6 +636,25 @@ export function makeDiscSpring(row: LibraryRow): PartDocument {
   return material(doc, 'Spring Steel', 7850, '#aab3bd');
 }
 
+export function makeStrainer(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L), b = Number(row.params.b);
+  const rF = Number(row.params.rF), rB = Number(row.params.rB);
+  const branchD = Number(row.params.branchD), branchL = Number(row.params.branchL);
+  const doc = newDocument(`Y-Strainer ${row.designation}`);
+  const body = baseSketch('s1', polygon('ys', [
+    [0, d / 2], [0, rF], [b, rF], [b, rB], [L - b, rB], [L - b, rF], [L, rF], [L, d / 2],
+  ]));
+  const shell: Feature = { id: 'f1', name: tr("Body"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'x' }, end: 'blind', angle: 360, flip: false, thin: null };
+  // Screen housing: a branch from the bottom at mid-length, built upward from
+  // an offset Top plane so it always meets the body.
+  const branchPlane: Feature = { id: 'p1', name: tr("Branch plane"), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: -branchL, flip: false };
+  const branch = baseSketch('s2', circleAt('yb', L / 2, 0, branchD / 2), { kind: 'feature', id: 'p1' });
+  const branchFeature: Feature = { id: 'f2', name: tr("Screen"), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: branchL, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [body, shell, branchPlane, branch, branchFeature];
+  doc.nextId = 10;
+  return material(doc, 'Cast Steel', 7850, '#7d8791');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -808,6 +827,11 @@ const discSpringSizes: [number, number, number, number][] = [
 const wnFlangeSizes: [string, number, number, number, number, number][] = [
   ['DN15', 21.3, 95, 14, 30, 40], ['DN20', 26.9, 105, 16, 36, 45], ['DN25', 33.7, 115, 16, 44, 50],
   ['DN32', 42.4, 140, 16, 52, 55], ['DN40', 48.3, 150, 16, 62, 60], ['DN50', 60.3, 165, 18, 78, 65],
+];
+const strainerSizes: [string, number, number, number, number, number, number, number][] = [
+  ['DN15', 21.3, 130, 14, 47.5, 25, 20, 70], ['DN20', 26.9, 150, 16, 52.5, 28, 25, 80],
+  ['DN25', 33.7, 160, 16, 57.5, 32, 30, 90], ['DN32', 42.4, 180, 18, 70, 38, 35, 100],
+  ['DN40', 48.3, 200, 18, 75, 42, 40, 110], ['DN50', 60.3, 230, 20, 82.5, 50, 50, 130],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1459,6 +1483,21 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: discSpringSizes.map(([d, D, t, h]) => ({ designation: `Ø${d} × ${D}`, params: { d, D, t, h } })),
     make: makeDiscSpring,
+  },
+  {
+    id: 'en-13709-strainer', category: tr('Pipe Fittings'), standard: 'EN 13709', name: tr('Y-Strainer'),
+    description: tr('Flanged Y-strainer with vertical screen housing, DN15-DN50.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'L', label: tr('Face to face'), kind: 'length' },
+      { key: 'b', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'rF', label: tr('Flange radius'), kind: 'length' },
+      { key: 'rB', label: tr('Body radius'), kind: 'length' },
+      { key: 'branchD', label: tr('Branch diameter'), kind: 'length' },
+      { key: 'branchL', label: tr('Branch length'), kind: 'length' },
+    ],
+    rows: strainerSizes.map(([designation, d, L, b, rF, rB, branchD, branchL]) => ({ designation, params: { d, L, b, rF, rB, branchD, branchL } })),
+    make: makeStrainer,
   },
   {
     id: 'en-1092-wn-flange', category: tr('Pipe Fittings'), standard: 'EN 1092-1', name: tr('Weld Neck Flange'),
