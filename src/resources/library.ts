@@ -174,6 +174,26 @@ export function makeEyeBolt(row: LibraryRow): PartDocument {
   return material(doc, 'Steel 8.8', 7850, '#9aa3ad');
 }
 
+export function makeWingNut(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), s = Number(row.params.s), m = Number(row.params.m), w = Number(row.params.w);
+  const doc = newDocument(`Wing Nut ${row.designation}`);
+  // Hex body with two trapezoidal wings in the same sketch and extrusion.
+  const profile = baseSketch('s1', [
+    ...hexPoints(s, 'wn'),
+    ...circleAt('wc', 0, 0, d / 2),
+    ...polygon('wl', [
+      [-s / 2, -w / 3], [-s / 2 - w, -w / 2], [-s / 2 - w, w / 2], [-s / 2, w / 3],
+    ]),
+    ...polygon('wr', [
+      [s / 2, -w / 3], [s / 2 + w, -w / 2], [s / 2 + w, w / 2], [s / 2, w / 3],
+    ]),
+  ]);
+  const extrude: Feature = { id: 'f1', name: tr("Wing nut"), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: m, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [profile, extrude];
+  doc.nextId = 10;
+  return material(doc, 'Steel 6', 7850, '#9aa3ad');
+}
+
 export function makePlainWasher(row: LibraryRow): PartDocument {
   const d1 = Number(row.params.d1);
   const d2 = Number(row.params.d2);
@@ -946,6 +966,9 @@ const pipeNippleSizes: [string, number, number, number][] = [
 ];
 const eyeBoltSizes: [number, number, number][] = [
   [6, 15, 35], [8, 20, 45], [10, 25, 55], [12, 30, 65], [16, 40, 85], [20, 50, 105],
+];
+const wingNutSizes: [number, number, number, number][] = [
+  [5, 8, 5, 14], [6, 10, 6, 17], [8, 13, 8, 22], [10, 16, 10, 27], [12, 18, 12, 32],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1805,6 +1828,18 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: eyeBoltSizes.map(([d, R, L]) => ({ designation: 'M' + d, params: { d, R, L } })),
     make: makeEyeBolt,
+  },
+  {
+    id: 'din-315-wing-nut', category: tr('Fasteners'), standard: 'DIN 315', name: tr('Wing Nut'),
+    description: tr('Wing nut with two hand wings, M5-M12.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 's', label: tr('Width across flats'), kind: 'length' },
+      { key: 'm', label: tr('Nut height'), kind: 'length' },
+      { key: 'w', label: tr('Wing length'), kind: 'length' },
+    ],
+    rows: wingNutSizes.map(([d, s, m, w]) => ({ designation: 'M' + d, params: { d, s, m, w } })),
+    make: makeWingNut,
   },
 ];
 
