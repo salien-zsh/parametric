@@ -2356,5 +2356,11 @@
   "Clear filters": "清除筛选",
   "Hex Flange Bolt": "六角法兰螺栓",
   "Flange plane": "法兰平面",
-  "Hex head bolt with an integrated flange, M6-M12.": "带整体法兰的六角头螺栓，M6–M12。"
+  "Hex head bolt with an integrated flange, M6-M12.": "带整体法兰的六角头螺栓，M6–M12。",
+  "Pneumatic Cylinder": "气缸",
+  "Pneumatics": "气动件",
+  "Stroke housing": "行程缸体",
+  "Rod diameter": "杆径",
+  "Rod length": "杆长",
+  "Profile pneumatic cylinder with end caps and piston rod, 32-80 mm bores.": "带端盖与活塞杆的型材气缸，缸径 32–80 mm。"
 }

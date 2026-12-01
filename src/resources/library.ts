@@ -119,6 +119,20 @@ export function makeFlangeBolt(row: LibraryRow): PartDocument {
   return material(doc, 'Steel 8.8', 7850);
 }
 
+export function makePneumaticCylinder(row: LibraryRow): PartDocument {
+  const D = Number(row.params.D), L = Number(row.params.L);
+  const rodD = Number(row.params.rodD), rodL = Number(row.params.rodL);
+  const doc = newDocument('Pneumatic Cylinder ' + row.designation);
+  const d = D / 2, r = rodD / 2, c = Math.max(2, D * 0.08), cd = d * 1.12;
+  const profile = baseSketch('s1', polygon('pc', [
+    [0, 0], [0, cd], [c, cd], [c, d], [L - c, d], [L - c, cd], [L, cd], [L, r], [L + rodL, r], [L + rodL, 0],
+  ]));
+  const revolve: Feature = { id: 'f1', name: tr('Cylinder'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'x' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Aluminium', 2700, '#b7bfc7');
+}
+
 export function makeFlangeNut(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), s = Number(row.params.s), m = Number(row.params.m);
   const fh = Number(row.params.fh), fd = Number(row.params.fd);
@@ -1155,6 +1169,9 @@ const squareTubeSizes: [number, number][] = [[20, 2], [25, 2], [30, 2.5], [40, 3
 const flangeBoltSizes: [number, number, number, number, number, number[]][] = [
   [6, 10, 4, 14, 1.5, [16, 20, 25, 30]], [8, 13, 5.3, 18, 1.8, [20, 25, 30, 40]],
   [10, 16, 6.4, 22, 2, [25, 30, 40, 50]], [12, 18, 7.5, 26, 2.2, [30, 40, 50, 60]],
+];
+const pneumaticCylinderSizes: [number, number, number, number][] = [
+  [32, 200, 12, 150], [40, 250, 16, 180], [50, 300, 20, 220], [63, 350, 25, 250], [80, 400, 30, 300],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -2214,6 +2231,18 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: flangeBoltSizes.flatMap(([d, s, k, fd, fh, lengths]) => lengths.map((L) => ({ designation: 'M' + d + ' × ' + L, params: { d, L, s, k, fd, fh } }))),
     make: makeFlangeBolt,
+  },
+  {
+    id: 'iso-15552-cylinder', category: tr('Pneumatics'), standard: 'ISO 15552', name: tr('Pneumatic Cylinder'),
+    description: tr('Profile pneumatic cylinder with end caps and piston rod, 32-80 mm bores.'),
+    params: [
+      { key: 'D', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'L', label: tr('Stroke housing'), kind: 'length' },
+      { key: 'rodD', label: tr('Rod diameter'), kind: 'length' },
+      { key: 'rodL', label: tr('Rod length'), kind: 'length' },
+    ],
+    rows: pneumaticCylinderSizes.map(([D, L, rodD, rodL]) => ({ designation: 'Ø' + D + ' × ' + L, params: { D, L, rodD, rodL } })),
+    make: makePneumaticCylinder,
   },
 ];
 
