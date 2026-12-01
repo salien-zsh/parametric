@@ -1,3 +1,4 @@
+- **Resource center cap nuts**: DIN 1587 hex cap nuts add a closed dome and a blind bore, M5-M16.
 - **Resource center gear racks**: ISO 54 straight gear racks build a toothed bar profile in one extrusion, modules 1-3 and 20-30 teeth.
 - **Resource center flanged bearing units**: ISO 3228 four-bolt flanged units build a square flange plate with holes plus a hollow housing cylinder.
 - **Two-column family header**: the resource center puts the standard/description and buttons beside the preview canvas, so the size table starts higher.

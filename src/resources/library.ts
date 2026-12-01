@@ -308,6 +308,19 @@ export function makeFlangedBearingUnit(row: LibraryRow): PartDocument {
   return material(doc, 'Cast Iron', 7200, '#8f99a5');
 }
 
+export function makeCapNut(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), s = Number(row.params.s), m = Number(row.params.m);
+  const doc = newDocument('Cap Nut ' + row.designation);
+  const body = baseSketch('s1', hexPoints(s, 'cn'));
+  const bodyExtrude: Feature = { id: 'f1', name: tr('Nut'), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: m, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const bore = baseSketch('s2', circleAt('cb', 0, 0, d / 2));
+  const boreCut: Feature = { id: 'f2', name: tr('Bore'), type: 'extrude', sketch: 's2', cut: true, end: 'blind', depth: m * 0.65, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const dome: Feature = { id: 'f3', name: tr('Dome'), type: 'sphere', radius: s * 0.32, center: [0, 0, m] };
+  doc.features = [body, bodyExtrude, bore, boreCut, dome];
+  doc.nextId = 10;
+  return material(doc, 'Steel 8', 7850, '#9aa3ad');
+}
+
 export function makeLockNut(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), s = Number(row.params.s), m = Number(row.params.m);
   const cd = Number(row.params.cd), ch = Number(row.params.ch);
@@ -1266,6 +1279,9 @@ const flangedBearingSizes: [number, number, number, number, number, number, numb
 ];
 const rackSizes: [number, number, number][] = [
   [1, 20, 10], [1.5, 20, 15], [2, 20, 20], [2.5, 20, 25], [3, 20, 30], [2, 30, 20],
+];
+const capNutSizes: [number, number, number][] = [
+  [5, 8, 8], [6, 10, 10], [8, 13, 12], [10, 16, 14], [12, 18, 16], [16, 24, 20],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -2411,6 +2427,17 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: rackSizes.map(([m, z, b]) => ({ designation: 'm' + m + ' z' + z, params: { m, z, b } })),
     make: makeGearRack,
+  },
+  {
+    id: 'din-1587-cap-nut', category: tr('Fasteners'), standard: 'DIN 1587', name: tr('Cap Nut'),
+    description: tr('Hex cap nut with a closed dome, M5-M16.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 's', label: tr('Width across flats'), kind: 'length' },
+      { key: 'm', label: tr('Nut height'), kind: 'length' },
+    ],
+    rows: capNutSizes.map(([d, s, m]) => ({ designation: 'M' + d, params: { d, s, m } })),
+    make: makeCapNut,
   },
 ];
 
