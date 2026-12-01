@@ -90,6 +90,45 @@ test('the timeline plays the build back and yields to sketch editing', async ({ 
   expect(errors).toEqual([]);
 });
 
+test('node menus, the wheel and the tree rollback bar stay in step', async ({ page }) => {
+  const errors = await openApp(page);
+  await extrudedPlate(page);
+
+  const timeline = page.locator('.timeline');
+  const count = timeline.locator('.tl-count');
+  const barTop = () => page.evaluate(() => document.querySelector('.rollback-bar')!.getBoundingClientRect().top);
+
+  // The feature menu hangs off a timeline node too, and rolling back to the
+  // node moves the design tree's own rollback bar with it.
+  const topBefore = await barTop();
+  await timeline.locator('.tl-node').nth(1).click({ button: 'right' });
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'Roll Back to Here' })).toBeVisible();
+  await menu.getByRole('menuitem', { name: 'Roll Back to Here' }).click();
+  await expect(count).toHaveText('1/2');
+  expect(await built(page)).toBe(1);
+  expect(await barTop()).toBeLessThan(topBefore);
+
+  // Long histories overflow the strip; a plain wheel scrolls it sideways.
+  await page.evaluate(async () => {
+    const a = (window as unknown as W).__parametric;
+    a.store.change('Long history', (d) => {
+      for (let i = 0; i < 24; i++) {
+        d.features.push({ id: `sk${i}`, name: `Sketch${i + 3}`, type: 'sketch', plane: { kind: 'base', plane: 'front' }, constraints: [], entities: [] });
+      }
+    });
+    await a.whenBuilt();
+  });
+  await expect(timeline.locator('.tl-node')).toHaveCount(26);
+  expect(await page.evaluate(() => { const s = document.querySelector('.tl-scroll')!; return s.scrollWidth > s.clientWidth; })).toBe(true);
+  const box = (await timeline.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 240);
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => document.querySelector('.tl-scroll')!.scrollLeft)).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
 test('dragging the history marker rolls back and is one undo step', async ({ page }) => {
   const errors = await openApp(page);
   await extrudedPlate(page);
@@ -101,7 +140,8 @@ test('dragging the history marker rolls back and is one undo step', async ({ pag
   const y = marker.y + marker.height / 2;
   await page.mouse.move(marker.x + marker.width / 2, y);
   await page.mouse.down();
-  await page.mouse.move(second.x + second.width / 2, y, { steps: 8 });
+  // The marker lands on the boundary *before* Extrude1: a node's left edge.
+  await page.mouse.move(second.x + 1, y, { steps: 8 });
   await page.mouse.up();
   // The marker now sits before Extrude1...
   await expect(timeline.locator('.tl-count')).toHaveText('1/2');

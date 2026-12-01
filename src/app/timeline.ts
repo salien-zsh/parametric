@@ -227,6 +227,16 @@ export class Timeline {
     this.marker.setAttribute('aria-disabled', String(locked));
   }
 
+  /** Scrolls the strip while a marker drag reaches either end, so long histories stay reachable. */
+  private scrollAtEdge(clientX: number) {
+    const max = this.scroll.scrollWidth - this.scroll.clientWidth;
+    if (max <= 0) return;
+    const r = this.scroll.getBoundingClientRect();
+    const step = 18;
+    if (clientX < r.left + 24) this.scroll.scrollLeft = Math.max(0, this.scroll.scrollLeft - step);
+    else if (clientX > r.right - 24) this.scroll.scrollLeft = Math.min(max, this.scroll.scrollLeft + step);
+  }
+
   /** The boundary (0..n features built) nearest to a screen x. */
   private indexAt(clientX: number): number {
     for (let i = 0; i < this.nodes.length; i++) {
@@ -256,6 +266,7 @@ export class Timeline {
     });
     const move = (ev: PointerEvent) => {
       if (!this.dragging || ev.pointerId !== e.pointerId) return;
+      this.scrollAtEdge(ev.clientX);
       this.app.setRollback(this.indexAt(ev.clientX));
     };
     const up = (ev: PointerEvent) => {
