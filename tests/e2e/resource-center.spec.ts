@@ -335,3 +335,17 @@ test('the resource center renders a family preview thumbnail', async ({ page }) 
   await expect(dialog.locator('.library-preview canvas')).toBeVisible({ timeout: 30000 });
   expect(errors).toEqual([]);
 });
+
+test('clear filters resets category, search and standard', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Fasteners');
+  await dialog.getByRole('textbox', { name: 'Search the part library' }).fill('M6');
+  await dialog.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(dialog.getByRole('combobox', { name: 'Library category' })).toHaveValue('');
+  await expect(dialog.getByRole('textbox', { name: 'Search the part library' })).toHaveValue('');
+  expect(errors).toEqual([]);
+});

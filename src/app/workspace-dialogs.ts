@@ -541,6 +541,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   const PAGE_SIZE = 20;
   let closeDialog: ((value: string | null) => void) | null = null;
   const search = h('input', { class: 'input', placeholder: tr("Search the part library"), 'aria-label': tr("Search the part library") }) as HTMLInputElement;
+  const clearFilters = h('button', { class: 'btn small', type: 'button' }, tr('Clear filters'));
   const standardTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'true' }, tr("Standard Parts"));
   const publishedTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false' }, tr("My Published"));
   const categorySelect = h('select', { class: 'input', 'aria-label': tr("Library category") }) as HTMLSelectElement;
@@ -909,6 +910,10 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   standardTab.addEventListener('click', () => { mode = 'standard'; draw(); });
   publishedTab.addEventListener('click', () => { mode = 'published'; draw(); });
   search.addEventListener('input', () => { query = search.value; standardPage = 0; draw(); });
+  clearFilters.addEventListener('click', () => {
+    query = ''; search.value = ''; category = ''; standardFilter = ''; favoritesOnly = false; recentOnly = false; standardPage = 0;
+    draw();
+  });
   categorySelect.addEventListener('change', () => {
     if (mode === 'standard') category = categorySelect.value; else publishedCategory = categorySelect.value;
     standardPage = 0;
@@ -924,7 +929,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     wide: true,
     signal: app.documentSignal,
     body: [
-      h('div', { class: 'row' }, standardTab, publishedTab, h('div', { class: 'grow' }, search)),
+      h('div', { class: 'row' }, standardTab, publishedTab, h('div', { class: 'grow' }, search, clearFilters)),
       h('div', { class: 'row' }, categorySelect, standardSelect, familySelect, favoritesBox, recentBox, importBtn, exportBtn, publish),
       h('p', {}, modeHelp(mode)),
       standardHost,
