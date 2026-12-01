@@ -275,6 +275,21 @@ export function makeUBolt(row: LibraryRow): PartDocument {
   return material(doc, 'Steel 8.8', 7850, '#9aa3ad');
 }
 
+export function makeGearRack(row: LibraryRow): PartDocument {
+  const m = Number(row.params.m), z = Number(row.params.z), b = Number(row.params.b);
+  const doc = newDocument('Gear Rack ' + row.designation);
+  const pitch = Math.PI * m;
+  const L = pitch * z;
+  const baseH = 2 * m;
+  const tipH = baseH + 2 * m;
+  const pts: [number, number][] = [[0, 0], [L, 0], [L, baseH]];
+  for (let i = z - 1; i >= 0; i--) {
+    const x = i * pitch;
+    pts.push([x + pitch * 0.75, tipH], [x + pitch * 0.25, tipH], [x, baseH]);
+  }
+  return prism(doc, polygon('gr', pts), b, 'Rack');
+}
+
 export function makeFlangedBearingUnit(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), D = Number(row.params.D), W = Number(row.params.W);
   const t = Number(row.params.t), H = Number(row.params.H), dh = Number(row.params.dh), pcd = Number(row.params.pcd);
@@ -1248,6 +1263,9 @@ const lockNutSizes: [number, number, number, number, number][] = [
 ];
 const flangedBearingSizes: [number, number, number, number, number, number, number][] = [
   [20, 47, 113, 12, 40, 12, 90], [25, 52, 125, 12, 44, 12, 99], [30, 62, 140, 14, 48, 14, 117], [35, 72, 160, 16, 52, 14, 130], [40, 80, 175, 16, 56, 16, 144],
+];
+const rackSizes: [number, number, number][] = [
+  [1, 20, 10], [1.5, 20, 15], [2, 20, 20], [2.5, 20, 25], [3, 20, 30], [2, 30, 20],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -2382,6 +2400,17 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: flangedBearingSizes.map(([d, D, W, t, H, dh, pcd]) => ({ designation: 'Ø' + d, params: { d, D, W, t, H, dh, pcd } })),
     make: makeFlangedBearingUnit,
+  },
+  {
+    id: 'iso-54-rack', category: tr('Power Transmission'), standard: 'ISO 54', name: tr('Gear Rack'),
+    description: tr('Straight gear rack, modules 1-3, 20-30 teeth.'),
+    params: [
+      { key: 'm', label: tr('Module'), kind: 'length' },
+      { key: 'z', label: tr('Teeth'), kind: 'count' },
+      { key: 'b', label: tr('Width'), kind: 'length' },
+    ],
+    rows: rackSizes.map(([m, z, b]) => ({ designation: 'm' + m + ' z' + z, params: { m, z, b } })),
+    make: makeGearRack,
   },
 ];
 
