@@ -625,6 +625,17 @@ export function makeFlangedBushing(row: LibraryRow): PartDocument {
   return material(doc, 'Bronze', 8800, '#b08a56');
 }
 
+export function makeDiscSpring(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D = Number(row.params.D), t = Number(row.params.t), h = Number(row.params.h);
+  const doc = newDocument(`Disc Spring ${row.designation}`);
+  // Conical washer: the section rises from the outer to the inner edge.
+  const profile = baseSketch('s1', polygon('ds', [[d / 2, 0], [D / 2, 0], [D / 2, t], [d / 2, t + h]]));
+  const revolve: Feature = { id: 'f1', name: tr("Disc spring"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Spring Steel', 7850, '#aab3bd');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -789,6 +800,14 @@ const gasketSizes: [string, number, number, number][] = [
 ];
 const flangedBushingSizes: [number, number, number, number, number][] = [
   [8, 12, 20, 10, 3], [10, 14, 24, 12, 3], [12, 16, 28, 15, 4], [15, 20, 32, 20, 4], [20, 24, 38, 25, 5], [25, 30, 45, 30, 5], [30, 35, 52, 35, 6],
+];
+const discSpringSizes: [number, number, number, number][] = [
+  [6.2, 12.5, 0.7, 0.5], [8.2, 16, 0.8, 0.6], [10.2, 20, 1, 0.75], [12.5, 25, 1.2, 0.9],
+  [16.3, 31.5, 1.5, 1.15], [20.4, 40, 1.75, 1.4], [25.4, 50, 2, 1.75],
+];
+const wnFlangeSizes: [string, number, number, number, number, number][] = [
+  ['DN15', 21.3, 95, 14, 30, 40], ['DN20', 26.9, 105, 16, 36, 45], ['DN25', 33.7, 115, 16, 44, 50],
+  ['DN32', 42.4, 140, 16, 52, 55], ['DN40', 48.3, 150, 16, 62, 60], ['DN50', 60.3, 165, 18, 78, 65],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1428,6 +1447,31 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: flangedBushingSizes.map(([d, D, Df, L, b]) => ({ designation: `Ø${d} × ${D}`, params: { d, D, Df, L, b } })),
     make: makeFlangedBushing,
+  },
+  {
+    id: 'din-2093-disc-spring', category: tr('Springs'), standard: 'DIN 2093', name: tr('Disc Spring'),
+    description: tr('Conical disc spring (Belleville washer), 6.2-25.4 mm bores.'),
+    params: [
+      { key: 'd', label: tr('Inner diameter'), kind: 'length' },
+      { key: 'D', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Thickness'), kind: 'length' },
+      { key: 'h', label: tr('Dish height'), kind: 'length' },
+    ],
+    rows: discSpringSizes.map(([d, D, t, h]) => ({ designation: `Ø${d} × ${D}`, params: { d, D, t, h } })),
+    make: makeDiscSpring,
+  },
+  {
+    id: 'en-1092-wn-flange', category: tr('Pipe Fittings'), standard: 'EN 1092-1', name: tr('Weld Neck Flange'),
+    description: tr('Weld neck flange with a long hub, DN15-DN50.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'D', label: tr('Flange diameter'), kind: 'length' },
+      { key: 'b', label: tr('Plate thickness'), kind: 'length' },
+      { key: 'd2', label: tr('Hub diameter'), kind: 'length' },
+      { key: 'h2', label: tr('Hub height'), kind: 'length' },
+    ],
+    rows: wnFlangeSizes.map(([designation, d, D, b, d2, h2]) => ({ designation, params: { d, D, b, d2, h2 } })),
+    make: makePipeFlange,
   },
 ];
 

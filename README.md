@@ -1,3 +1,4 @@
+- **Resource center disc springs and weld-neck flanges**: DIN 2093 conical disc springs (sloped ring section) and EN 1092-1 weld-neck flanges (long hub) extend springs and pipe fittings.
 - **Resource center gaskets and flanged bushings**: EN 1514-1 ring gaskets (revolved rectangle) and ISO 4379 flanged sleeve bearings (bore, sleeve and flange in one radial section) complete flanged joints and bearing mounts.
 - **Resource center check and butterfly valves**: EN 12334 swing check valves (flanged body plus domed cover) and EN 593 wafer butterfly valves (disc on a right-plane cylinder, stem and lever) extend the Valves category.
 - **Resource center blind flanges and reducers**: EN 1092-1 blind plate flanges and EN 10253-2 concentric reducers (hollow conical frustum) complete the pipe-fittings set.
