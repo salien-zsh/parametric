@@ -307,6 +307,26 @@ export function makeGibHeadKey(row: LibraryRow): PartDocument {
   return prism(doc, polygon('gh', [[0, -h / 2], [L, -h / 2], [L, h / 2], [headLen, h / 2], [headLen, headH], [0, headH]]), b, 'Key');
 }
 
+export function makeVBeltPulley(row: LibraryRow): PartDocument {
+  const pd = Number(row.params.pd), W = Number(row.params.W), n = Number(row.params.n), bore = Number(row.params.bore);
+  const doc = newDocument('V-Belt Pulley ' + row.designation);
+  const R = pd / 2, rB = bore / 2;
+  const spacing = W / n;
+  const grooveW = spacing * 0.55;
+  const grooveD = Math.max(2, (R - rB) * 0.25);
+  const pts: [number, number][] = [[rB, 0], [R, 0]];
+  for (let i = 0; i < n; i++) {
+    const y = i * spacing + (spacing - grooveW) / 2;
+    pts.push([R, y], [R - grooveD, y + grooveW / 2], [R, y + grooveW]);
+  }
+  pts.push([R, W], [rB, W]);
+  const profile = baseSketch('s1', polygon('vp', pts));
+  const revolve: Feature = { id: 'f1', name: tr('Pulley'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Cast Iron', 7200, '#8f99a5');
+}
+
 export function makeBushing(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), D = Number(row.params.D), L = Number(row.params.L);
   const doc = newDocument(`Bushing ${row.designation}`);
@@ -1005,6 +1025,9 @@ const largeWasherSizes: [number, number, number][] = [
 ];
 const gibKeySizes: [number, number, number][] = [
   [6, 6, 40], [8, 7, 50], [10, 8, 63], [12, 8, 80], [14, 9, 100], [16, 10, 125],
+];
+const vPulleySizes: [number, number, number, number][] = [
+  [90, 40, 2, 24], [100, 50, 3, 28], [125, 50, 3, 28], [160, 60, 4, 32], [200, 70, 4, 40], [250, 80, 5, 50],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1931,6 +1954,18 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: gibKeySizes.map(([b, h, L]) => ({ designation: b + ' × ' + h + ' × ' + L, params: { b, h, L } })),
     make: makeGibHeadKey,
+  },
+  {
+    id: 'iso-4183-v-pulley', category: tr('Power Transmission'), standard: 'ISO 4183', name: tr('V-Belt Pulley'),
+    description: tr('Single V-belt pulley with 2-5 grooves, 90-250 mm pitch diameter.'),
+    params: [
+      { key: 'pd', label: tr('Pitch diameter'), kind: 'length' },
+      { key: 'W', label: tr('Face width'), kind: 'length' },
+      { key: 'n', label: tr('Grooves'), kind: 'count' },
+      { key: 'bore', label: tr('Bore diameter'), kind: 'length' },
+    ],
+    rows: vPulleySizes.map(([pd, W, n, bore]) => ({ designation: 'Ø' + pd + ' × ' + n, params: { pd, W, n, bore } })),
+    make: makeVBeltPulley,
   },
 ];
 

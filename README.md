@@ -1,3 +1,4 @@
+- **Resource center V-belt pulleys**: ISO 4183 single pulleys revolve a grooved rim section (2-5 grooves, 90-250 mm pitch diameter) with a central bore.
 - **Resource center gib head keys**: DIN 6887 taper keys with a raised gib head extend the Keys & Rings category.
 - **Resource center large washers**: DIN 9021 and ISO 7093 large-series plain washers reuse the washer generator with larger outside diameters.
 - **Remembered browser state**: the resource center stores the last category, standard and family in localStorage, so reopening it returns to the same table.
