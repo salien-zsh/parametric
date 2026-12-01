@@ -1,3 +1,4 @@
+- **Connection-point mates**: parts inserted from the resource center carry their family connection points; Insert + Mate now aligns the new axis to the reference part axis before falling back to circular-edge or origin mating.
 - **Flange hole parameters**: bolt-hole count, hole diameter and bolt-circle diameter are now table parameters for slip-on, weld-neck and blind flanges, so CSV families can override them.
 - **Flange bolt holes**: pipe, weld-neck and blind flanges now cut a bolt-hole pattern on the bolt circle (four holes up to DN20, eight above) through plate and hub.
 - **Resource center couplings and nipples**: EN 10241 threaded pipe couplings and pipe nipples join the pipe fittings, reusing the hollow-cylinder generator.

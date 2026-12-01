@@ -886,6 +886,8 @@ export interface PartDocument {
   components?: AssemblyComponent[];
   mates?: AssemblyMate[];
   joints?: AssemblyJoint[];
+  /** Resource-center origin of this part, used to align its connection points when mating. */
+  libraryPart?: { familyId: string; designation: string; points: { name: string; kind: string; origin: Vec3; direction?: Vec3 }[] };
   /** Component patterns (circular/rectangular arrays of parts). */
   componentPatterns?: ComponentPattern[];
   /** Exploded-view offset (mm) applied to every component away from the assembly centre; 0/undefined is assembled. */

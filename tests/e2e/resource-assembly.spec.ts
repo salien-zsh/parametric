@@ -40,9 +40,10 @@ test('Insert + Mate places a second standard part and constrains it', async ({ p
   await page.waitForTimeout(1200);
   const state = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;
-    return { components: (a.store.doc.components ?? []).length, joints: (a.store.doc.joints ?? []).length };
+    return { components: (a.store.doc.components ?? []).length, joints: (a.store.doc.joints ?? []).length, family: (a.store.doc.components ?? [])[1]?.part.libraryPart?.familyId ?? null };
   });
   expect(state.components).toBe(2);
   expect(state.joints).toBeGreaterThanOrEqual(1);
+  expect(state.family).toBe('iso-4014');
   expect(errors).toEqual([]);
 });

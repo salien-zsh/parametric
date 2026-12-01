@@ -13,6 +13,7 @@ import {
   type PublishResourceInput,
 } from '../platform/workspace-library';
 import { LIBRARY_FAMILIES, addUserFamily, familiesFor, findFamily, libraryCategories, parseCsvFamily, removeUserFamily } from '../resources/library';
+import type { LibraryFamily, LibraryRow } from '../resources/library';
 import { h } from '../ui/dom';
 import { checkbox } from './pm';
 import { icon } from '../ui/icons';
@@ -543,6 +544,11 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   const standardHost = h('div');
   const publishedHost = h('div');
 
+  const tagLibraryPart = (doc: PartDocument, family: LibraryFamily, row: LibraryRow) => {
+    const points = family.connectionPoints?.(row) ?? [];
+    doc.libraryPart = { familyId: family.id, designation: row.designation, points: points.map((p) => ({ name: p.name, kind: p.kind, origin: [...p.origin] as [number, number, number], direction: p.direction ? [...p.direction] as [number, number, number] : undefined })) };
+    return doc;
+  };
   const openCopy = async (doc: PartDocument, title: string) => {
     closeDialog?.(null);
     if (!(await files.confirmDiscard(tr("open a library part")))) return;
@@ -611,17 +617,17 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     const pageRows = rows.slice(standardPage * PAGE_SIZE, (standardPage + 1) * PAGE_SIZE);
     for (const row of pageRows) {
       const insert = h('button', { class: 'btn small', type: 'button' }, icon('open', 14), tr("Insert as Copy"));
-      insert.addEventListener('click', () => { recordRecent(family.id); void openCopy(family.make(row), `${family.name} ${row.designation}`); });
+      insert.addEventListener('click', () => { recordRecent(family.id); void openCopy(tagLibraryPart(family.make(row), family, row), `${family.name} ${row.designation}`); });
       const toAssembly = app.isAssembly ? h('button', { class: 'btn small', type: 'button' }, icon('part', 14), tr("Insert into Assembly")) : null;
       const mateAssembly = app.isAssembly && (app.store.doc.components ?? []).length > 0 ? h('button', { class: 'btn small', type: 'button' }, icon('relation', 14), tr("Insert + Mate")) : null;
       toAssembly?.addEventListener('click', () => {
-        const doc = family.make(row);
+        const doc = tagLibraryPart(family.make(row), family, row);
         closeDialog?.(null);
         recordRecent(family.id);
         files.insertPartDocument(doc, `${family.name} ${row.designation}`);
       });
       mateAssembly?.addEventListener('click', () => {
-        const doc = family.make(row);
+        const doc = tagLibraryPart(family.make(row), family, row);
         closeDialog?.(null);
         recordRecent(family.id);
         files.insertPartDocument(doc, family.name + ' ' + row.designation);
@@ -632,8 +638,31 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
         if (!b || !a || b.fixed) return;
         const draft: AssemblyJoint = { id: app.store.nextId('j'), name: tr("Joint"), type: 'rigid', component: b.id, relativeTo: a.id, axis: 'z', value: 0, min: -180, max: 180 };
         void import('./assembly').then(({ connectorValueFor, geometryJoint }) => setTimeout(() => {
-          // Prefer the parts' own circular edges (connection axes); fall back
-          // to the component origins when a part has no round edge.
+          // First try the library connection points recorded when the parts
+          // were inserted: the new axis takes the reference axis position.
+          const refPoints = a.part.libraryPart?.points ?? [];
+          const newPoints = b.part.libraryPart?.points ?? [];
+          const refPoint = refPoints.find((p) => p.kind === 'axis') ?? refPoints[0];
+          const newPoint = newPoints.find((p) => p.kind === 'axis') ?? newPoints[0];
+          if (refPoint && newPoint) {
+            const target: [number, number, number] = [
+              a.transform.position[0] + refPoint.origin[0],
+              a.transform.position[1] + refPoint.origin[1],
+              a.transform.position[2] + refPoint.origin[2],
+            ];
+            const placement = {
+              position: [
+                target[0] - newPoint.origin[0],
+                target[1] - newPoint.origin[1],
+                target[2] - newPoint.origin[2],
+              ] as [number, number, number],
+              rotation: [...b.transform.rotation] as [number, number, number],
+            };
+            app.addGeometryJoint(draft, placement);
+            toast({ kind: 'success', message: tr('Mated the inserted part to the assembly.') });
+            return;
+          }
+          // Fall back to the parts' own circular edges (connection axes).
           const edgeChoice = (id: string) => {
             const edges = app.edges.filter((e) => e.type === 'circle' && e.axis && Math.abs(e.axis[2]) > 0.99
               && String(e.component ?? '').split('/')[0].split('#')[0] === id);
