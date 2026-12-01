@@ -1,3 +1,4 @@
+- **Resource center flange and square nuts**: DIN 6923 hex flange nuts (hex body plus flange ring) and DIN 557 square nuts join the fastener families.
 - **Resource center Y-strainers**: EN 13709 flanged Y-strainers join the pipe-fittings set with a vertical screen housing built from an offset Top plane.
 - **Resource center disc springs and weld-neck flanges**: DIN 2093 conical disc springs (sloped ring section) and EN 1092-1 weld-neck flanges (long hub) extend springs and pipe fittings.
 - **Resource center gaskets and flanged bushings**: EN 1514-1 ring gaskets (revolved rectangle) and ISO 4379 flanged sleeve bearings (bore, sleeve and flange in one radial section) complete flanged joints and bearing mounts.

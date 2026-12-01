@@ -102,6 +102,32 @@ export function makeHexNut(row: LibraryRow): PartDocument {
   return material(doc, 'Steel 8', 7850);
 }
 
+export function makeFlangeNut(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), s = Number(row.params.s), m = Number(row.params.m);
+  const fh = Number(row.params.fh), fd = Number(row.params.fd);
+  const doc = newDocument(`Flange Nut ${row.designation}`);
+  const nut = baseSketch('s1', [...hexPoints(s, 'fh'), ...circleAt('fc', 0, 0, d / 2)]);
+  const nutExtrude: Feature = { id: 'f1', name: tr("Nut"), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: m, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const flange = baseSketch('s2', [...circleAt('fo', 0, 0, fd / 2), ...circleAt('fi', 0, 0, d / 2)]);
+  const flangeExtrude: Feature = { id: 'f2', name: tr("Flange"), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: fh, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [nut, nutExtrude, flange, flangeExtrude];
+  doc.nextId = 10;
+  return material(doc, 'Steel 8', 7850);
+}
+
+export function makeSquareNut(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), s = Number(row.params.s), m = Number(row.params.m);
+  const doc = newDocument(`Square Nut ${row.designation}`);
+  const profile = baseSketch('s1', [
+    ...polygon('sq', [[-s / 2, -s / 2], [s / 2, -s / 2], [s / 2, s / 2], [-s / 2, s / 2]]),
+    ...circleAt('qc', 0, 0, d / 2),
+  ]);
+  const extrude: Feature = { id: 'f1', name: tr("Nut"), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: m, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [profile, extrude];
+  doc.nextId = 10;
+  return material(doc, 'Steel 8', 7850);
+}
+
 export function makePlainWasher(row: LibraryRow): PartDocument {
   const d1 = Number(row.params.d1);
   const d2 = Number(row.params.d2);
@@ -833,6 +859,12 @@ const strainerSizes: [string, number, number, number, number, number, number, nu
   ['DN25', 33.7, 160, 16, 57.5, 32, 30, 90], ['DN32', 42.4, 180, 18, 70, 38, 35, 100],
   ['DN40', 48.3, 200, 18, 75, 42, 40, 110], ['DN50', 60.3, 230, 20, 82.5, 50, 50, 130],
 ];
+const flangeNutSizes: [number, number, number, number, number][] = [
+  [5, 8, 5, 1.6, 11], [6, 10, 6, 2, 13], [8, 13, 8, 2.5, 17], [10, 16, 10, 3, 20], [12, 18, 12, 3.5, 24], [16, 24, 16, 4, 30],
+];
+const squareNutSizes: [number, number, number][] = [
+  [5, 8, 4], [6, 10, 5], [8, 13, 6.5], [10, 16, 8], [12, 18, 10], [16, 24, 13],
+];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
   ['T10 20/40', 10, 20, 40, 400, 25, 3], ['T10 30/60', 10, 30, 60, 500, 25, 3], ['T10 40/80', 10, 40, 80, 600, 25, 3],
@@ -1511,6 +1543,30 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: wnFlangeSizes.map(([designation, d, D, b, d2, h2]) => ({ designation, params: { d, D, b, d2, h2 } })),
     make: makePipeFlange,
+  },
+  {
+    id: 'din-6923-flange-nut', category: tr('Fasteners'), standard: 'DIN 6923', name: tr('Hex Flange Nut'),
+    description: tr('Hex nut with an integrated flange, M5-M16.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 's', label: tr('Width across flats'), kind: 'length' },
+      { key: 'm', label: tr('Nut height'), kind: 'length' },
+      { key: 'fh', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'fd', label: tr('Flange diameter'), kind: 'length' },
+    ],
+    rows: flangeNutSizes.map(([d, s, m, fh, fd]) => ({ designation: 'M' + d, params: { d, s, m, fh, fd } })),
+    make: makeFlangeNut,
+  },
+  {
+    id: 'din-557-square-nut', category: tr('Fasteners'), standard: 'DIN 557', name: tr('Square Nut'),
+    description: tr('Square nut, M5-M16.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 's', label: tr('Width across flats'), kind: 'length' },
+      { key: 'm', label: tr('Nut height'), kind: 'length' },
+    ],
+    rows: squareNutSizes.map(([d, s, m]) => ({ designation: 'M' + d, params: { d, s, m } })),
+    make: makeSquareNut,
   },
 ];
 
