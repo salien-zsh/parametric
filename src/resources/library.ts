@@ -146,6 +146,19 @@ export function makeFlatBar(row: LibraryRow): PartDocument {
   return prism(doc, polygon('fb', [[-w / 2, -t / 2], [w / 2, -t / 2], [w / 2, t / 2], [-w / 2, t / 2]]), L, 'Bar');
 }
 
+export function makePipeSaddle(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), W = Number(row.params.W), H = Number(row.params.H), L = Number(row.params.L);
+  const doc = newDocument(`Pipe Saddle ${row.designation}`);
+  const block = baseSketch('s1', polygon('ps', [[-W / 2, 0], [W / 2, 0], [W / 2, H], [-W / 2, H]]));
+  const base: Feature = { id: 'f1', name: tr("Saddle"), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  // Half-round seat: cut a cylinder from the top edge through the length.
+  const seat = baseSketch('s2', circleAt('pc', 0, H, d / 2));
+  const notch: Feature = { id: 'f2', name: tr("Seat"), type: 'extrude', sketch: 's2', cut: true, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [block, base, seat, notch];
+  doc.nextId = 10;
+  return material(doc, 'Steel S235', 7850, '#8e9aa8');
+}
+
 export function makePlainWasher(row: LibraryRow): PartDocument {
   const d1 = Number(row.params.d1);
   const d2 = Number(row.params.d2);
@@ -886,6 +899,10 @@ const squareNutSizes: [number, number, number][] = [
 const roundBarSizes: number[] = [10, 12, 16, 20, 25, 30, 40, 50];
 const squareBarSizes: number[] = [10, 12, 16, 20, 25, 30];
 const flatBarSizes: [number, number][] = [[20, 5], [25, 5], [30, 6], [40, 8], [50, 10], [60, 10]];
+const saddleSizes: [string, number, number, number, number][] = [
+  ['DN15', 21.3, 60, 40, 40], ['DN25', 33.7, 80, 50, 50], ['DN50', 60.3, 120, 70, 70],
+  ['DN80', 88.9, 160, 90, 90], ['DN100', 114.3, 200, 110, 100],
+];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
   ['T10 20/40', 10, 20, 40, 400, 25, 3], ['T10 30/60', 10, 30, 60, 500, 25, 3], ['T10 40/80', 10, 40, 80, 600, 25, 3],
@@ -1666,6 +1683,18 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: pinSizes.flatMap(([d, lengths]) => lengths.map((L) => ({ designation: 'Ø' + d + ' × ' + L, params: { d, L } }))),
     make: makeDowelPin,
+  },
+  {
+    id: 'en-13480-pipe-saddle', category: tr('Supports'), standard: 'EN 13480', name: tr('Pipe Saddle'),
+    description: tr('Pipe saddle support with a half-round seat, DN15-DN100.'),
+    params: [
+      { key: 'd', label: tr('Pipe diameter'), kind: 'length' },
+      { key: 'W', label: tr('Width'), kind: 'length' },
+      { key: 'H', label: tr('Height'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: saddleSizes.map(([designation, d, W, H, L]) => ({ designation, params: { d, W, H, L } })),
+    make: makePipeSaddle,
   },
 ];
 

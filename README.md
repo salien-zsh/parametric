@@ -1,3 +1,4 @@
+- **Resource center pipe saddles**: pipe saddle supports (block with a half-round seat cut through the length) open a Supports category.
 - **Resource center GB families**: GB/T 70.1 socket head cap screws, GB/T 5783 full-thread hex bolts, GB/T 6172.1 hex flange nuts and GB/T 119.1 dowel pins bring the GB set alongside ISO/DIN.
 - **Resource center bars**: DIN 1013 round bars, DIN 1015 square bars and DIN 1017 flat bars join the Profiles category as 1 m stock lengths.
 - **Resource center flange and square nuts**: DIN 6923 hex flange nuts (hex body plus flange ring) and DIN 557 square nuts join the fastener families.
