@@ -512,6 +512,34 @@ export function makeGreaseNipple(row: LibraryRow): PartDocument {
   return material(doc, 'Steel', 7850, '#b0b7bf');
 }
 
+export function makeSpringPin(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), t = Number(row.params.t), L = Number(row.params.L);
+  const doc = newDocument('Spring Pin ' + row.designation);
+  const outer = d / 2, inner = outer - t;
+  const profile = baseSketch('s1', polygon('sp', [[inner, 0], [outer, 0], [outer, L], [inner, L]]));
+  const revolve: Feature = { id: 'f1', name: tr('Pin'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 350, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Spring Steel', 7850, '#a7b0b8');
+}
+
+export function makeClevisPin(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L);
+  const headD = Number(row.params.headD), headT = Number(row.params.headT), dh = Number(row.params.dh);
+  const doc = newDocument('Clevis Pin ' + row.designation);
+  const shank = baseSketch('s1', circleAt('cp', 0, 0, d / 2));
+  const shankExtrude: Feature = { id: 'f1', name: tr('Shank'), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const headPlane: Feature = { id: 'p1', name: tr('Head plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: -headT, flip: false };
+  const head = baseSketch('s2', circleAt('ch', 0, 0, headD / 2), { kind: 'feature', id: 'p1' });
+  const headExtrude: Feature = { id: 'f2', name: tr('Head'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: headT, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const holePlane: Feature = { id: 'p2', name: tr('Hole plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: -d / 2, flip: false };
+  const hole = baseSketch('s3', circleAt('cz', 0, -(L - headT * 2), dh / 2), { kind: 'feature', id: 'p2' });
+  const holeCut: Feature = { id: 'f3', name: tr('Hole'), type: 'extrude', sketch: 's3', cut: true, end: 'blind', depth: d + 4, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [shank, shankExtrude, headPlane, head, headExtrude, holePlane, hole, holeCut];
+  doc.nextId = 10;
+  return material(doc, 'Steel', 7850, '#b0b7bf');
+}
+
 export function makeKeyedShaft(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), L = Number(row.params.L), chamfer = Number(row.params.chamfer);
   const kw = Number(row.params.kw), kd = Number(row.params.kd), kl = Number(row.params.kl);
@@ -1092,6 +1120,12 @@ const thrustBearingSizes: [number, number, number, number][] = [
 ];
 const greaseNippleSizes: [number, number, number, number][] = [
   [6, 10, 8, 12], [8, 13, 10, 14], [10, 16, 12, 16],
+];
+const springPinSizes: [number, number, number][] = [
+  [3, 0.6, 12], [4, 0.8, 16], [5, 0.9, 20], [6, 1, 24], [8, 1.2, 30], [10, 1.5, 40],
+];
+const clevisPinSizes: [number, number, number, number, number][] = [
+  [6, 30, 10, 2, 2.5], [8, 40, 13, 2.5, 3], [10, 50, 16, 3, 3.5], [12, 60, 20, 3, 4], [16, 80, 26, 4, 5], [20, 100, 32, 5, 6],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -2091,6 +2125,30 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: greaseNippleSizes.map(([d, s, h, nL]) => ({ designation: 'M' + d, params: { d, s, h, nL } })),
     make: makeGreaseNipple,
+  },
+  {
+    id: 'iso-8752-spring-pin', category: tr('Pins'), standard: 'ISO 8752', name: tr('Spring Pin'),
+    description: tr('Slotted spring pin, diameters 3-10 mm.'),
+    params: [
+      { key: 'd', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: springPinSizes.map(([d, t, L]) => ({ designation: 'Ø' + d + ' × ' + L, params: { d, t, L } })),
+    make: makeSpringPin,
+  },
+  {
+    id: 'din-1434-clevis-pin', category: tr('Pins'), standard: 'DIN 1434', name: tr('Clevis Pin'),
+    description: tr('Clevis pin with a head and a cross hole, 6-20 mm.'),
+    params: [
+      { key: 'd', label: tr('Shank diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 'headD', label: tr('Head diameter'), kind: 'length' },
+      { key: 'headT', label: tr('Head thickness'), kind: 'length' },
+      { key: 'dh', label: tr('Hole diameter'), kind: 'length' },
+    ],
+    rows: clevisPinSizes.map(([d, L, headD, headT, dh]) => ({ designation: 'Ø' + d + ' × ' + L, params: { d, L, headD, headT, dh } })),
+    make: makeClevisPin,
   },
 ];
 

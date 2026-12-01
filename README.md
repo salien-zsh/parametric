@@ -1,3 +1,4 @@
+- **Resource center spring and clevis pins**: ISO 8752 slotted spring pins revolve a 350-degree tube; DIN 1434 clevis pins add a head and a cross hole.
 - **Resource center grease nipples**: DIN 71412 grease nipples add a hex body and a nipple cylinder on an offset Front plane, opening a Lubrication Fittings category.
 - **Resource center thrust bearings**: ISO 104 single-direction thrust ball bearings build two washers on Top-offset planes with a ring of ball primitives between them.
 - **Resource center keyed shafts**: DIN 748 keyed shaft ends generate one parallel keyway through the shaft feature, 20-50 mm diameters.
