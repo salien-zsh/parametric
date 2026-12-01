@@ -184,3 +184,18 @@ describe('user family management', () => {
     expect(findFamily(family.id)).toBeUndefined();
   });
 });
+
+describe('flange bolt holes', () => {
+  it('cuts a bolt-hole pattern through the flange plate', async () => {
+    for (const id of ['en-1092-flange', 'en-1092-blind']) {
+      const family = LIBRARY_FAMILIES.find((f) => f.id === id)!;
+      const doc = family.make(family.rows[0]);
+      const cut = doc.features.find((f) => f.type === 'extrude' && f.cut);
+      expect(cut, id).toBeTruthy();
+      const builder = new ModelBuilder();
+      const result = await builder.build(req(doc.features));
+      expect(result.status.every((s) => s.ok), id).toBe(true);
+      expect(builder.massProperties()!.volume, id).toBeGreaterThan(0);
+    }
+  });
+});

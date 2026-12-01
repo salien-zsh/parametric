@@ -313,7 +313,16 @@ export function makePipeFlange(row: LibraryRow): PartDocument {
     [d / 2, 0], [D / 2, 0], [D / 2, b], [d2 / 2, b], [d2 / 2, b + h2], [d / 2, b + h2],
   ]));
   const revolve: Feature = { id: 'f1', name: tr("Flange"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
-  doc.features = [profile, revolve];
+  // Bolt holes on the flange centre line, cut axially through plate and hub.
+  const boltCount = D <= 105 ? 4 : D <= 165 ? 8 : 8;
+  const holeD = Math.max(6, (D - d2) / 8);
+  const boltCircle = (D + d2) / 2;
+  const holes = baseSketch('s2', Array.from({ length: boltCount }, (_, i) => {
+    const a = (2 * Math.PI * i) / boltCount;
+    return circleAt(`bh${i}`, (boltCircle / 2) * Math.cos(a), -(boltCircle / 2) * Math.sin(a), holeD / 2);
+  }).flat(), { kind: 'base', plane: 'top' });
+  const holeCut: Feature = { id: 'f2', name: tr("Bolt holes"), type: 'extrude', sketch: 's2', cut: true, end: 'blind', depth: b + h2 + 4, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [profile, revolve, holes, holeCut];
   doc.nextId = 10;
   return material(doc, 'Steel P250GH', 7850, '#8e9aa8');
 }
@@ -600,7 +609,15 @@ export function makeBlindFlange(row: LibraryRow): PartDocument {
     [0, 0], [D / 2, 0], [D / 2, b], [d2 / 2, b], [d2 / 2, b + h2], [0, b + h2],
   ]));
   const revolve: Feature = { id: 'f1', name: tr("Blind flange"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
-  doc.features = [profile, revolve];
+  const boltCount = D <= 105 ? 4 : D <= 165 ? 8 : 8;
+  const holeD = Math.max(6, (D - d2) / 8);
+  const boltCircle = (D + d2) / 2;
+  const holes = baseSketch('s2', Array.from({ length: boltCount }, (_, i) => {
+    const a = (2 * Math.PI * i) / boltCount;
+    return circleAt(`bh${i}`, (boltCircle / 2) * Math.cos(a), -(boltCircle / 2) * Math.sin(a), holeD / 2);
+  }).flat(), { kind: 'base', plane: 'top' });
+  const holeCut: Feature = { id: 'f2', name: tr("Bolt holes"), type: 'extrude', sketch: 's2', cut: true, end: 'blind', depth: b + h2 + 4, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [profile, revolve, holes, holeCut];
   doc.nextId = 10;
   return material(doc, 'Steel P250GH', 7850, '#8e9aa8');
 }

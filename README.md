@@ -1,3 +1,4 @@
+- **Flange bolt holes**: pipe, weld-neck and blind flanges now cut a bolt-hole pattern on the bolt circle (four holes up to DN20, eight above) through plate and hub.
 - **Resource center couplings and nipples**: EN 10241 threaded pipe couplings and pipe nipples join the pipe fittings, reusing the hollow-cylinder generator.
 - **Resource center elbow variants**: the pipe elbow generator takes a bend angle, so 45-degree elbows and 180-degree return bends share the same verified geometry path.
 - **Resource center pipe saddles**: pipe saddle supports (block with a half-round seat cut through the length) open a Supports category.
