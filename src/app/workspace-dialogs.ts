@@ -12,7 +12,7 @@ import {
   readResource, renameLocalProject, resourceEntries, setActiveProject, setLocalProjectAutoSave, setLocalProjectPath,
   type PublishResourceInput,
 } from '../platform/workspace-library';
-import { LIBRARY_FAMILIES, addUserFamily, familiesFor, findFamily, libraryCategories, parseCsvFamily, removeUserFamily } from '../resources/library';
+import { LIBRARY_FAMILIES, addUserFamily, familiesFor, findFamily, libraryCategories, libraryStatistics, parseCsvFamily, removeUserFamily } from '../resources/library';
 import type { LibraryFamily, LibraryRow } from '../resources/library';
 import { h } from '../ui/dom';
 import { checkbox } from './pm';
@@ -550,6 +550,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   const publish = h('button', { class: 'btn primary small', type: 'button' }, icon('plus', 14), tr("Publish Current Part"));
   const importBtn = h('button', { class: 'btn small', type: 'button' }, icon('upload', 14), tr("Import CSV"));
   const exportBtn = h('button', { class: 'btn small', type: 'button' }, icon('download', 14), tr("Export CSV"));
+  const statsBtn = h('button', { class: 'btn small', type: 'button' }, tr('Library overview'));
   const favoritesBox = checkbox(tr("Favorites only"), false, (v) => { favoritesOnly = v; draw(); });
   const recentBox = checkbox(tr("Recent only"), false, (v) => { recentOnly = v; draw(); });
   const standardHost = h('div');
@@ -900,6 +901,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     publish.hidden = standard;
     importBtn.hidden = !standard;
     exportBtn.hidden = !standard;
+    statsBtn.hidden = !standard;
     favoritesBox.hidden = !standard;
     recentBox.hidden = !standard;
     if (standard) drawStandard();
@@ -923,6 +925,26 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   familySelect.addEventListener('change', () => { familyId = familySelect.value; standardPage = 0; draw(); });
   publish.addEventListener('click', async () => { if (await publishDialog(app)) draw(); });
   importBtn.addEventListener('click', async () => { if (await importLibraryDialog(app)) draw(); });
+  statsBtn.addEventListener('click', () => {
+    const stats = libraryStatistics();
+    const table = h('table', { class: 'table' },
+      h('thead', {}, h('tr', {}, h('th', {}, tr('Category')), h('th', { class: 'num' }, tr('Families')), h('th', { class: 'num' }, tr('Sizes')), h('th', {}, tr('Standards')))),
+    );
+    const body = h('tbody');
+    for (const category of stats.categories) {
+      body.append(h('tr', {}, h('td', {}, category.name), h('td', { class: 'num' }, String(category.families)), h('td', { class: 'num' }, String(category.sizes)), h('td', {}, category.standards.join(', '))));
+    }
+    table.append(body);
+    void showDialog({
+      title: tr('Library overview'),
+      signal: app.documentSignal,
+      body: [
+        h('p', {}, tr('{0} families, {1} sizes.', [String(stats.families), String(stats.sizes)])),
+        h('div', { class: 'pm-table-scroll' }, table),
+      ],
+      buttons: [{ label: tr('Close'), value: 'close', primary: true }],
+    });
+  });
   draw();
   await showDialog({
     title: tr("Part Resource Center"),
@@ -930,7 +952,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     signal: app.documentSignal,
     body: [
       h('div', { class: 'row' }, standardTab, publishedTab, h('div', { class: 'grow' }, search, clearFilters)),
-      h('div', { class: 'row' }, categorySelect, standardSelect, familySelect, favoritesBox, recentBox, importBtn, exportBtn, publish),
+      h('div', { class: 'row' }, categorySelect, standardSelect, familySelect, favoritesBox, recentBox, importBtn, exportBtn, statsBtn, publish),
       h('p', {}, modeHelp(mode)),
       standardHost,
       publishedHost,

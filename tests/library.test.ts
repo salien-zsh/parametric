@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import init from 'replicad-opencascadejs';
 import { ModelBuilder } from '../src/kernel/build';
 import { setOc } from '../src/kernel/occ';
-import { LIBRARY_FAMILIES, addUserFamily, findFamily, parseCsvFamily, removeUserFamily } from '../src/resources/library';
+import { LIBRARY_FAMILIES, libraryStatistics, addUserFamily, findFamily, parseCsvFamily, removeUserFamily } from '../src/resources/library';
 import { req } from './helpers';
 
 beforeAll(async () => {
@@ -223,5 +223,16 @@ describe('keyed shaft', () => {
     const result = await builder.build(req(doc.features));
     expect(result.status.every((s) => s.ok)).toBe(true);
     expect(builder.massProperties()!.volume).toBeGreaterThan(0);
+  });
+});
+
+describe('library statistics', () => {
+  it('counts families, sizes and standards per category', () => {
+    const stats = libraryStatistics();
+    expect(stats.families).toBe(LIBRARY_FAMILIES.length);
+    expect(stats.sizes).toBeGreaterThan(stats.families);
+    expect(stats.categories.reduce((n, c) => n + c.families, 0)).toBe(stats.families);
+    expect(stats.categories.reduce((n, c) => n + c.sizes, 0)).toBe(stats.sizes);
+    for (const category of stats.categories) expect(category.standards.length).toBeGreaterThan(0);
   });
 });

@@ -2367,5 +2367,10 @@
   "V-ring": "V 形圈",
   "Axial V-ring seal, shaft diameters 10-60 mm.": "轴向 V 形圈密封，轴径 10–60 mm。",
   "Linear Bushing": "直线轴承",
-  "Linear ball bushing, 8-30 mm shafts.": "直线球轴承，轴径 8–30 mm。"
+  "Linear ball bushing, 8-30 mm shafts.": "直线球轴承，轴径 8–30 mm。",
+  "Library overview": "资源库概览",
+  "Families": "族数",
+  "Sizes": "规格数",
+  "Standards": "标准",
+  "{0} families, {1} sizes.": "{0} 个族，{1} 个规格。"
 }

@@ -349,3 +349,17 @@ test('clear filters resets category, search and standard', async ({ page }) => {
   await expect(dialog.getByRole('textbox', { name: 'Search the part library' })).toHaveValue('');
   expect(errors).toEqual([]);
 });
+
+test('the library overview lists categories and counts', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('button', { name: 'Library overview' }).click();
+  const overview = page.getByRole('dialog', { name: 'Library overview' });
+  await expect(overview).toBeVisible();
+  await expect(overview.getByRole('cell', { name: 'Fasteners', exact: true })).toBeVisible();
+  await expect(overview.getByText(/families, \d+ sizes\./)).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -2448,6 +2448,35 @@ export function parseCsvFamily(text: string, template: LibraryFamily): { rows: L
   return { rows, error: null };
 }
 
+export interface LibraryCategoryStat {
+  name: string;
+  families: number;
+  sizes: number;
+  standards: string[];
+}
+
+/** Counts families, sizes and standards per category for the overview dialog. */
+export function libraryStatistics(): { families: number; sizes: number; categories: LibraryCategoryStat[] } {
+  const byCategory = new Map<string, LibraryCategoryStat>();
+  let sizes = 0;
+  for (const family of LIBRARY_FAMILIES) {
+    sizes += family.rows.length;
+    let stat = byCategory.get(family.category);
+    if (!stat) {
+      stat = { name: family.category, families: 0, sizes: 0, standards: [] };
+      byCategory.set(family.category, stat);
+    }
+    stat.families += 1;
+    stat.sizes += family.rows.length;
+    if (!stat.standards.includes(family.standard)) stat.standards.push(family.standard);
+  }
+  return {
+    families: LIBRARY_FAMILIES.length,
+    sizes,
+    categories: [...byCategory.values()].sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
 /** Removes an imported user family and updates the persisted list. */
 export function removeUserFamily(id: string): boolean {
   const index = LIBRARY_FAMILIES.findIndex((f) => f.id === id && f.id.startsWith('user-'));
