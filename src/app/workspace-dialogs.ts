@@ -512,10 +512,16 @@ export async function importLibraryDialog(app: App): Promise<boolean> {
 export async function resourceCenterDialog(app: App, files: FileOps, onPartOpened?: () => void) {
   let mode: 'standard' | 'published' = 'standard';
   let query = '';
-  let category = '';
+  const STATE_KEY = 'parametric:library-state';
+  const savedState = (() => { try { return JSON.parse(localStorage.getItem(STATE_KEY) || '{}') as { category?: string; familyId?: string; standard?: string }; } catch { return {}; } })();
+  let category = typeof savedState.category === 'string' ? savedState.category : '';
   let publishedCategory = '';
   let familyId = LIBRARY_FAMILIES[0].id;
-  let standardFilter = '';
+  if (typeof savedState.familyId === 'string') {
+    const savedFamily = findFamily(savedState.familyId);
+    if (savedFamily && (!category || savedFamily.category === category)) familyId = savedFamily.id;
+  }
+  let standardFilter = typeof savedState.standard === 'string' ? savedState.standard : '';
   let favoritesOnly = false;
   const FAV_KEY = 'parametric:library-favorites';
   const favorites = (() => { try { const v = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); return new Set<string>(Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []); } catch { return new Set<string>(); } })();
@@ -596,6 +602,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     if (!families.some((f) => f.id === familyId) && families.length) familyId = families[0].id;
     familySelect.value = familyId;
     const family = findFamily(familyId) ?? families[0];
+    if (family) { try { localStorage.setItem(STATE_KEY, JSON.stringify({ category, standard: standardFilter, familyId: family.id })); } catch { /* storage unavailable */ } }
     standardHost.textContent = '';
     if (!family) {
       standardHost.append(h('p', {}, tr("No standard parts match this search.")));

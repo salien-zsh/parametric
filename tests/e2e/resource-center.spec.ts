@@ -308,3 +308,19 @@ test('a family table can be exported to CSV', async ({ page }) => {
   expect(text).toContain('M6 × 20');
   expect(errors).toEqual([]);
 });
+
+test('the resource center remembers the last category and family', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  let dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Power Transmission');
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-54-gear');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await expect(dialog.getByRole('combobox', { name: 'Library category' })).toHaveValue('Power Transmission');
+  await expect(dialog.getByRole('combobox', { name: 'Library family' })).toHaveValue('iso-54-gear');
+  expect(errors).toEqual([]);
+});
