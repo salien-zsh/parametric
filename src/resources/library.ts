@@ -128,6 +128,24 @@ export function makeSquareNut(row: LibraryRow): PartDocument {
   return material(doc, 'Steel 8', 7850);
 }
 
+export function makeRoundBar(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L);
+  const doc = newDocument(`Round Bar ${row.designation}`);
+  return prism(doc, circleAt('rb', 0, 0, d / 2), L, 'Bar');
+}
+
+export function makeSquareBar(row: LibraryRow): PartDocument {
+  const s = Number(row.params.s), L = Number(row.params.L);
+  const doc = newDocument(`Square Bar ${row.designation}`);
+  return prism(doc, polygon('sb', [[-s / 2, -s / 2], [s / 2, -s / 2], [s / 2, s / 2], [-s / 2, s / 2]]), L, 'Bar');
+}
+
+export function makeFlatBar(row: LibraryRow): PartDocument {
+  const w = Number(row.params.w), t = Number(row.params.t), L = Number(row.params.L);
+  const doc = newDocument(`Flat Bar ${row.designation}`);
+  return prism(doc, polygon('fb', [[-w / 2, -t / 2], [w / 2, -t / 2], [w / 2, t / 2], [-w / 2, t / 2]]), L, 'Bar');
+}
+
 export function makePlainWasher(row: LibraryRow): PartDocument {
   const d1 = Number(row.params.d1);
   const d2 = Number(row.params.d2);
@@ -865,6 +883,9 @@ const flangeNutSizes: [number, number, number, number, number][] = [
 const squareNutSizes: [number, number, number][] = [
   [5, 8, 4], [6, 10, 5], [8, 13, 6.5], [10, 16, 8], [12, 18, 10], [16, 24, 13],
 ];
+const roundBarSizes: number[] = [10, 12, 16, 20, 25, 30, 40, 50];
+const squareBarSizes: number[] = [10, 12, 16, 20, 25, 30];
+const flatBarSizes: [number, number][] = [[20, 5], [25, 5], [30, 6], [40, 8], [50, 10], [60, 10]];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
   ['T10 20/40', 10, 20, 40, 400, 25, 3], ['T10 30/60', 10, 30, 60, 500, 25, 3], ['T10 40/80', 10, 40, 80, 600, 25, 3],
@@ -1567,6 +1588,37 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: squareNutSizes.map(([d, s, m]) => ({ designation: 'M' + d, params: { d, s, m } })),
     make: makeSquareNut,
+  },
+  {
+    id: 'din-1013-round-bar', category: tr('Profiles'), standard: 'DIN 1013', name: tr('Round Bar'),
+    description: tr('Round steel bar, 10-50 mm, 1 m lengths.'),
+    params: [
+      { key: 'd', label: tr('Diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: roundBarSizes.map((d) => ({ designation: 'Ø' + d + ' × 1000', params: { d, L: 1000 } })),
+    make: makeRoundBar,
+  },
+  {
+    id: 'din-1015-square-bar', category: tr('Profiles'), standard: 'DIN 1015', name: tr('Square Bar'),
+    description: tr('Square steel bar, 10-30 mm, 1 m lengths.'),
+    params: [
+      { key: 's', label: tr('Side'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: squareBarSizes.map((s) => ({ designation: s + ' × 1000', params: { s, L: 1000 } })),
+    make: makeSquareBar,
+  },
+  {
+    id: 'din-1017-flat-bar', category: tr('Profiles'), standard: 'DIN 1017', name: tr('Flat Bar'),
+    description: tr('Flat steel bar, 20x5 to 60x10, 1 m lengths.'),
+    params: [
+      { key: 'w', label: tr('Width'), kind: 'length' },
+      { key: 't', label: tr('Thickness'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: flatBarSizes.map(([w, t]) => ({ designation: w + ' × ' + t, params: { w, t, L: 1000 } })),
+    make: makeFlatBar,
   },
 ];
 

@@ -1,3 +1,4 @@
+- **Resource center bars**: DIN 1013 round bars, DIN 1015 square bars and DIN 1017 flat bars join the Profiles category as 1 m stock lengths.
 - **Resource center flange and square nuts**: DIN 6923 hex flange nuts (hex body plus flange ring) and DIN 557 square nuts join the fastener families.
 - **Resource center Y-strainers**: EN 13709 flanged Y-strainers join the pipe-fittings set with a vertical screen housing built from an offset Top plane.
 - **Resource center disc springs and weld-neck flanges**: DIN 2093 conical disc springs (sloped ring section) and EN 1092-1 weld-neck flanges (long hub) extend springs and pipe fittings.
