@@ -1620,6 +1620,53 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     rows: flatBarSizes.map(([w, t]) => ({ designation: w + ' × ' + t, params: { w, t, L: 1000 } })),
     make: makeFlatBar,
   },
+  {
+    id: 'gb-70-1', category: tr('Fasteners'), standard: 'GB/T 70.1', name: tr('Socket Head Cap Screw (GB)'),
+    description: tr('Hexagon socket head cap screw (GB), M3-M12.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 'dk', label: tr('Head diameter'), kind: 'length' },
+      { key: 'k', label: tr('Head height'), kind: 'length' },
+    ],
+    rows: socketSizes.flatMap(([d, dk, k, lengths]) => lengths.map((L) => ({ designation: 'M' + d + ' × ' + L, params: { d, L, dk, k } }))),
+    make: makeSocketScrew,
+  },
+  {
+    id: 'gb-5783', category: tr('Fasteners'), standard: 'GB/T 5783', name: tr('Hex Bolt (GB 5783)'),
+    description: tr('Full-thread hexagon head bolt (GB), M3-M12.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 's', label: tr('Width across flats'), kind: 'length' },
+      { key: 'k', label: tr('Head height'), kind: 'length' },
+    ],
+    rows: boltSizes.flatMap(([d, s, k, lengths]) => lengths.map((L) => ({ designation: 'M' + d + ' × ' + L, params: { d, L, s, k } }))),
+    make: makeHexBolt,
+  },
+  {
+    id: 'gb-6172-1', category: tr('Fasteners'), standard: 'GB/T 6172.1', name: tr('Hex Flange Nut (GB)'),
+    description: tr('Hexagon flange nut (GB), M5-M16.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 's', label: tr('Width across flats'), kind: 'length' },
+      { key: 'm', label: tr('Nut height'), kind: 'length' },
+      { key: 'fh', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'fd', label: tr('Flange diameter'), kind: 'length' },
+    ],
+    rows: flangeNutSizes.map(([d, s, m, fh, fd]) => ({ designation: 'M' + d, params: { d, s, m, fh, fd } })),
+    make: makeFlangeNut,
+  },
+  {
+    id: 'gb-119-1', category: tr('Pins'), standard: 'GB/T 119.1', name: tr('Dowel Pin (GB)'),
+    description: tr('Hardened parallel dowel pin (GB), diameters 3-10 mm.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: pinSizes.flatMap(([d, lengths]) => lengths.map((L) => ({ designation: 'Ø' + d + ' × ' + L, params: { d, L } }))),
+    make: makeDowelPin,
+  },
 ];
 
 /** Standard connection points derived from one row's dimensions. */

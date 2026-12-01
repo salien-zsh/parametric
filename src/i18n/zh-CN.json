@@ -2268,5 +2268,13 @@
   "Side": "边长",
   "Round steel bar, 10-50 mm, 1 m lengths.": "圆钢，直径 10–50 mm，1 米定尺。",
   "Square steel bar, 10-30 mm, 1 m lengths.": "方钢，边长 10–30 mm，1 米定尺。",
-  "Flat steel bar, 20x5 to 60x10, 1 m lengths.": "扁钢，20×5 至 60×10，1 米定尺。"
+  "Flat steel bar, 20x5 to 60x10, 1 m lengths.": "扁钢，20×5 至 60×10，1 米定尺。",
+  "Socket Head Cap Screw (GB)": "内六角圆柱头螺钉（国标）",
+  "Hex Bolt (GB 5783)": "六角头螺栓（国标 5783）",
+  "Hex Flange Nut (GB)": "六角法兰螺母（国标）",
+  "Dowel Pin (GB)": "圆柱销（国标）",
+  "Hexagon socket head cap screw (GB), M3-M12.": "内六角圆柱头螺钉（国标），M3–M12。",
+  "Full-thread hexagon head bolt (GB), M3-M12.": "全螺纹六角头螺栓（国标），M3–M12。",
+  "Hexagon flange nut (GB), M5-M16.": "六角法兰螺母（国标），M5–M16。",
+  "Hardened parallel dowel pin (GB), diameters 3-10 mm.": "淬硬圆柱销（国标），直径 3–10 mm。"
 }
