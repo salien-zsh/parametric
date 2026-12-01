@@ -29,6 +29,7 @@ import { type Shell, buildShell, renderRibbon, syncCommandButtons, type RibbonTa
 import { SketchEditor } from './sketch/editor';
 import { sketchDefinitionStatus } from './sketch/panel';
 import { FeatureTree } from './tree';
+import { Timeline } from './timeline';
 import { DrawingPanel, DrawingWorkspace } from './drawing';
 import { Viewport, type VPEvent } from './viewport';
 import { CanvasValueHandle } from './canvas-value';
@@ -78,6 +79,7 @@ export class App {
   renderer!: Renderer;
   viewport!: Viewport;
   tree!: FeatureTree;
+  timeline!: Timeline;
   hooks!: AppHooks;
   panel: PropertyPanel | null = null;
   /** The command panel is a floating dialog over the graphics area (Fusion), not a left-pane sheet. */
@@ -161,6 +163,8 @@ export class App {
     this.tree = new FeatureTree(this);
     this.flyout = new FeatureTree(this, true);
     this.buildFlyout();
+    this.timeline = new Timeline(this);
+    this.shell.viewport.append(this.timeline.el);
     this.buildLeftTabs();
     this.buildRibbonTabs();
     this.buildHud();
@@ -503,6 +507,7 @@ export class App {
 
   renderTrees() {
     this.tree.render();
+    this.timeline?.sync();
     if (this.panel && this.flyoutOpen) this.flyout.render();
   }
 
@@ -600,6 +605,7 @@ export class App {
     }
     v.refreshStates();
     this.viewCube?.sync();
+    this.timeline?.sync();
     this.commands.changed();
   }
 
@@ -1698,6 +1704,7 @@ export class App {
   private syncSheetTabs() {
     const drawing = this.sheetTabs.querySelectorAll('[role="tab"]')[1];
     selectTabs(this.sheetTabs, (b) => (b === drawing) === this.inDrawing);
+    this.timeline?.sync();
   }
 
   private applyBuild(res: BuildResult, ms: number) {
@@ -2063,6 +2070,7 @@ export class App {
     this.requestRebuild(true);
     this.syncCanvasValue();
     this.commands.changed();
+    this.timeline?.sync();
   }
 
   async closePanel(ok: boolean) {
@@ -2105,6 +2113,7 @@ export class App {
     this.requestRebuild(true);
     this.viewport.refreshStates();
     this.commands.changed();
+    this.timeline?.sync();
     if (window.matchMedia('(max-width: 760px)').matches) this.toggleLeftPane(false);
   }
 
@@ -2250,6 +2259,7 @@ export class App {
     this.requestRebuild(true);
     this.commands.changed();
     this.setStatus(tr("Ready"));
+    this.timeline?.sync();
     void keep;
     const next = this.pendingAfterSketch;
     this.pendingAfterSketch = null;

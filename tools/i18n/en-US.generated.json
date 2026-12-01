@@ -2691,5 +2691,21 @@
   "{0}() takes {1}": "{0}() takes {1}",
   "{0}: give a world point [x, y, z]": "{0}: give a world point [x, y, z]",
   "{0}: {1} x {2}": "{0}: {1} x {2}",
-  "{0}: {1} x {2}° about {3}": "{0}: {1} x {2}° about {3}"
+  "{0}: {1} x {2}° about {3}": "{0}: {1} x {2}° about {3}",
+  "History marker": "History marker",
+  "Drag the history marker or press the arrow keys to roll the model back.": "Drag the history marker or press the arrow keys to roll the model back.",
+  "Start of Part": "Start of Part",
+  "Roll the model back to the first feature.": "Roll the model back to the first feature.",
+  "End of Part": "End of Part",
+  "Roll the model forward to the last feature.": "Roll the model forward to the last feature.",
+  "Play the modeling history": "Play the modeling history",
+  "Animate the model being built, feature by feature.": "Animate the model being built, feature by feature.",
+  "Modeling history": "Modeling history",
+  "Double-click to edit.": "Double-click to edit.",
+  "Built {0} of {1}": "Built {0} of {1}",
+  "Roll to Start": "Roll to Start",
+  "Hide Timeline": "Hide Timeline",
+  "Timeline": "Timeline",
+  "Show the modeling history timeline": "Show the modeling history timeline",
+  "Show the modeling history bar along the bottom of the graphics area.": "Show the modeling history bar along the bottom of the graphics area."
 }

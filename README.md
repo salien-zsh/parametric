@@ -1,3 +1,4 @@
+- **Modeling history timeline**: a Fusion-style bar along the bottom of the graphics area lists one node per feature in build order; the history marker drags (or takes the arrow keys) to roll the model back and forward, Play rebuilds the model feature by feature, and View › Hide/Show › Timeline hides the bar.
 - **Resource center cap nuts**: DIN 1587 hex cap nuts add a closed dome and a blind bore, M5-M16.
 - **Resource center gear racks**: ISO 54 straight gear racks build a toothed bar profile in one extrusion, modules 1-3 and 20-30 teeth.
 - **Resource center flanged bearing units**: ISO 3228 four-bolt flanged units build a square flange plate with holes plus a hollow housing cylinder.

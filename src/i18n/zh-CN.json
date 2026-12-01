@@ -2399,5 +2399,21 @@
   "Cap Nut": "盖形螺母",
   "Dome": "圆顶",
   "Bore": "内孔",
-  "Hex cap nut with a closed dome, M5-M16.": "带封闭圆顶的盖形螺母，M5–M16。"
+  "Hex cap nut with a closed dome, M5-M16.": "带封闭圆顶的盖形螺母，M5–M16。",
+  "History marker": "历史标记",
+  "Drag the history marker or press the arrow keys to roll the model back.": "拖动历史标记，或按方向键，让模型回滚。",
+  "Start of Part": "零件开头",
+  "Roll the model back to the first feature.": "把模型回滚到第一个特征之前。",
+  "End of Part": "零件末尾",
+  "Roll the model forward to the last feature.": "把模型推进到最后一个特征之后。",
+  "Play the modeling history": "播放建模历史",
+  "Animate the model being built, feature by feature.": "逐个特征重演模型的构建过程。",
+  "Modeling history": "建模历史",
+  "Double-click to edit.": "双击可编辑。",
+  "Built {0} of {1}": "已构建 {0} 个，共 {1} 个",
+  "Roll to Start": "回滚到开头",
+  "Hide Timeline": "隐藏时间轴",
+  "Timeline": "时间轴",
+  "Show the modeling history timeline": "显示建模历史时间轴",
+  "Show the modeling history bar along the bottom of the graphics area.": "在绘图区底部显示建模历史条。"
 }

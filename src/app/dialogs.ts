@@ -254,6 +254,7 @@ export async function optionsDialog(app: App) {
   const quality = selectField(tr("Image quality"), String(s.quality) as '0' | '1' | '2', [{ value: '0', label: tr("Fast (coarse tessellation)") }, { value: '1', label: tr("Normal") }, { value: '2', label: tr("Fine (smooth curves)") }], (v) => app.changeSettings({ quality: Number(v) }));
   const normal = checkbox(tr("Rotate view normal to the sketch plane when editing a sketch"), s.autoNormalTo, (v) => app.changeSettings({ autoNormalTo: v }));
   const zoom = checkbox(tr("Reverse mouse wheel zoom direction"), s.invertZoom, (v) => app.changeSettings({ invertZoom: v }));
+  const timeline = checkbox(tr("Show the modeling history timeline"), s.showTimeline, (v) => app.changeSettings({ showTimeline: v }));
   // 界面语言：写入 localStorage 后重载，让所有已渲染的文案一次性按新语言重建。
   const language = selectField<Lang>(tr("Interface language"), getLang(), [
     { value: 'zh-CN', label: '简体中文' }, { value: 'en-US', label: tr("English") },
@@ -263,13 +264,14 @@ export async function optionsDialog(app: App) {
     quality.querySelector('select')!.value = String(app.settings.quality);
     normal.querySelector('input')!.checked = app.settings.autoNormalTo;
     zoom.querySelector('input')!.checked = app.settings.invertZoom;
+    timeline.querySelector('input')!.checked = app.settings.showTimeline;
   });
   await showDialog({
     title: tr("Options"),
     body: [
       h('div', {}, h('div', { class: 'field-label' }, tr("Theme")), theme),
       units, quality, language,
-      normal, zoom,
+      normal, zoom, timeline,
     ],
     buttons: [{ label: tr("Done"), value: 'ok', primary: true }],
   }).finally(off);

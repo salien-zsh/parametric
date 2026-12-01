@@ -474,6 +474,55 @@ a.icon-btn { text-decoration: none; }
 .view-label { position: absolute; left: 84px; bottom: 10px; font-size: var(--fs-sm); color: var(--text-2); pointer-events: none; z-index: 3; }
 .triad { position: absolute; left: 6px; bottom: 6px; width: 74px; height: 74px; z-index: 3; cursor: pointer; }
 .triad text { font: 600 11px var(--font); }
+
+/* ---------- Modeling history timeline ---------- */
+/* A translucent band under the graphics area: one node per feature in build
+   order, with the history marker sitting on the boundary between built and
+   rolled-back features. */
+.timeline {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 3px;
+  height: 46px; padding: 0 5px; touch-action: none;
+  background: color-mix(in srgb, var(--chrome) 93%, transparent); border-top: 1px solid var(--border-strong);
+  box-shadow: 0 -6px 14px -10px rgba(0, 0, 0, 0.35); backdrop-filter: blur(8px);
+}
+.timeline.locked { opacity: 0.72; }
+.timeline.scrubbing { cursor: ew-resize; }
+.tl-scroll { flex: 1; min-width: 0; height: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tl-scroll::-webkit-scrollbar { height: 0; }
+.tl-track { position: relative; display: flex; align-items: center; gap: 2px; box-sizing: border-box; height: 100%; min-width: 100%; padding: 0 14px; }
+.tl-node {
+  flex: none; display: grid; place-items: center; width: 30px; height: 32px; padding: 0; border: 1px solid transparent;
+  border-radius: var(--radius-sm); background: none; color: var(--text); touch-action: manipulation;
+}.tl-node:hover { background: var(--hover); color: var(--text); }
+.tl-node[aria-pressed='true'] { border-color: var(--accent-border); background: var(--accent-weak); color: var(--accent-on-weak); }
+.tl-node.editing { border-color: var(--accent); }
+/* Features past the history marker are not built: they stay on the strip, faded. */
+.tl-node.rolled { opacity: 0.42; }
+.tl-node.suppressed { opacity: 0.55; }
+.tl-node.error { color: var(--danger); }
+.tl-node.error[aria-pressed='true'] { border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: var(--danger-weak); color: var(--danger); }
+.tl-marker {
+  position: absolute; top: 7px; bottom: 7px; width: 3px; margin-left: -1.5px; padding: 0; border: 0; border-radius: 2px;
+  background: var(--accent); cursor: ew-resize; touch-action: none;
+}
+.tl-marker::before {
+  content: ''; position: absolute; left: 50%; top: -5px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--accent); transform: translateX(-50%);
+}
+.tl-marker:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tl-marker[aria-disabled='true'] { cursor: default; opacity: 0.55; }
+.tl-cap, .tl-play {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid transparent;
+  border-radius: var(--radius-sm); background: none; color: var(--text-2); touch-action: manipulation;
+}
+.tl-cap:hover:enabled, .tl-play:hover:enabled { background: var(--hover); color: var(--text); }
+.tl-cap:disabled, .tl-play:disabled { opacity: 0.4; }
+.tl-play[aria-pressed='true'] { border-color: var(--accent-border); background: var(--accent-weak); color: var(--accent-on-weak); }
+.tl-count { flex: none; min-width: 34px; text-align: center; font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+/* The bar owns the bottom edge: the triad and the view label move above it. */
+.viewport.has-timeline .triad { bottom: 52px; }
+.viewport.has-timeline .view-label { bottom: 58px; }
+
 .flyout-tree { position: absolute; left: 8px; top: 8px; z-index: 3; max-width: 260px; }
 .flyout-tree.below-hud { top: 48px; }
 .flyout-tree > button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius); background: color-mix(in srgb, var(--panel) 90%, transparent); font-size: var(--fs-sm); }
@@ -815,6 +864,10 @@ a.icon-btn { text-decoration: none; }
   /* The Tree toggle lays out its icon and label in a row like the other cells. */
   .statusbar .cell.mobile-only { display: flex !important; }
   .view-label { display: none; }
+  .timeline { height: 42px; }
+  .tl-node { width: 26px; height: 30px; }
+  .tl-count { display: none; }
+  .viewport.has-timeline .triad { bottom: 46px; }
   .flyout-tree { display: none !important; }
   .toasts { left: 12px; right: 12px; align-items: stretch; }
   .toast { width: auto; }

@@ -30,6 +30,13 @@ it('rejects unknown and prototype unit names', () => {
   }
 });
 
+it('shows the modeling history timeline unless the user hides it', () => {
+  expect(DEFAULT_SETTINGS.showTimeline).toBe(true);
+  expect(normalizeSettings({ showTimeline: false }).showTimeline).toBe(false);
+  // A persisted string is not a switch position.
+  expect(normalizeSettings({ showTimeline: 'false' }).showTimeline).toBe(true);
+});
+
 it('preserves local choices when account preferences are missing or invalid', () => {
   const local = normalizeSettings({ defaultUnits: 'IPS', quality: 2, invertZoom: true });
   const before = { ...local };
