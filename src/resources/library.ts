@@ -534,6 +534,32 @@ export function makePipeCap(row: LibraryRow): PartDocument {
   return material(doc, 'Steel P235GH', 7850, '#8e9aa8');
 }
 
+export function makeBlindFlange(row: LibraryRow): PartDocument {
+  const D = Number(row.params.D), b = Number(row.params.b), d2 = Number(row.params.d2), h2 = Number(row.params.h2);
+  const doc = newDocument(`Blind Flange ${row.designation}`);
+  // Solid plate with a raised hub: no bore, so the disc runs to the axis.
+  const profile = baseSketch('s1', polygon('bf', [
+    [0, 0], [D / 2, 0], [D / 2, b], [d2 / 2, b], [d2 / 2, b + h2], [0, b + h2],
+  ]));
+  const revolve: Feature = { id: 'f1', name: tr("Blind flange"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Steel P250GH', 7850, '#8e9aa8');
+}
+
+export function makeReducer(row: LibraryRow): PartDocument {
+  const d1 = Number(row.params.d1), d2 = Number(row.params.d2), t = Number(row.params.t), L = Number(row.params.L);
+  const doc = newDocument(`Reducer ${row.designation}`);
+  // Hollow conical frustum: outer taper and inner taper in one radial section.
+  const profile = baseSketch('s1', polygon('cr', [
+    [d1 / 2, 0], [d1 / 2 + t, 0], [d2 / 2 + t, L], [d2 / 2, L],
+  ]));
+  const revolve: Feature = { id: 'f1', name: tr("Reducer"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Steel P235GH', 7850, '#8e9aa8');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -674,6 +700,14 @@ const ballValveSizes: [string, number, number, number, number, number, number, n
 ];
 const capSizes: [number, number, number, number][] = [
   [21.3, 2.8, 30, 2.8], [26.9, 2.8, 35, 2.8], [33.7, 3.2, 40, 3.2], [42.4, 3.2, 45, 3.2], [48.3, 3.5, 50, 3.5], [60.3, 3.6, 60, 3.6],
+];
+const blindFlangeSizes: [string, number, number, number, number][] = [
+  ['DN15', 95, 14, 46, 16], ['DN20', 105, 16, 56, 18], ['DN25', 115, 16, 68, 18],
+  ['DN32', 140, 16, 78, 18], ['DN40', 150, 16, 88, 18], ['DN50', 165, 18, 102, 20],
+];
+const reducerSizes: [string, number, number, number, number][] = [
+  ['DN20 x DN15', 26.9, 21.3, 2.8, 40], ['DN25 x DN20', 33.7, 26.9, 3.2, 50], ['DN32 x DN25', 42.4, 33.7, 3.2, 55],
+  ['DN40 x DN32', 48.3, 42.4, 3.5, 60], ['DN50 x DN40', 60.3, 48.3, 3.6, 70], ['DN65 x DN50', 76.1, 60.3, 3.6, 80],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1232,6 +1266,30 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: capSizes.map(([D, t, L, capT]) => ({ designation: 'DN' + Math.round(D), params: { D, t, L, capT } })),
     make: makePipeCap,
+  },
+  {
+    id: 'en-1092-blind', category: tr('Pipe Fittings'), standard: 'EN 1092-1', name: tr('Blind Flange'),
+    description: tr('Blind plate flange with a raised hub, DN15-DN50.'),
+    params: [
+      { key: 'D', label: tr('Flange diameter'), kind: 'length' },
+      { key: 'b', label: tr('Plate thickness'), kind: 'length' },
+      { key: 'd2', label: tr('Hub diameter'), kind: 'length' },
+      { key: 'h2', label: tr('Hub height'), kind: 'length' },
+    ],
+    rows: blindFlangeSizes.map(([designation, D, b, d2, h2]) => ({ designation, params: { D, b, d2, h2 } })),
+    make: makeBlindFlange,
+  },
+  {
+    id: 'en-10253-reducer', category: tr('Pipe Fittings'), standard: 'EN 10253-2', name: tr('Concentric Reducer'),
+    description: tr('Concentric reducer, DN65 to DN15 sizes.'),
+    params: [
+      { key: 'd1', label: tr('Large end diameter'), kind: 'length' },
+      { key: 'd2', label: tr('Small end diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: reducerSizes.map(([designation, d1, d2, t, L]) => ({ designation, params: { d1, d2, t, L } })),
+    make: makeReducer,
   },
 ];
 

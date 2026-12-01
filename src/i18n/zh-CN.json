@@ -2233,5 +2233,11 @@
   "Sleeve": "套管",
   "Cap": "封头",
   "Flanged ball valve with spherical ball, stem and lever handle, DN15-DN50.": "法兰球阀（球体、阀杆与手柄），公称直径 15–50。",
-  "Welded pipe cap, DN15-DN50.": "焊接管帽，公称直径 15–50。"
+  "Welded pipe cap, DN15-DN50.": "焊接管帽，公称直径 15–50。",
+  "Blind Flange": "盲板法兰",
+  "Concentric Reducer": "同心异径管",
+  "Large end diameter": "大端直径",
+  "Small end diameter": "小端直径",
+  "Blind plate flange with a raised hub, DN15-DN50.": "带凸台盲板法兰，公称直径 15–50。",
+  "Concentric reducer, DN65 to DN15 sizes.": "同心异径管，公称直径 65–15。"
 }
