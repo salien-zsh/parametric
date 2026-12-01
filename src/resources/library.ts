@@ -275,6 +275,20 @@ export function makeUBolt(row: LibraryRow): PartDocument {
   return material(doc, 'Steel 8.8', 7850, '#9aa3ad');
 }
 
+export function makeLockNut(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), s = Number(row.params.s), m = Number(row.params.m);
+  const cd = Number(row.params.cd), ch = Number(row.params.ch);
+  const doc = newDocument('Lock Nut ' + row.designation);
+  const body = baseSketch('s1', [...hexPoints(s, 'ln'), ...circleAt('lc', 0, 0, d / 2)]);
+  const bodyExtrude: Feature = { id: 'f1', name: tr('Nut'), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: m, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const collarPlane: Feature = { id: 'p1', name: tr('Collar plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: m, flip: false };
+  const collar = baseSketch('s2', [...circleAt('co', 0, 0, cd / 2), ...circleAt('ci', 0, 0, d / 2)], { kind: 'feature', id: 'p1' });
+  const collarExtrude: Feature = { id: 'f2', name: tr('Nylon collar'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: ch, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [body, bodyExtrude, collarPlane, collar, collarExtrude];
+  doc.nextId = 10;
+  return material(doc, 'Steel 8 / Nylon', 7850, '#9aa3ad');
+}
+
 export function makePlainWasher(row: LibraryRow): PartDocument {
   const d1 = Number(row.params.d1);
   const d2 = Number(row.params.d2);
@@ -1210,6 +1224,9 @@ const linearBushingSizes: [number, number, number][] = [
 ];
 const pushInSizes: [number, number, number, number, number][] = [
   [10, 12, 6, 10, 4], [12, 14, 8, 12, 5], [14, 16, 10, 14, 6], [17, 18, 12, 16, 8],
+];
+const lockNutSizes: [number, number, number, number, number][] = [
+  [5, 8, 5, 6, 1.2], [6, 10, 6, 7.5, 1.5], [8, 13, 8, 10, 1.6], [10, 16, 10, 12, 1.8], [12, 18, 12, 14, 2], [16, 24, 16, 18, 2.5],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -2316,6 +2333,19 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: pushInSizes.map(([s, h, tD, tL, bore]) => ({ designation: 'Ø' + tD, params: { s, h, tD, tL, bore } })),
     make: makePushInFitting,
+  },
+  {
+    id: 'din-985-lock-nut', category: tr('Fasteners'), standard: 'DIN 985', name: tr('Lock Nut'),
+    description: tr('Hex nut with a nylon insert collar, M5-M16.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 's', label: tr('Width across flats'), kind: 'length' },
+      { key: 'm', label: tr('Nut height'), kind: 'length' },
+      { key: 'cd', label: tr('Collar diameter'), kind: 'length' },
+      { key: 'ch', label: tr('Collar height'), kind: 'length' },
+    ],
+    rows: lockNutSizes.map(([d, s, m, cd, ch]) => ({ designation: 'M' + d, params: { d, s, m, cd, ch } })),
+    make: makeLockNut,
   },
 ];
 

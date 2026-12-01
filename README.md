@@ -1,3 +1,4 @@
+- **Resource center lock nuts**: DIN 985 lock nuts add a nylon collar on an offset Front plane above the hex body, M5-M16.
 - **Resource center push-in fittings**: ISO 16030 straight pneumatic push-in fittings add a hex body, two stubs and a through bore.
 - **Library overview**: a dialog counts families, sizes and standards per category so the catalogue can be inspected at a glance.
 - **Resource center linear bushings**: ISO 10285 linear ball bushings reuse the hollow-bushing generator for 8-30 mm shafts.
