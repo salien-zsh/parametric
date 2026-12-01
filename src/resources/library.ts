@@ -159,6 +159,21 @@ export function makePipeSaddle(row: LibraryRow): PartDocument {
   return material(doc, 'Steel S235', 7850, '#8e9aa8');
 }
 
+export function makeEyeBolt(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), R = Number(row.params.R), L = Number(row.params.L);
+  const doc = newDocument(`Eye Bolt ${row.designation}`);
+  // Eye ring: a full torus whose hole axis is X.
+  const ring = baseSketch('s1', circleAt('er', 0, R, d / 2));
+  const ringFeature: Feature = { id: 'f1', name: tr("Eye"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'x' }, end: 'blind', angle: 360, flip: false, thin: null };
+  // Shank runs down from the bottom of the ring.
+  const shankPlane: Feature = { id: 'p1', name: tr("Shank plane"), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: -(R + L), flip: false };
+  const shank = baseSketch('s2', circleAt('es', 0, 0, d / 2), { kind: 'feature', id: 'p1' });
+  const shankFeature: Feature = { id: 'f2', name: tr("Shank"), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [ring, ringFeature, shankPlane, shank, shankFeature];
+  doc.nextId = 10;
+  return material(doc, 'Steel 8.8', 7850, '#9aa3ad');
+}
+
 export function makePlainWasher(row: LibraryRow): PartDocument {
   const d1 = Number(row.params.d1);
   const d2 = Number(row.params.d2);
@@ -928,6 +943,9 @@ const pipeCouplingSizes: [string, number, number, number][] = [
 const pipeNippleSizes: [string, number, number, number][] = [
   ['DN15', 21.3, 2.8, 80], ['DN20', 26.9, 2.8, 90], ['DN25', 33.7, 3.2, 100],
   ['DN32', 42.4, 3.2, 110], ['DN40', 48.3, 3.5, 120], ['DN50', 60.3, 3.6, 150],
+];
+const eyeBoltSizes: [number, number, number][] = [
+  [6, 15, 35], [8, 20, 45], [10, 25, 55], [12, 30, 65], [16, 40, 85], [20, 50, 105],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1776,6 +1794,17 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: pipeNippleSizes.map(([designation, d, t, L]) => ({ designation, params: { d, t, L } })),
     make: makePipeSegment,
+  },
+  {
+    id: 'din-444-eye-bolt', category: tr('Fasteners'), standard: 'DIN 444', name: tr('Eye Bolt'),
+    description: tr('Forged eye bolt with a torus eye and threaded shank, M6-M20.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'R', label: tr('Eye radius'), kind: 'length' },
+      { key: 'L', label: tr('Shank length'), kind: 'length' },
+    ],
+    rows: eyeBoltSizes.map(([d, R, L]) => ({ designation: 'M' + d, params: { d, R, L } })),
+    make: makeEyeBolt,
   },
 ];
 
