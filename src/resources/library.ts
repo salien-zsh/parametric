@@ -602,6 +602,29 @@ export function makeButterflyValve(row: LibraryRow): PartDocument {
   return material(doc, 'Cast Steel', 7850, '#7d8791');
 }
 
+export function makeGasket(row: LibraryRow): PartDocument {
+  const d1 = Number(row.params.d1), d2 = Number(row.params.d2), t = Number(row.params.t);
+  const doc = newDocument(`Gasket ${row.designation}`);
+  const profile = baseSketch('s1', polygon('gk', [[d1 / 2, 0], [d2 / 2, 0], [d2 / 2, t], [d1 / 2, t]]));
+  const revolve: Feature = { id: 'f1', name: tr("Gasket"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Graphite', 1600, '#3f4247');
+}
+
+export function makeFlangedBushing(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D = Number(row.params.D), Df = Number(row.params.Df);
+  const L = Number(row.params.L), b = Number(row.params.b);
+  const doc = newDocument(`Flanged Bushing ${row.designation}`);
+  const profile = baseSketch('s1', polygon('fb', [
+    [d / 2, 0], [Df / 2, 0], [Df / 2, b], [D / 2, b], [D / 2, L], [d / 2, L],
+  ]));
+  const revolve: Feature = { id: 'f1', name: tr("Bushing"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Bronze', 8800, '#b08a56');
+}
+
 const boltSizes: [number, number, number, number[]][] = [
   [3, 5.5, 2, [10, 12, 16]],
   [4, 7, 2.8, [12, 16, 20]],
@@ -759,6 +782,13 @@ const butterflySizes: [string, number, number, number, number, number, number, n
   ['DN50', 60.3, 60, 16, 82.5, 50, 24, 8, 12, 60, 180, 20, 8], ['DN65', 76.1, 70, 16, 92.5, 62, 30, 10, 14, 70, 200, 20, 8],
   ['DN80', 88.9, 80, 18, 100, 72, 36, 10, 14, 80, 220, 25, 10], ['DN100', 114.3, 90, 18, 110, 90, 46, 10, 18, 90, 250, 25, 10],
   ['DN150', 168.3, 110, 20, 142.5, 130, 68, 12, 22, 110, 320, 30, 12],
+];
+const gasketSizes: [string, number, number, number][] = [
+  ['DN15', 21.3, 45, 2], ['DN20', 26.9, 55, 2], ['DN25', 33.7, 65, 2], ['DN32', 42.4, 78, 2],
+  ['DN40', 48.3, 88, 2], ['DN50', 60.3, 102, 2], ['DN65', 76.1, 122, 2], ['DN80', 88.9, 138, 2], ['DN100', 114.3, 158, 2],
+];
+const flangedBushingSizes: [number, number, number, number, number][] = [
+  [8, 12, 20, 10, 3], [10, 14, 24, 12, 3], [12, 16, 28, 15, 4], [15, 20, 32, 20, 4], [20, 24, 38, 25, 5], [25, 30, 45, 30, 5], [30, 35, 52, 35, 6],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1374,6 +1404,30 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: butterflySizes.map(([designation, d, L, b, rF, rB, rD, discT, stemD, stemH, handleL, handleW, handleT]) => ({ designation, params: { d, L, b, rF, rB, rD, discT, stemD, stemH, handleL, handleW, handleT } })),
     make: makeButterflyValve,
+  },
+  {
+    id: 'en-1514-gasket', category: tr('Seals'), standard: 'EN 1514-1', name: tr('Flange Gasket'),
+    description: tr('Ring gasket for flanged joints, DN15-DN100.'),
+    params: [
+      { key: 'd1', label: tr('Inner diameter'), kind: 'length' },
+      { key: 'd2', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Thickness'), kind: 'length' },
+    ],
+    rows: gasketSizes.map(([designation, d1, d2, t]) => ({ designation, params: { d1, d2, t } })),
+    make: makeGasket,
+  },
+  {
+    id: 'iso-4379-flanged-bushing', category: tr('Bearings'), standard: 'ISO 4379', name: tr('Flanged Bushing'),
+    description: tr('Flanged sleeve bearing, bore 8-30 mm.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'D', label: tr('Outer diameter'), kind: 'length' },
+      { key: 'Df', label: tr('Flange diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 'b', label: tr('Flange thickness'), kind: 'length' },
+    ],
+    rows: flangedBushingSizes.map(([d, D, Df, L, b]) => ({ designation: `Ø${d} × ${D}`, params: { d, D, Df, L, b } })),
+    make: makeFlangedBushing,
   },
 ];
 

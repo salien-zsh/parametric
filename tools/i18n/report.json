@@ -1,7 +1,7 @@
 {
   "files": 85,
-  "edits": 9,
-  "uniqueKeys": 2531,
+  "edits": 2,
+  "uniqueKeys": 2537,
   "perFile": [
     {
       "file": "src/app/actions.ts",
@@ -365,8 +365,8 @@
     },
     {
       "file": "src/resources/library.ts",
-      "edits": 9,
-      "skipped": 578
+      "edits": 2,
+      "skipped": 615
     },
     {
       "file": "src/sketch/convert.ts",
