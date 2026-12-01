@@ -1032,6 +1032,9 @@ const vPulleySizes: [number, number, number, number][] = [
 const boreRingSizes: [number, number, number][] = [
   [20, 4, 1.2], [25, 5, 1.5], [30, 6, 1.5], [35, 6, 1.5], [40, 7, 1.75], [50, 8, 2], [60, 9, 2.5], [70, 10, 2.5],
 ];
+const conicalWasherSizes: [number, number, number, number][] = [
+  [6.4, 14, 1.5, 0.55], [8.4, 18, 1.8, 0.7], [10.5, 23, 2, 0.8], [13, 28, 2.5, 1], [16, 34, 3, 1.2], [20, 42, 3.5, 1.5],
+];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
   ['T10 20/40', 10, 20, 40, 400, 25, 3], ['T10 30/60', 10, 30, 60, 500, 25, 3], ['T10 40/80', 10, 40, 80, 600, 25, 3],
@@ -1980,6 +1983,18 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: boreRingSizes.map(([d, b, s]) => ({ designation: 'Ø' + d, params: { d, b, s } })),
     make: makeRetainingRing,
+  },
+  {
+    id: 'din-6796-conical-washer', category: tr('Fasteners'), standard: 'DIN 6796', name: tr('Conical Spring Washer'),
+    description: tr('Conical spring washer for bolted joints, 6.4-20 mm bores.'),
+    params: [
+      { key: 'd', label: tr('Inner diameter'), kind: 'length' },
+      { key: 'D', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Thickness'), kind: 'length' },
+      { key: 'h', label: tr('Dish height'), kind: 'length' },
+    ],
+    rows: conicalWasherSizes.map(([d, D, t, h]) => ({ designation: 'Ø' + d, params: { d, D, t, h } })),
+    make: makeDiscSpring,
   },
 ];
 
