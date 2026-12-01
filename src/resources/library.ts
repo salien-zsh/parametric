@@ -392,10 +392,11 @@ export function makeSteppedShaft(row: LibraryRow): PartDocument {
 
 export function makePipeElbow(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), t = Number(row.params.t), R = Number(row.params.R);
+  const angle = Number(row.params.angle ?? 90);
   const doc = newDocument(`Pipe Elbow ${row.designation}`);
-  // A curved tube: the annular pipe section at the bend radius revolved 90°.
+  // A curved tube: the annular pipe section at the bend radius revolved by the bend angle.
   const profile = baseSketch('s1', [...circleAt('eo', R, 0, d / 2), ...circleAt('ei', R, 0, d / 2 - t)]);
-  const revolve: Feature = { id: 'f1', name: tr("Elbow"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 90, flip: false, thin: null };
+  const revolve: Feature = { id: 'f1', name: tr("Elbow"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle, flip: false, thin: null };
   doc.features = [profile, revolve];
   doc.nextId = 10;
   return material(doc, 'Steel P235GH', 7850, '#8e9aa8');
@@ -1695,6 +1696,30 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: saddleSizes.map(([designation, d, W, H, L]) => ({ designation, params: { d, W, H, L } })),
     make: makePipeSaddle,
+  },
+  {
+    id: 'en-10253-elbow45', category: tr('Pipe Fittings'), standard: 'EN 10253-1', name: tr('Pipe Elbow 45°'),
+    description: tr('Long-radius 45° butt-weld elbow, DN15-DN50.'),
+    params: [
+      { key: 'd', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'R', label: tr('Bend radius'), kind: 'length' },
+      { key: 'angle', label: tr('Bend angle'), kind: 'angle' },
+    ],
+    rows: elbowSizes.map(([designation, d, t, R]) => ({ designation: designation + ' 45', params: { d, t, R, angle: 45 } })),
+    make: makePipeElbow,
+  },
+  {
+    id: 'en-10253-return-bend', category: tr('Pipe Fittings'), standard: 'EN 10253-1', name: tr('Return Bend 180°'),
+    description: tr('180° return bend, DN15-DN50.'),
+    params: [
+      { key: 'd', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'R', label: tr('Bend radius'), kind: 'length' },
+      { key: 'angle', label: tr('Bend angle'), kind: 'angle' },
+    ],
+    rows: elbowSizes.map(([designation, d, t, R]) => ({ designation: designation + ' 180', params: { d, t, R: R * 0.75, angle: 180 } })),
+    make: makePipeElbow,
   },
 ];
 

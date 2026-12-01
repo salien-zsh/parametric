@@ -2280,5 +2280,9 @@
   "Supports": "支吊架",
   "Pipe Saddle": "管托",
   "Pipe diameter": "管径",
-  "Pipe saddle support with a half-round seat, DN15-DN100.": "带半圆座面的管托管支撑，公称直径 15–100。"
+  "Pipe saddle support with a half-round seat, DN15-DN100.": "带半圆座面的管托管支撑，公称直径 15–100。",
+  "Pipe Elbow 45°": "45° 弯头",
+  "Return Bend 180°": "180° 回弯管",
+  "Long-radius 45° butt-weld elbow, DN15-DN50.": "长半径 45° 对焊弯头，公称直径 15–50。",
+  "180° return bend, DN15-DN50.": "180° 回弯管，公称直径 15–50。"
 }
