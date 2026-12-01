@@ -5,7 +5,7 @@ import { configurationVariables } from '../model/document';
 import { uniqueId } from '../model/ids';
 import { evaluateVariables } from '../model/expr';
 import type { FileEntry } from '../platform/files';
-import { deletePart, listParts } from '../platform/files';
+import { deletePart, download, listParts, safeName } from '../platform/files';
 import {
   activeProjectId, assignPartToProject, chooseLocalProjectFolder, createLocalProject, createLocalProjectOnDisk, deleteLocalProject, deleteResource,
   listProjectParts, localPartKey, localProjects, projectForPart, projectPartCounts, publishResource,
@@ -540,6 +540,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   const familySelect = h('select', { class: 'input', 'aria-label': tr("Library family") }) as HTMLSelectElement;
   const publish = h('button', { class: 'btn primary small', type: 'button' }, icon('plus', 14), tr("Publish Current Part"));
   const importBtn = h('button', { class: 'btn small', type: 'button' }, icon('upload', 14), tr("Import CSV"));
+  const exportBtn = h('button', { class: 'btn small', type: 'button' }, icon('download', 14), tr("Export CSV"));
   const favoritesBox = checkbox(tr("Favorites only"), false, (v) => { favoritesOnly = v; draw(); });
   const recentBox = checkbox(tr("Recent only"), false, (v) => { recentOnly = v; draw(); });
   const standardHost = h('div');
@@ -558,6 +559,19 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     doc.created = Date.now();
     doc.modified = Date.now();
     app.loadDocument(doc, null);
+  };
+
+  const csvCell = (value: string | number) => {
+    const text = String(value);
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const exportFamilyCsv = (family: LibraryFamily) => {
+    const header = ['designation', ...family.params.map((p) => p.key)];
+    const lines = [header.join(',')];
+    for (const row of family.rows) {
+      lines.push([row.designation, ...family.params.map((p) => String(row.params[p.key] ?? ''))].map(csvCell).join(','));
+    }
+    download(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' }), `${safeName(`${family.standard} ${family.name}`)}.csv`, 'text/csv');
   };
 
   const drawStandard = () => {
@@ -595,6 +609,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       draw();
     });
     standardHost.append(star);
+    exportBtn.onclick = () => exportFamilyCsv(family);
     if (family.id.startsWith('user-')) {
       const del = h('button', { class: 'btn danger small', type: 'button' }, icon('trash', 14), tr('Delete Family'));
       del.addEventListener('click', async () => {
@@ -770,6 +785,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     standardSelect.hidden = !standard;
     publish.hidden = standard;
     importBtn.hidden = !standard;
+    exportBtn.hidden = !standard;
     favoritesBox.hidden = !standard;
     recentBox.hidden = !standard;
     if (standard) drawStandard();
@@ -796,7 +812,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     signal: app.documentSignal,
     body: [
       h('div', { class: 'row' }, standardTab, publishedTab, h('div', { class: 'grow' }, search)),
-      h('div', { class: 'row' }, categorySelect, standardSelect, familySelect, favoritesBox, recentBox, importBtn, publish),
+      h('div', { class: 'row' }, categorySelect, standardSelect, familySelect, favoritesBox, recentBox, importBtn, exportBtn, publish),
       h('p', {}, modeHelp(mode)),
       standardHost,
       publishedHost,

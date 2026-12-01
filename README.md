@@ -1,3 +1,4 @@
+- **Export family tables**: Export CSV saves the current family parameters and rows as a CSV with the same designation/parameter columns the importer expects, so a table can be edited and re-imported.
 - **Resource center U-bolts**: DIN 3570 U-bolts combine a half-torus bend around X with two straight legs from an offset Front plane.
 - **Mate point choice**: with an assembly open, families that expose axis and plane connection points show a Mate point selector (Auto/Axis/Plane), and Insert + Mate aligns that point kind.
 - **Resource center wing nuts**: DIN 315 wing nuts build the hex body, bore and both hand wings in one sketch and extrusion.

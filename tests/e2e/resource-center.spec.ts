@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { openApp } from './helpers';
 
@@ -288,5 +289,22 @@ test('the resource center inserts a ball valve', async ({ page }) => {
   });
   expect(doc.name).toContain('Ball Valve');
   expect(doc.spheres).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('a family table can be exported to CSV', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-4014');
+  const pending = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Export CSV' }).click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toContain('ISO 4014');
+  const text = await readFile((await download.path())!, 'utf8');
+  expect(text.split(/\r?\n/)[0]).toBe('designation,d,L,s,k');
+  expect(text).toContain('M6 × 20');
   expect(errors).toEqual([]);
 });
