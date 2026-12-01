@@ -1,3 +1,4 @@
+- **Resource center flanged bearing units**: ISO 3228 four-bolt flanged units build a square flange plate with holes plus a hollow housing cylinder.
 - **Two-column family header**: the resource center puts the standard/description and buttons beside the preview canvas, so the size table starts higher.
 - **Resource center lock nuts**: DIN 985 lock nuts add a nylon collar on an offset Front plane above the hex body, M5-M16.
 - **Resource center push-in fittings**: ISO 16030 straight pneumatic push-in fittings add a hex body, two stubs and a through bore.

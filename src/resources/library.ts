@@ -275,6 +275,24 @@ export function makeUBolt(row: LibraryRow): PartDocument {
   return material(doc, 'Steel 8.8', 7850, '#9aa3ad');
 }
 
+export function makeFlangedBearingUnit(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D = Number(row.params.D), W = Number(row.params.W);
+  const t = Number(row.params.t), H = Number(row.params.H), dh = Number(row.params.dh), pcd = Number(row.params.pcd);
+  const doc = newDocument('Flanged Bearing Unit ' + row.designation);
+  const half = pcd / 2;
+  const plate = baseSketch('s1', [
+    ...polygon('fp', [[-W / 2, -W / 2], [W / 2, -W / 2], [W / 2, W / 2], [-W / 2, W / 2]]),
+    ...circleAt('f1', half, half, dh / 2), ...circleAt('f2', -half, half, dh / 2),
+    ...circleAt('f3', half, -half, dh / 2), ...circleAt('f4', -half, -half, dh / 2),
+  ]);
+  const plateExtrude: Feature = { id: 'f1', name: tr('Flange plate'), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: t, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const housing = baseSketch('s2', [...circleAt('ho', 0, 0, D / 2), ...circleAt('hi', 0, 0, d / 2)]);
+  const housingExtrude: Feature = { id: 'f2', name: tr('Housing'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: H, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [plate, plateExtrude, housing, housingExtrude];
+  doc.nextId = 10;
+  return material(doc, 'Cast Iron', 7200, '#8f99a5');
+}
+
 export function makeLockNut(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), s = Number(row.params.s), m = Number(row.params.m);
   const cd = Number(row.params.cd), ch = Number(row.params.ch);
@@ -1227,6 +1245,9 @@ const pushInSizes: [number, number, number, number, number][] = [
 ];
 const lockNutSizes: [number, number, number, number, number][] = [
   [5, 8, 5, 6, 1.2], [6, 10, 6, 7.5, 1.5], [8, 13, 8, 10, 1.6], [10, 16, 10, 12, 1.8], [12, 18, 12, 14, 2], [16, 24, 16, 18, 2.5],
+];
+const flangedBearingSizes: [number, number, number, number, number, number, number][] = [
+  [20, 47, 113, 12, 40, 12, 90], [25, 52, 125, 12, 44, 12, 99], [30, 62, 140, 14, 48, 14, 117], [35, 72, 160, 16, 52, 14, 130], [40, 80, 175, 16, 56, 16, 144],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -2346,6 +2367,21 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: lockNutSizes.map(([d, s, m, cd, ch]) => ({ designation: 'M' + d, params: { d, s, m, cd, ch } })),
     make: makeLockNut,
+  },
+  {
+    id: 'iso-3228-flanged-bearing', category: tr('Bearings'), standard: 'ISO 3228', name: tr('Flanged Bearing Unit'),
+    description: tr('Four-bolt flanged bearing unit with a square housing, 20-40 mm bores.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'D', label: tr('Housing diameter'), kind: 'length' },
+      { key: 'W', label: tr('Flange width'), kind: 'length' },
+      { key: 't', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'H', label: tr('Housing height'), kind: 'length' },
+      { key: 'dh', label: tr('Hole diameter'), kind: 'length' },
+      { key: 'pcd', label: tr('Hole spacing'), kind: 'length' },
+    ],
+    rows: flangedBearingSizes.map(([d, D, W, t, H, dh, pcd]) => ({ designation: 'Ø' + d, params: { d, D, W, t, H, dh, pcd } })),
+    make: makeFlangedBearingUnit,
   },
 ];
 
