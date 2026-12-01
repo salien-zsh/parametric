@@ -314,9 +314,9 @@ export function makePipeFlange(row: LibraryRow): PartDocument {
   ]));
   const revolve: Feature = { id: 'f1', name: tr("Flange"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
   // Bolt holes on the flange centre line, cut axially through plate and hub.
-  const boltCount = D <= 105 ? 4 : D <= 165 ? 8 : 8;
-  const holeD = Math.max(6, (D - d2) / 8);
-  const boltCircle = (D + d2) / 2;
+  const boltCount = Number(row.params.n ?? (D <= 105 ? 4 : 8));
+  const holeD = Number(row.params.dh ?? Math.max(6, (D - d2) / 8));
+  const boltCircle = Number(row.params.bc ?? (D + d2) / 2);
   const holes = baseSketch('s2', Array.from({ length: boltCount }, (_, i) => {
     const a = (2 * Math.PI * i) / boltCount;
     return circleAt(`bh${i}`, (boltCircle / 2) * Math.cos(a), -(boltCircle / 2) * Math.sin(a), holeD / 2);
@@ -609,9 +609,9 @@ export function makeBlindFlange(row: LibraryRow): PartDocument {
     [0, 0], [D / 2, 0], [D / 2, b], [d2 / 2, b], [d2 / 2, b + h2], [0, b + h2],
   ]));
   const revolve: Feature = { id: 'f1', name: tr("Blind flange"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
-  const boltCount = D <= 105 ? 4 : D <= 165 ? 8 : 8;
-  const holeD = Math.max(6, (D - d2) / 8);
-  const boltCircle = (D + d2) / 2;
+  const boltCount = Number(row.params.n ?? (D <= 105 ? 4 : 8));
+  const holeD = Number(row.params.dh ?? Math.max(6, (D - d2) / 8));
+  const boltCircle = Number(row.params.bc ?? (D + d2) / 2);
   const holes = baseSketch('s2', Array.from({ length: boltCount }, (_, i) => {
     const a = (2 * Math.PI * i) / boltCount;
     return circleAt(`bh${i}`, (boltCircle / 2) * Math.cos(a), -(boltCircle / 2) * Math.sin(a), holeD / 2);
@@ -784,10 +784,10 @@ const bearingSizes: [string, number, number, number][] = [
   ['6200', 10, 30, 9], ['6201', 12, 32, 10], ['6202', 15, 35, 11], ['6203', 17, 40, 12], ['6204', 20, 47, 14], ['6205', 25, 52, 15], ['6206', 30, 62, 16],
   ['6300', 10, 35, 11], ['6301', 12, 37, 12], ['6302', 15, 42, 13], ['6303', 17, 47, 14], ['6304', 20, 52, 15], ['6305', 25, 62, 17],
 ];
-const flangeSizes: [string, number, number, number, number, number][] = [
-  ['DN15', 21.3, 95, 14, 46, 16], ['DN20', 26.9, 105, 16, 56, 18], ['DN25', 33.7, 115, 16, 68, 18],
-  ['DN32', 42.4, 140, 16, 78, 18], ['DN40', 48.3, 150, 16, 88, 18], ['DN50', 60.3, 165, 18, 102, 20],
-  ['DN65', 76.1, 185, 18, 122, 22], ['DN80', 88.9, 200, 20, 138, 24], ['DN100', 114.3, 220, 20, 158, 24],
+const flangeSizes: [string, number, number, number, number, number, number, number, number][] = [
+  ['DN15', 21.3, 95, 14, 46, 16, 4, 14, 65], ['DN20', 26.9, 105, 16, 56, 18, 4, 14, 75], ['DN25', 33.7, 115, 16, 68, 18, 4, 14, 85],
+  ['DN32', 42.4, 140, 16, 78, 18, 4, 18, 100], ['DN40', 48.3, 150, 16, 88, 18, 4, 18, 110], ['DN50', 60.3, 165, 18, 102, 20, 4, 18, 125],
+  ['DN65', 76.1, 185, 18, 122, 22, 8, 18, 145], ['DN80', 88.9, 200, 20, 138, 24, 8, 18, 160], ['DN100', 114.3, 220, 20, 158, 24, 8, 18, 180],
 ];
 const pipeSizes: [string, number, number][] = [
   ['DN15', 21.3, 2.8], ['DN20', 26.9, 2.8], ['DN25', 33.7, 3.2], ['DN32', 42.4, 3.2], ['DN40', 48.3, 3.5],
@@ -871,9 +871,9 @@ const ballValveSizes: [string, number, number, number, number, number, number, n
 const capSizes: [number, number, number, number][] = [
   [21.3, 2.8, 30, 2.8], [26.9, 2.8, 35, 2.8], [33.7, 3.2, 40, 3.2], [42.4, 3.2, 45, 3.2], [48.3, 3.5, 50, 3.5], [60.3, 3.6, 60, 3.6],
 ];
-const blindFlangeSizes: [string, number, number, number, number][] = [
-  ['DN15', 95, 14, 46, 16], ['DN20', 105, 16, 56, 18], ['DN25', 115, 16, 68, 18],
-  ['DN32', 140, 16, 78, 18], ['DN40', 150, 16, 88, 18], ['DN50', 165, 18, 102, 20],
+const blindFlangeSizes: [string, number, number, number, number, number, number, number][] = [
+  ['DN15', 95, 14, 46, 16, 4, 14, 65], ['DN20', 105, 16, 56, 18, 4, 14, 75], ['DN25', 115, 16, 68, 18, 4, 14, 85],
+  ['DN32', 140, 16, 78, 18, 4, 18, 100], ['DN40', 150, 16, 88, 18, 4, 18, 110], ['DN50', 165, 18, 102, 20, 4, 18, 125],
 ];
 const reducerSizes: [string, number, number, number, number][] = [
   ['DN20 x DN15', 26.9, 21.3, 2.8, 40], ['DN25 x DN20', 33.7, 26.9, 3.2, 50], ['DN32 x DN25', 42.4, 33.7, 3.2, 55],
@@ -899,9 +899,9 @@ const discSpringSizes: [number, number, number, number][] = [
   [6.2, 12.5, 0.7, 0.5], [8.2, 16, 0.8, 0.6], [10.2, 20, 1, 0.75], [12.5, 25, 1.2, 0.9],
   [16.3, 31.5, 1.5, 1.15], [20.4, 40, 1.75, 1.4], [25.4, 50, 2, 1.75],
 ];
-const wnFlangeSizes: [string, number, number, number, number, number][] = [
-  ['DN15', 21.3, 95, 14, 30, 40], ['DN20', 26.9, 105, 16, 36, 45], ['DN25', 33.7, 115, 16, 44, 50],
-  ['DN32', 42.4, 140, 16, 52, 55], ['DN40', 48.3, 150, 16, 62, 60], ['DN50', 60.3, 165, 18, 78, 65],
+const wnFlangeSizes: [string, number, number, number, number, number, number, number, number][] = [
+  ['DN15', 21.3, 95, 14, 30, 40, 4, 14, 65], ['DN20', 26.9, 105, 16, 36, 45, 4, 14, 75], ['DN25', 33.7, 115, 16, 44, 50, 4, 14, 85],
+  ['DN32', 42.4, 140, 16, 52, 55, 4, 18, 100], ['DN40', 48.3, 150, 16, 62, 60, 4, 18, 110], ['DN50', 60.3, 165, 18, 78, 65, 4, 18, 125],
 ];
 const strainerSizes: [string, number, number, number, number, number, number, number][] = [
   ['DN15', 21.3, 130, 14, 47.5, 25, 20, 70], ['DN20', 26.9, 150, 16, 52.5, 28, 25, 80],
@@ -1184,8 +1184,11 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
       { key: 'b', label: tr("Plate thickness"), kind: 'length' },
       { key: 'd2', label: tr("Hub diameter"), kind: 'length' },
       { key: 'h2', label: tr("Hub height"), kind: 'length' },
+      { key: 'n', label: tr("Bolt holes"), kind: 'count' },
+      { key: 'dh', label: tr("Hole diameter"), kind: 'length' },
+      { key: 'bc', label: tr("Bolt circle"), kind: 'length' },
     ],
-    rows: flangeSizes.map(([designation, d, D, b, d2, h2]) => ({ designation, params: { d, D, b, d2, h2 } })),
+    rows: flangeSizes.map(([designation, d, D, b, d2, h2, n, dh, bc]) => ({ designation, params: { d, D, b, d2, h2, n, dh, bc } })),
     make: makePipeFlange,
   },
   {
@@ -1495,8 +1498,11 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
       { key: 'b', label: tr('Plate thickness'), kind: 'length' },
       { key: 'd2', label: tr('Hub diameter'), kind: 'length' },
       { key: 'h2', label: tr('Hub height'), kind: 'length' },
+      { key: 'n', label: tr('Bolt holes'), kind: 'count' },
+      { key: 'dh', label: tr('Hole diameter'), kind: 'length' },
+      { key: 'bc', label: tr('Bolt circle'), kind: 'length' },
     ],
-    rows: blindFlangeSizes.map(([designation, D, b, d2, h2]) => ({ designation, params: { D, b, d2, h2 } })),
+    rows: blindFlangeSizes.map(([designation, D, b, d2, h2, n, dh, bc]) => ({ designation, params: { D, b, d2, h2, n, dh, bc } })),
     make: makeBlindFlange,
   },
   {
@@ -1604,8 +1610,11 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
       { key: 'b', label: tr('Plate thickness'), kind: 'length' },
       { key: 'd2', label: tr('Hub diameter'), kind: 'length' },
       { key: 'h2', label: tr('Hub height'), kind: 'length' },
+      { key: 'n', label: tr('Bolt holes'), kind: 'count' },
+      { key: 'dh', label: tr('Hole diameter'), kind: 'length' },
+      { key: 'bc', label: tr('Bolt circle'), kind: 'length' },
     ],
-    rows: wnFlangeSizes.map(([designation, d, D, b, d2, h2]) => ({ designation, params: { d, D, b, d2, h2 } })),
+    rows: wnFlangeSizes.map(([designation, d, D, b, d2, h2, n, dh, bc]) => ({ designation, params: { d, D, b, d2, h2, n, dh, bc } })),
     make: makePipeFlange,
   },
   {

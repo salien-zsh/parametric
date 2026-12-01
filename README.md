@@ -1,3 +1,4 @@
+- **Flange hole parameters**: bolt-hole count, hole diameter and bolt-circle diameter are now table parameters for slip-on, weld-neck and blind flanges, so CSV families can override them.
 - **Flange bolt holes**: pipe, weld-neck and blind flanges now cut a bolt-hole pattern on the bolt circle (four holes up to DN20, eight above) through plate and hub.
 - **Resource center couplings and nipples**: EN 10241 threaded pipe couplings and pipe nipples join the pipe fittings, reusing the hollow-cylinder generator.
 - **Resource center elbow variants**: the pipe elbow generator takes a bend angle, so 45-degree elbows and 180-degree return bends share the same verified geometry path.

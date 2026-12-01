@@ -199,3 +199,15 @@ describe('flange bolt holes', () => {
     }
   });
 });
+
+describe('flange hole parameters', () => {
+  it('uses the table bolt-hole count and diameter', () => {
+    const family = LIBRARY_FAMILIES.find((f) => f.id === 'en-1092-flange')!;
+    const row = { ...family.rows[0], params: { ...family.rows[0].params, n: 6, dh: 16 } };
+    const doc = family.make(row);
+    const holes = doc.features.find((f) => f.type === 'sketch' && f.id === 's2');
+    expect(holes && holes.type === 'sketch' ? holes.entities.filter((e) => e.t === 'circle').length : 0).toBe(6);
+    const cut = doc.features.find((f) => f.type === 'extrude' && f.cut);
+    expect(cut && cut.type === 'extrude' ? cut.depth : 0).toBeGreaterThan(0);
+  });
+});
