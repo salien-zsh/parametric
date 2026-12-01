@@ -991,6 +991,9 @@ const uBoltSizes: [number, number, number][] = [
 const splitPinSizes: [number, number, number][] = [
   [2, 3, 20], [2.5, 4, 25], [3, 5, 32], [4, 6, 40], [5, 8, 50], [6, 10, 63],
 ];
+const largeWasherSizes: [number, number, number][] = [
+  [5, 15, 1.2], [6, 18, 1.6], [8, 24, 2], [10, 30, 2.5], [12, 37, 3], [16, 50, 3],
+];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
   ['T10 20/40', 10, 20, 40, 400, 25, 3], ['T10 30/60', 10, 30, 60, 500, 25, 3], ['T10 40/80', 10, 40, 80, 600, 25, 3],
@@ -1883,6 +1886,28 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: splitPinSizes.map(([d, R, L]) => ({ designation: 'Ø' + d + ' × ' + L, params: { d, R, L } })),
     make: makeUBolt,
+  },
+  {
+    id: 'din-9021-large-washer', category: tr('Fasteners'), standard: 'DIN 9021', name: tr('Large Plain Washer (DIN)'),
+    description: tr('Large outside diameter plain washer, M5-M16.'),
+    params: [
+      { key: 'd1', label: tr('Inner diameter'), kind: 'length' },
+      { key: 'd2', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Thickness'), kind: 'length' },
+    ],
+    rows: largeWasherSizes.map(([d1, d2, t]) => ({ designation: 'M' + d1, params: { d1, d2, t } })),
+    make: makePlainWasher,
+  },
+  {
+    id: 'iso-7093-large-washer', category: tr('Fasteners'), standard: 'ISO 7093', name: tr('Large Plain Washer'),
+    description: tr('Large series plain washer, M5-M16.'),
+    params: [
+      { key: 'd1', label: tr('Inner diameter'), kind: 'length' },
+      { key: 'd2', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Thickness'), kind: 'length' },
+    ],
+    rows: largeWasherSizes.map(([d1, d2, t]) => ({ designation: 'M' + d1, params: { d1, d2, t } })),
+    make: makePlainWasher,
   },
 ];
 
