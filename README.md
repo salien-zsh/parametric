@@ -1,3 +1,4 @@
+- **Resource center V-ring seals**: slanted rubber V-rings (ISO 6194) seal shaft diameters 10-60 mm.
 - **Resource center pneumatic cylinders**: ISO 15552 profile cylinders with end caps and a piston rod open a Pneumatics category.
 - **Resource center flange bolts**: DIN 6921 hex flange bolts add a flange disc under the hex head and reuse the bolt shank, M6-M12.
 - **Clear filters**: one button resets search, category, standard, favourites/recent toggles and the table page.

@@ -102,6 +102,17 @@ export function makeHexNut(row: LibraryRow): PartDocument {
   return material(doc, 'Steel 8', 7850);
 }
 
+export function makeVRing(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D = Number(row.params.D), b = Number(row.params.b);
+  const doc = newDocument('V-Ring ' + row.designation);
+  // Slanted rubber ring that hugs the shaft and seals against a face.
+  const profile = baseSketch('s1', polygon('vr', [[d / 2, 0], [D / 2, 0], [D / 2, b * 0.35], [d / 2 + b * 0.4, b]]));
+  const revolve: Feature = { id: 'f1', name: tr("V-ring"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'NBR', 1200, '#2f3033');
+}
+
 export function makeFlangeBolt(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), L = Number(row.params.L), s = Number(row.params.s), k = Number(row.params.k);
   const fd = Number(row.params.fd), fh = Number(row.params.fh);
@@ -1173,6 +1184,9 @@ const flangeBoltSizes: [number, number, number, number, number, number[]][] = [
 const pneumaticCylinderSizes: [number, number, number, number][] = [
   [32, 200, 12, 150], [40, 250, 16, 180], [50, 300, 20, 220], [63, 350, 25, 250], [80, 400, 30, 300],
 ];
+const vRingSizes: [number, number, number][] = [
+  [10, 20, 6], [12, 24, 6], [16, 30, 7], [20, 36, 8], [25, 42, 8], [30, 50, 10], [40, 62, 10], [50, 75, 12], [60, 85, 12],
+];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
   ['T10 20/40', 10, 20, 40, 400, 25, 3], ['T10 30/60', 10, 30, 60, 500, 25, 3], ['T10 40/80', 10, 40, 80, 600, 25, 3],
@@ -2243,6 +2257,17 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: pneumaticCylinderSizes.map(([D, L, rodD, rodL]) => ({ designation: 'Ø' + D + ' × ' + L, params: { D, L, rodD, rodL } })),
     make: makePneumaticCylinder,
+  },
+  {
+    id: 'iso-6194-v-ring', category: tr('Seals'), standard: 'ISO 6194', name: tr('V-Ring Seal'),
+    description: tr('Axial V-ring seal, shaft diameters 10-60 mm.'),
+    params: [
+      { key: 'd', label: tr('Shaft diameter'), kind: 'length' },
+      { key: 'D', label: tr('Outer diameter'), kind: 'length' },
+      { key: 'b', label: tr('Width'), kind: 'length' },
+    ],
+    rows: vRingSizes.map(([d, D, b]) => ({ designation: 'Ø' + d, params: { d, D, b } })),
+    make: makeVRing,
   },
 ];
 
