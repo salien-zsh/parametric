@@ -1,3 +1,4 @@
+- **Resource center gib head keys**: DIN 6887 taper keys with a raised gib head extend the Keys & Rings category.
 - **Resource center large washers**: DIN 9021 and ISO 7093 large-series plain washers reuse the washer generator with larger outside diameters.
 - **Remembered browser state**: the resource center stores the last category, standard and family in localStorage, so reopening it returns to the same table.
 - **Resource center split pins**: ISO 1234 split cotter pins reuse the U-bolt bend-and-legs generator with wire diameters 2-6 mm.

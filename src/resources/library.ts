@@ -298,6 +298,15 @@ export function makeParallelKey(row: LibraryRow): PartDocument {
   return prism(doc, polygon('pk', [[0, 0], [b, 0], [b, h], [0, h]]), L, 'Key');
 }
 
+export function makeGibHeadKey(row: LibraryRow): PartDocument {
+  const b = Number(row.params.b), h = Number(row.params.h), L = Number(row.params.L);
+  const doc = newDocument('Gib Head Key ' + row.designation);
+  const headLen = Math.max(10, Math.min(L * 0.2, b * 2.5));
+  const headH = h / 2 + b * 0.6;
+  // Length along X, key section height in Y, thickness b into Z.
+  return prism(doc, polygon('gh', [[0, -h / 2], [L, -h / 2], [L, h / 2], [headLen, h / 2], [headLen, headH], [0, headH]]), b, 'Key');
+}
+
 export function makeBushing(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), D = Number(row.params.D), L = Number(row.params.L);
   const doc = newDocument(`Bushing ${row.designation}`);
@@ -993,6 +1002,9 @@ const splitPinSizes: [number, number, number][] = [
 ];
 const largeWasherSizes: [number, number, number][] = [
   [5, 15, 1.2], [6, 18, 1.6], [8, 24, 2], [10, 30, 2.5], [12, 37, 3], [16, 50, 3],
+];
+const gibKeySizes: [number, number, number][] = [
+  [6, 6, 40], [8, 7, 50], [10, 8, 63], [12, 8, 80], [14, 9, 100], [16, 10, 125],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1908,6 +1920,17 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: largeWasherSizes.map(([d1, d2, t]) => ({ designation: 'M' + d1, params: { d1, d2, t } })),
     make: makePlainWasher,
+  },
+  {
+    id: 'din-6887-gib-key', category: tr('Keys & Rings'), standard: 'DIN 6887', name: tr('Gib Head Key'),
+    description: tr('Taper key with a gib head, 6x6 to 16x10 mm.'),
+    params: [
+      { key: 'b', label: tr('Width'), kind: 'length' },
+      { key: 'h', label: tr('Height'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: gibKeySizes.map(([b, h, L]) => ({ designation: b + ' × ' + h + ' × ' + L, params: { b, h, L } })),
+    make: makeGibHeadKey,
   },
 ];
 
