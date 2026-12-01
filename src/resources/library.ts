@@ -1029,6 +1029,9 @@ const gibKeySizes: [number, number, number][] = [
 const vPulleySizes: [number, number, number, number][] = [
   [90, 40, 2, 24], [100, 50, 3, 28], [125, 50, 3, 28], [160, 60, 4, 32], [200, 70, 4, 40], [250, 80, 5, 50],
 ];
+const boreRingSizes: [number, number, number][] = [
+  [20, 4, 1.2], [25, 5, 1.5], [30, 6, 1.5], [35, 6, 1.5], [40, 7, 1.75], [50, 8, 2], [60, 9, 2.5], [70, 10, 2.5],
+];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
   ['T10 20/40', 10, 20, 40, 400, 25, 3], ['T10 30/60', 10, 30, 60, 500, 25, 3], ['T10 40/80', 10, 40, 80, 600, 25, 3],
@@ -1966,6 +1969,17 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: vPulleySizes.map(([pd, W, n, bore]) => ({ designation: 'Ø' + pd + ' × ' + n, params: { pd, W, n, bore } })),
     make: makeVBeltPulley,
+  },
+  {
+    id: 'din-472-bore-ring', category: tr('Keys & Rings'), standard: 'DIN 472', name: tr('Retaining Ring (Bore)'),
+    description: tr('Bore retaining ring, split with a narrow wedge, 20-70 mm bores.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'b', label: tr('Radial width'), kind: 'length' },
+      { key: 's', label: tr('Thickness'), kind: 'length' },
+    ],
+    rows: boreRingSizes.map(([d, b, s]) => ({ designation: 'Ø' + d, params: { d, b, s } })),
+    make: makeRetainingRing,
   },
 ];
 
