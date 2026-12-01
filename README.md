@@ -1,3 +1,4 @@
+- **Resource center grease nipples**: DIN 71412 grease nipples add a hex body and a nipple cylinder on an offset Front plane, opening a Lubrication Fittings category.
 - **Resource center thrust bearings**: ISO 104 single-direction thrust ball bearings build two washers on Top-offset planes with a ring of ball primitives between them.
 - **Resource center keyed shafts**: DIN 748 keyed shaft ends generate one parallel keyway through the shaft feature, 20-50 mm diameters.
 - **Resource center conical spring washers**: DIN 6796 washers reuse the disc-spring conical section with bore 6.4-20 mm.

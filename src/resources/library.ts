@@ -499,6 +499,19 @@ export function makeThrustBearing(row: LibraryRow): PartDocument {
   return material(doc, 'Bearing Steel', 7850, '#aab3bd');
 }
 
+export function makeGreaseNipple(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), s = Number(row.params.s), h = Number(row.params.h), nL = Number(row.params.nL);
+  const doc = newDocument('Grease Nipple ' + row.designation);
+  const body = baseSketch('s1', hexPoints(s, 'gn'));
+  const bodyExtrude: Feature = { id: 'f1', name: tr('Body'), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: h, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const nipplePlane: Feature = { id: 'p1', name: tr('Nipple plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: h, flip: false };
+  const nipple = baseSketch('s2', circleAt('gnz', 0, 0, d * 0.35), { kind: 'feature', id: 'p1' });
+  const nippleExtrude: Feature = { id: 'f2', name: tr('Nipple'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: nL, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [body, bodyExtrude, nipplePlane, nipple, nippleExtrude];
+  doc.nextId = 10;
+  return material(doc, 'Steel', 7850, '#b0b7bf');
+}
+
 export function makeKeyedShaft(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), L = Number(row.params.L), chamfer = Number(row.params.chamfer);
   const kw = Number(row.params.kw), kd = Number(row.params.kd), kl = Number(row.params.kl);
@@ -1076,6 +1089,9 @@ const keyedShaftSizes: [number, number, number, number, number, number][] = [
 ];
 const thrustBearingSizes: [number, number, number, number][] = [
   [20, 35, 10, 5], [25, 42, 11, 5.5], [30, 47, 11, 6], [35, 52, 12, 6.5], [40, 60, 13, 7], [50, 70, 14, 8],
+];
+const greaseNippleSizes: [number, number, number, number][] = [
+  [6, 10, 8, 12], [8, 13, 10, 14], [10, 16, 12, 16],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -2063,6 +2079,18 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: thrustBearingSizes.map(([d, D, H, ballD]) => ({ designation: 'Ø' + d + ' × ' + D, params: { d, D, H, ballD } })),
     make: makeThrustBearing,
+  },
+  {
+    id: 'din-71412-grease-nipple', category: tr('Lubrication Fittings'), standard: 'DIN 71412', name: tr('Grease Nipple'),
+    description: tr('Hex body grease nipple, M6-M10.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 's', label: tr('Width across flats'), kind: 'length' },
+      { key: 'h', label: tr('Body height'), kind: 'length' },
+      { key: 'nL', label: tr('Nipple length'), kind: 'length' },
+    ],
+    rows: greaseNippleSizes.map(([d, s, h, nL]) => ({ designation: 'M' + d, params: { d, s, h, nL } })),
+    make: makeGreaseNipple,
   },
 ];
 
