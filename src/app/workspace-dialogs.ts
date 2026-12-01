@@ -23,6 +23,8 @@ import type { FileOps } from './fileops';
 import { tr } from '../i18n';
 
 const localOnly = (parts: FileEntry[]) => parts.filter((p) => p.location.type === 'local');
+/** Family preview canvases survive dialog reopens. */
+const FAMILY_PREVIEW_CACHE = new Map<string, HTMLCanvasElement>();
 const formatDate = (value: number) => value ? new Date(value).toLocaleDateString() : '';
 
 /** New project dialog: name it, optionally pick the folder that holds it. */
@@ -642,6 +644,40 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     return canvas;
   };
 
+  // One canvas per family for this dialog session; auto-loading is delayed so
+  // scrolling through families does not start a build for every step.
+  const previewCache = FAMILY_PREVIEW_CACHE;
+  const previewPending = new Set<string>();
+  const cloneCanvas = (src: HTMLCanvasElement) => {
+    const copy = document.createElement('canvas');
+    copy.width = src.width;
+    copy.height = src.height;
+    copy.getContext('2d')?.drawImage(src, 0, 0);
+    return copy;
+  };
+  const showFamilyPreview = async (family: LibraryFamily, host: HTMLElement, force = false, delay = 350) => {
+    const cached = previewCache.get(family.id);
+    if (cached) { host.replaceChildren(cloneCanvas(cached)); return; }
+    if (previewPending.has(family.id)) return;
+    previewPending.add(family.id);
+    if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
+    try {
+      if (!force && !host.isConnected) return;
+      const canvas = await drawThumbnail(family);
+      if (canvas) {
+        previewCache.set(family.id, canvas);
+        if (host.isConnected) host.replaceChildren(cloneCanvas(canvas));
+        else if (!host.textContent) host.textContent = '';
+      } else if (host.isConnected) {
+        host.textContent = tr('Preview unavailable');
+      }
+    } catch (e) {
+      if (host.isConnected) host.textContent = (e as Error).message;
+    } finally {
+      previewPending.delete(family.id);
+    }
+  };
+
   const drawStandard = () => {
     categorySelect.textContent = '';
     categorySelect.append(h('option', { value: '' }, tr("All Categories")), ...libraryCategories().map((c) => h('option', { value: c }, c)));
@@ -681,20 +717,12 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     exportBtn.onclick = () => exportFamilyCsv(family);
     const previewButton = h('button', { class: 'btn small', type: 'button' }, icon('eye', 14), tr('Preview'));
     const previewHost = h('div', { class: 'library-preview' });
-    previewButton.addEventListener('click', async () => {
-      previewButton.disabled = true;
+    previewButton.addEventListener('click', () => {
       previewHost.textContent = tr('Loading preview…');
-      try {
-        const canvas = await drawThumbnail(family);
-        if (canvas) previewHost.replaceChildren(canvas);
-        else previewHost.textContent = tr('Preview unavailable');
-      } catch (e) {
-        previewHost.textContent = (e as Error).message;
-      } finally {
-        previewButton.disabled = false;
-      }
+      void showFamilyPreview(family, previewHost, true, 0);
     });
     standardHost.append(previewButton, previewHost);
+    void showFamilyPreview(family, previewHost);
     if (family.id.startsWith('user-')) {
       const del = h('button', { class: 'btn danger small', type: 'button' }, icon('trash', 14), tr('Delete Family'));
       del.addEventListener('click', async () => {

@@ -1,3 +1,4 @@
+- **Automatic previews**: selecting a family auto-builds its first size after a short delay, caches the canvas across dialog reopens, and keeps the Preview button for a manual refresh.
 - **Family preview thumbnails**: Preview builds the first size through the geometry worker at low quality and shades its mesh into a 240x180 isometric canvas, so the table can be checked visually before inserting.
 - **Resource center V-belt pulleys**: ISO 4183 single pulleys revolve a grooved rim section (2-5 grooves, 90-250 mm pitch diameter) with a central bore.
 - **Resource center gib head keys**: DIN 6887 taper keys with a raised gib head extend the Keys & Rings category.

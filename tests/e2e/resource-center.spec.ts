@@ -332,7 +332,6 @@ test('the resource center renders a family preview thumbnail', async ({ page }) 
   await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
   const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
   await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-7089');
-  await dialog.getByRole('button', { name: 'Preview' }).click();
   await expect(dialog.locator('.library-preview canvas')).toBeVisible({ timeout: 30000 });
   expect(errors).toEqual([]);
 });
