@@ -529,6 +529,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   };
   let recentOnly = false;
   let standardPage = 0;
+  let mateKind = '';
   const PAGE_SIZE = 20;
   let closeDialog: ((value: string | null) => void) | null = null;
   const search = h('input', { class: 'input', placeholder: tr("Search the part library"), 'aria-label': tr("Search the part library") }) as HTMLInputElement;
@@ -607,6 +608,13 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     const sampleRow = family.rows[0];
     const points = sampleRow && family.connectionPoints ? family.connectionPoints(sampleRow) : [];
     if (points.length) standardHost.append(h('p', { class: 'field-label' }, tr("{0} connection point(s): {1}", [points.length, points.map((p) => p.name).join(', ')])));
+    const pointKinds = [...new Set(points.map((p) => p.kind))];
+    if (app.isAssembly && pointKinds.length > 1) {
+      const mateSelect = h('select', { class: 'input', 'aria-label': tr('Mate point') }, h('option', { value: '' }, tr('Auto')), ...pointKinds.map((k) => h('option', { value: k }, k)));
+      mateSelect.value = mateKind;
+      mateSelect.addEventListener('change', () => { mateKind = mateSelect.value; });
+      standardHost.append(h('label', { class: 'field-label' }, tr('Mate point'), ' ', mateSelect));
+    }
     const table = h('table', { class: 'table' },
       h('thead', {}, h('tr', {}, h('th', {}, tr("Designation")), ...family.params.map((p) => h('th', { class: 'num' }, p.label)), h('th', {}, tr("Actions")))),
     );
@@ -642,8 +650,9 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
           // were inserted: the new axis takes the reference axis position.
           const refPoints = a.part.libraryPart?.points ?? [];
           const newPoints = b.part.libraryPart?.points ?? [];
-          const refPoint = refPoints.find((p) => p.kind === 'axis') ?? refPoints[0];
-          const newPoint = newPoints.find((p) => p.kind === 'axis') ?? newPoints[0];
+          const wantKind = mateKind || 'axis';
+          const refPoint = refPoints.find((p) => p.kind === wantKind) ?? refPoints.find((p) => p.kind === 'axis') ?? refPoints[0];
+          const newPoint = newPoints.find((p) => p.kind === wantKind) ?? newPoints.find((p) => p.kind === 'axis') ?? newPoints[0];
           if (refPoint && newPoint) {
             const target: [number, number, number] = [
               a.transform.position[0] + refPoint.origin[0],

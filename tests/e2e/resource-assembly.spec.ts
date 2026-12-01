@@ -36,6 +36,9 @@ test('Insert + Mate places a second standard part and constrains it', async ({ p
   let dialog = await openCenter();
   await dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' }).getByRole('button', { name: 'Insert into Assembly' }).click();
   dialog = await openCenter();
+  const matePoint = dialog.getByRole('combobox', { name: 'Mate point' });
+  await expect(matePoint).toBeVisible();
+  await matePoint.selectOption('plane');
   await dialog.locator('tbody tr').filter({ hasText: 'M8 × 25' }).getByRole('button', { name: 'Insert + Mate' }).click();
   await page.waitForTimeout(1200);
   const state = await page.evaluate(() => {

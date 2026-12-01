@@ -1,3 +1,4 @@
+- **Mate point choice**: with an assembly open, families that expose axis and plane connection points show a Mate point selector (Auto/Axis/Plane), and Insert + Mate aligns that point kind.
 - **Resource center wing nuts**: DIN 315 wing nuts build the hex body, bore and both hand wings in one sketch and extrusion.
 - **Resource center eye bolts**: DIN 444 eye bolts combine a revolved torus eye with a shank built on an offset Top plane.
 - **Connection-point mates**: parts inserted from the resource center carry their family connection points; Insert + Mate now aligns the new axis to the reference part axis before falling back to circular-edge or origin mating.
