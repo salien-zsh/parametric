@@ -194,6 +194,21 @@ export function makeWingNut(row: LibraryRow): PartDocument {
   return material(doc, 'Steel 6', 7850, '#9aa3ad');
 }
 
+export function makeUBolt(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), R = Number(row.params.R), L = Number(row.params.L);
+  const doc = newDocument(`U-Bolt ${row.designation}`);
+  // Half torus around X: the bend opens along -Z with its ends at y = +-R.
+  const bend = baseSketch('s1', circleAt('ub', 0, R, d / 2));
+  const bendFeature: Feature = { id: 'f1', name: tr("Bend"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'x' }, end: 'blind', angle: 180, flip: false, thin: null };
+  // Two straight legs share one sketch and one extrusion below the bend.
+  const legPlane: Feature = { id: 'p1', name: tr("Leg plane"), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: -L, flip: false };
+  const legs = baseSketch('s2', [...circleAt('u1', 0, R, d / 2), ...circleAt('u2', 0, -R, d / 2)], { kind: 'feature', id: 'p1' });
+  const legsFeature: Feature = { id: 'f2', name: tr("Legs"), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [bend, bendFeature, legPlane, legs, legsFeature];
+  doc.nextId = 10;
+  return material(doc, 'Steel 8.8', 7850, '#9aa3ad');
+}
+
 export function makePlainWasher(row: LibraryRow): PartDocument {
   const d1 = Number(row.params.d1);
   const d2 = Number(row.params.d2);
@@ -969,6 +984,9 @@ const eyeBoltSizes: [number, number, number][] = [
 ];
 const wingNutSizes: [number, number, number, number][] = [
   [5, 8, 5, 14], [6, 10, 6, 17], [8, 13, 8, 22], [10, 16, 10, 27], [12, 18, 12, 32],
+];
+const uBoltSizes: [number, number, number][] = [
+  [6, 20, 50], [8, 25, 60], [10, 30, 80], [12, 40, 100], [16, 50, 120],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -1840,6 +1858,17 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: wingNutSizes.map(([d, s, m, w]) => ({ designation: 'M' + d, params: { d, s, m, w } })),
     make: makeWingNut,
+  },
+  {
+    id: 'din-3570-u-bolt', category: tr('Supports'), standard: 'DIN 3570', name: tr('U-Bolt'),
+    description: tr('U-bolt for pipe clamps, M6-M16.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'R', label: tr('Bend radius'), kind: 'length' },
+      { key: 'L', label: tr('Leg length'), kind: 'length' },
+    ],
+    rows: uBoltSizes.map(([d, R, L]) => ({ designation: 'M' + d, params: { d, R, L } })),
+    make: makeUBolt,
   },
 ];
 
