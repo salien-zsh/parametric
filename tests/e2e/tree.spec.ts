@@ -69,8 +69,9 @@ test('named views point the camera and the eyes hide the model', async ({ page }
   await tree.getByRole('treeitem', { name: 'Sketch1', exact: true }).locator('.ti-eye').click();
   expect(await page.evaluate(() => (window as unknown as W).__parametric.store.doc.features.find((f) => f.type === 'sketch')?.hidden)).toBe(false);
 
-  // The plane eye drives View › Hide/Show › Planes.
+  // The plane eye drives View › Hide/Show › Planes and repaints its icon.
   await tree.locator('[data-key="plane:front"] .ti-eye').click();
   expect(await page.evaluate(() => (window as unknown as W).__parametric.settings.showPlanes)).toBe(true);
+  await expect(tree.locator('[data-key="plane:front"] .ti-eye')).not.toHaveClass(/off/);
   expect(errors).toEqual([]);
 });

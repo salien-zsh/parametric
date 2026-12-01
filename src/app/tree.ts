@@ -313,7 +313,13 @@ export class FeatureTree {
           title: r.eye.on ? tr('Hide') : tr('Show'),
           'aria-label': r.eye.on ? tr('Hide') : tr('Show'),
         }, icon(r.eye.on ? 'eye' : 'eyeOff', 14));
-        eye.addEventListener('click', (e) => { e.stopPropagation(); r.eye!.toggle(); });
+        eye.addEventListener('click', (e) => {
+          e.stopPropagation();
+          r.eye!.toggle();
+          // Settings-driven eyes (planes, origin) do not change the document,
+          // so nothing else would repaint the icon.
+          this.render();
+        });
         el.append(eye);
       }
       if (status && !status.ok) {
