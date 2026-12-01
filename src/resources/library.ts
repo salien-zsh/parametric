@@ -478,6 +478,27 @@ export function makeSteppedShaft(row: LibraryRow): PartDocument {
   return material(doc, 'Steel C45', 7850, '#9aa3ad');
 }
 
+export function makeThrustBearing(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D = Number(row.params.D), H = Number(row.params.H), ballD = Number(row.params.ballD);
+  const doc = newDocument('Thrust Bearing ' + row.designation);
+  const t = Math.max(1, H * 0.12);
+  const lower = baseSketch('s1', [...circleAt('lo', 0, 0, D / 2), ...circleAt('li', 0, 0, d / 2)], { kind: 'base', plane: 'top' });
+  const lowerWasher: Feature = { id: 'f1', name: tr('Lower washer'), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: t, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const upperPlane: Feature = { id: 'p1', name: tr('Upper plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: H - t, flip: false };
+  const upper = baseSketch('s2', [...circleAt('uo', 0, 0, D / 2), ...circleAt('ui', 0, 0, d / 2)], { kind: 'feature', id: 'p1' });
+  const upperWasher: Feature = { id: 'f2', name: tr('Upper washer'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: t, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const pitch = (d + D) / 4;
+  const count = D < 45 ? 10 : 12;
+  const balls: Feature[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = (Math.PI * 2 * i) / count;
+    balls.push({ id: 'tz' + i, name: 'Ball ' + (i + 1), type: 'sphere', radius: ballD / 2, center: [pitch * Math.cos(a), H / 2, pitch * Math.sin(a)] });
+  }
+  doc.features = [lower, lowerWasher, upperPlane, upper, upperWasher, ...balls];
+  doc.nextId = 40;
+  return material(doc, 'Bearing Steel', 7850, '#aab3bd');
+}
+
 export function makeKeyedShaft(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), L = Number(row.params.L), chamfer = Number(row.params.chamfer);
   const kw = Number(row.params.kw), kd = Number(row.params.kd), kl = Number(row.params.kl);
@@ -1052,6 +1073,9 @@ const conicalWasherSizes: [number, number, number, number][] = [
 const keyedShaftSizes: [number, number, number, number, number, number][] = [
   [20, 100, 1.5, 6, 3.5, 40], [25, 120, 2, 8, 4, 50], [30, 140, 2, 8, 4, 56],
   [35, 160, 2.5, 10, 5, 63], [40, 180, 2.5, 12, 5, 70], [50, 200, 3, 14, 5.5, 80],
+];
+const thrustBearingSizes: [number, number, number, number][] = [
+  [20, 35, 10, 5], [25, 42, 11, 5.5], [30, 47, 11, 6], [35, 52, 12, 6.5], [40, 60, 13, 7], [50, 70, 14, 8],
 ];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
@@ -2027,6 +2051,18 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: keyedShaftSizes.map(([d, L, chamfer, kw, kd, kl]) => ({ designation: 'Ø' + d + ' × ' + L, params: { d, L, chamfer, kw, kd, kl } })),
     make: makeKeyedShaft,
+  },
+  {
+    id: 'iso-104-thrust-bearing', category: tr('Bearings'), standard: 'ISO 104', name: tr('Thrust Ball Bearing'),
+    description: tr('Single-direction thrust ball bearing, 20-50 mm bores.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'D', label: tr('Outer diameter'), kind: 'length' },
+      { key: 'H', label: tr('Height'), kind: 'length' },
+      { key: 'ballD', label: tr('Ball diameter'), kind: 'length' },
+    ],
+    rows: thrustBearingSizes.map(([d, D, H, ballD]) => ({ designation: 'Ø' + d + ' × ' + D, params: { d, D, H, ballD } })),
+    make: makeThrustBearing,
   },
 ];
 
