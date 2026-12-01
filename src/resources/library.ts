@@ -1187,6 +1187,9 @@ const pneumaticCylinderSizes: [number, number, number, number][] = [
 const vRingSizes: [number, number, number][] = [
   [10, 20, 6], [12, 24, 6], [16, 30, 7], [20, 36, 8], [25, 42, 8], [30, 50, 10], [40, 62, 10], [50, 75, 12], [60, 85, 12],
 ];
+const linearBushingSizes: [number, number, number][] = [
+  [8, 15, 24], [10, 19, 29], [12, 21, 30], [16, 28, 37], [20, 32, 42], [25, 40, 59], [30, 45, 64],
+];
 const syncbeltSizes: [string, number, number, number, number, number, number][] = [
   ['T5 20/40', 5, 20, 40, 200, 16, 2], ['T5 30/60', 5, 30, 60, 300, 16, 2],
   ['T10 20/40', 10, 20, 40, 400, 25, 3], ['T10 30/60', 10, 30, 60, 500, 25, 3], ['T10 40/80', 10, 40, 80, 600, 25, 3],
@@ -2268,6 +2271,17 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: vRingSizes.map(([d, D, b]) => ({ designation: 'Ø' + d, params: { d, D, b } })),
     make: makeVRing,
+  },
+  {
+    id: 'iso-10285-linear-bushing', category: tr('Bearings'), standard: 'ISO 10285', name: tr('Linear Bushing'),
+    description: tr('Linear ball bushing, 8-30 mm shafts.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'D', label: tr('Outer diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: linearBushingSizes.map(([d, D, L]) => ({ designation: 'Ø' + d + ' × ' + D + ' × ' + L, params: { d, D, L } })),
+    make: makeBushing,
   },
 ];
 
