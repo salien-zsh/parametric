@@ -143,6 +143,7 @@ export class Viewport {
       this.mouse = null;
       if (this.gesture.kind === 'none') {
         this.app.selection.setHover(null);
+        this.setProfileHover(null);
         this.tool?.leave?.();
       }
     });
@@ -434,6 +435,11 @@ export class Viewport {
       if (!q || this.gesture.kind !== 'none' || !this.mouse) return;
       const ev = { x: q.x, y: q.y, ray: this.camera.ray(q.x, q.y) } as VPEvent;
       if (this.tool?.hover) { this.tool.hover(ev); return; }
+      // A closed profile under the cursor pre-highlights before it is clicked,
+      // as Fusion's profile picking does; it wins over faces and edges behind it.
+      const region = this.app.profileHoverAt(q.x, q.y);
+      this.setProfileHover(region);
+      if (region) { this.app.selection.setHover(null); return; }
       const f = this.app.pickFilter();
       const want = { face: !!f.face, edge: !!f.edge, vertex: !!f.vertex };
       // Asynchronous read-back keeps hover from stalling the GPU pipeline;
@@ -450,6 +456,38 @@ export class Viewport {
 
   private hoverBusy = false;
   private rehoverTimer = 0;
+
+  /** Closed profile pre-highlighted under the cursor, in sketch-plane space. */
+  private profileHover: { frame: Frame; loops: Vec2[][] } | null = null;
+  private profileHoverKey = '';
+
+  /** Shows (or clears) the pre-highlighted profile outline. */
+  setProfileHover(h: { frame: Frame; loops: Vec2[][] } | null) {
+    const key = h ? `${h.frame.o.join(',')}|${h.loops.map((l) => l.map((p) => p.join(',')).join(';')).join('|')}` : '';
+    if (key === this.profileHoverKey) return;
+    this.profileHoverKey = key;
+    this.profileHover = h;
+    this.drawProfileHover();
+  }
+
+  private drawProfileHover() {
+    const h = this.profileHover;
+    if (!h) { this.renderer.setLines('profile-hover', null); return; }
+    const pos: number[] = [];
+    for (const loop of h.loops) {
+      for (let i = 0; i < loop.length; i++) {
+        const a = toWorld(h.frame, loop[i]);
+        const b = toWorld(h.frame, loop[(i + 1) % loop.length]);
+        pos.push(...a, ...b);
+      }
+    }
+    if (!pos.length) { this.renderer.setLines('profile-hover', null); return; }
+    const c = this.renderer.theme.selection.map((v) => Math.round(v * 255));
+    const n = pos.length / 3;
+    const col = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) col.set([c[0], c[1], c[2], 255], i * 4);
+    this.renderer.setLines('profile-hover', { positions: new Float32Array(pos), colors: col, width: 2.4, depth: 'test', bias: 1.2e-4, order: 3 });
+  }
 
   /**
    * The view or model changed under a still cursor (wheel zoom, keyboard, animation, rebuild):
@@ -1059,14 +1097,19 @@ export class Viewport {
     return [q[0], q[1]];
   }
 
-  /** Point on a frame plane under a pixel. */
-  planePoint(fr: Frame, x: number, y: number): Vec2 | null {
+  /** Point on a frame plane under a pixel, plus how far along the eye ray it is. */
+  planeHit(fr: Frame, x: number, y: number): { point: Vec2; depth: number } | null {
     const r = this.camera.ray(x, y);
     const t = rayPlaneT(fr, r.o, r.d);
     if (t == null) return null;
     const w = add(r.o, scale(r.d, t));
     const d = sub(w, fr.o);
-    return [dot(d, fr.x), dot(d, fr.y)];
+    return { point: [dot(d, fr.x), dot(d, fr.y)], depth: t };
+  }
+
+  /** Point on a frame plane under a pixel. */
+  planePoint(fr: Frame, x: number, y: number): Vec2 | null {
+    return this.planeHit(fr, x, y)?.point ?? null;
   }
 
   get gestureActive(): boolean {

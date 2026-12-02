@@ -9,7 +9,7 @@ import { changeFeatureUnits } from '../model/document';
 import { evaluate, evaluateVariables, variableReferenceChanges } from '../model/expr';
 import type { App } from './app';
 import type { Feature, Id, Param, UnitSystem, Variable } from '../model/types';
-import type { Vec3 } from '../math/vec';
+import type { Frame, Vec2, Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatEditable, formatNumber } from '../model/units';
 import { h, nextDomId } from '../ui/dom';
 import { icon } from '../ui/icons';
@@ -116,6 +116,11 @@ export abstract class PropertyPanel {
    */
   pickRegion(_x: number, _y: number): boolean {
     return false;
+  }
+
+  /** The closed region under the cursor, for the pre-highlight outline. */
+  hoverRegion(_x: number, _y: number): { frame: Frame; loops: Vec2[][] } | null {
+    return null;
   }
 
   onBuild(_res: BuildResult): void {}

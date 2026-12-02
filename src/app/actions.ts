@@ -22,7 +22,7 @@ import {
 } from './dialogs';
 import type { FileOps } from './fileops';
 import { shareDialog } from './share';
-import { PropertyPanel, section } from './pm';
+import { PropertyPanel } from './pm';
 import type { SketchEditor, SkTool } from './sketch/editor';
 import {
   centerArcTool, circleTool, dimensionTool, extendTool, lineTool, perimeterCircleTool, pointTool, polygonTool, rectangleTool, threePointRectangleTool,
@@ -1051,9 +1051,7 @@ export class PlanePickPanel extends PropertyPanel {
   }
 
   render() {
-    return [section(tr("Select a Plane"), [
-      h('p', { class: 'field-label' }, tr("Select one of the planes shown, or a planar face of the model, to sketch on.")),
-    ])];
+    return [h('p', { class: 'field-label' }, tr("Select one of the planes shown, or a planar face of the model, to sketch on."))];
   }
 
   onPick(item: import('./selection').SelItem): boolean {

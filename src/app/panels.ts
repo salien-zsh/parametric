@@ -186,6 +186,18 @@ export class ProfilePicker {
 
   /** Toggles the closed region under a sketch-plane point; true when one was hit. */
   toggleAt(p: Vec2): boolean {
+    const hit = this.regionAt(p);
+    if (hit < 0) return false;
+    // An empty selection reads as "every region" to the kernel, so the canvas
+    // never clears the last profile: the checkboxes remain the explicit way.
+    if (this.selected.has(hit) && this.selected.size === 1) return true;
+    if (this.selected.has(hit)) this.selected.delete(hit); else this.selected.add(hit);
+    this.sync();
+    return true;
+  }
+
+  /** Index of the smallest closed region containing the point, or -1. */
+  regionAt(p: Vec2): number {
     let hit = -1;
     let area = Infinity;
     for (let i = 0; i < this.regions.length; i++) {
@@ -194,13 +206,13 @@ export class ProfilePicker {
       const a = Math.abs(r.outer.area);
       if (a < area) { area = a; hit = i; }
     }
-    if (hit < 0) return false;
-    // An empty selection reads as "every region" to the kernel, so the canvas
-    // never clears the last profile: the checkboxes remain the explicit way.
-    if (this.selected.has(hit) && this.selected.size === 1) return true;
-    if (this.selected.has(hit)) this.selected.delete(hit); else this.selected.add(hit);
-    this.sync();
-    return true;
+    return hit;
+  }
+
+  /** Boundary loops of a region (outer and holes) in sketch-plane space. */
+  loopsOf(index: number): Vec2[][] {
+    const r = this.regions[index];
+    return r ? [r.outer.poly, ...r.holes.map((h) => h.poly)] : [];
   }
 
   private sync() {
@@ -221,15 +233,87 @@ function profilesField(app: App, f: { sketch: string; contours?: Vec2[] }, chang
   return new ProfilePicker(f, changed, regions);
 }
 
+/** Maps a canvas pixel onto the sketch plane and finds the region under it. */
+function sketchRegionAt(app: App, sketchId: Id, x: number, y: number, picker: ProfilePicker): { frame: Frame; point: Vec2; index: number } | null {
+  const sk = app.store.feature(sketchId);
+  if (sk?.type !== 'sketch') return null;
+  const frame = app.frameOfSketch(sk) ?? app.frames[sketchId] ?? null;
+  if (!frame) return null;
+  const point = app.viewport.planePoint(frame, x, y);
+  if (!point) return null;
+  const index = picker.regionAt(point);
+  return index < 0 ? null : { frame, point, index };
+}
+
 /** Maps a canvas pixel onto the sketch plane and toggles the region found there. */
 function pickSketchRegion(app: App, sketchId: Id, x: number, y: number, picker: ProfilePicker): boolean {
-  const sk = app.store.feature(sketchId);
-  if (sk?.type !== 'sketch') return false;
-  const frame = app.frameOfSketch(sk) ?? app.frames[sketchId] ?? null;
-  if (!frame) return false;
-  const p = app.viewport.planePoint(frame, x, y);
-  if (!p) return false;
-  return picker.toggleAt(p);
+  const hit = sketchRegionAt(app, sketchId, x, y, picker);
+  return hit ? picker.toggleAt(hit.point) : false;
+}
+
+/**
+ * Closed regions of a sketch, built once per edit of its entity list: the
+ * loft and sweep commands test every sketch under the cursor on each move.
+ */
+const regionCache = new Map<Id, { entities: unknown; regions: Region[] }>();
+function regionsOf(app: App, id: Id): Region[] {
+  const sk = app.store.feature(id);
+  if (sk?.type !== 'sketch') return [];
+  const cached = regionCache.get(id);
+  if (cached && cached.entities === sk.entities) return cached.regions;
+  let regions: Region[] = [];
+  try { regions = buildProfiles(sk.entities).regions; } catch { regions = []; }
+  regionCache.set(id, { entities: sk.entities, regions });
+  return regions;
+}
+
+interface SketchRegionHit {
+  id: Id;
+  frame: Frame;
+  point: Vec2;
+  index: number;
+  regions: Region[];
+}
+
+/** Sketch ids of the document, in feature order. */
+function sketchIds(app: App): Id[] {
+  return app.store.doc.features.slice(0, app.store.builtCount).filter(isSketch).map((f) => f.id);
+}
+
+/**
+ * The nearest sketch region under a pixel. Overlapping sketches resolve to
+ * the one closest to the eye, the way picking a profile in the graphics area
+ * does in Fusion.
+ */
+function sketchRegionUnder(app: App, x: number, y: number, ids: Id[]): SketchRegionHit | null {
+  let best: SketchRegionHit | null = null;
+  let bestDepth = Infinity;
+  for (const id of ids) {
+    const sk = app.store.feature(id);
+    if (sk?.type !== 'sketch') continue;
+    const frame = app.frameOfSketch(sk) ?? app.frames[id] ?? null;
+    if (!frame) continue;
+    const hit = app.viewport.planeHit(frame, x, y);
+    if (!hit || hit.depth >= bestDepth) continue;
+    const regions = regionsOf(app, id);
+    let index = -1;
+    let area = Infinity;
+    regions.forEach((r, i) => {
+      if (!inRegion(hit.point, r)) return;
+      const a = Math.abs(r.outer.area);
+      if (a < area) { area = a; index = i; }
+    });
+    if (index < 0) continue;
+    bestDepth = hit.depth;
+    best = { id, frame, point: hit.point, index, regions };
+  }
+  return best;
+}
+
+/** Boundary loops of a region hit, for the canvas pre-highlight. */
+function hitLoops(hit: SketchRegionHit): Vec2[][] {
+  const r = hit.regions[hit.index];
+  return [r.outer.poly, ...r.holes.map((h) => h.poly)];
 }
 
 export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
@@ -305,6 +389,13 @@ export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
   pickRegion(x: number, y: number): boolean {
     if (!this.profiles || (this.activeBox && this.activeBox !== this.profileSketchBox)) return false;
     return pickSketchRegion(this.app, this.f.sketch, x, y, this.profiles);
+  }
+
+  /** Pre-highlights the closed region under the cursor while this panel is open. */
+  hoverRegion(x: number, y: number): { frame: Frame; loops: Vec2[][] } | null {
+    if (!this.profiles || (this.activeBox && this.activeBox !== this.profileSketchBox)) return null;
+    const hit = sketchRegionAt(this.app, this.f.sketch, x, y, this.profiles);
+    return hit ? { frame: hit.frame, loops: this.profiles.loopsOf(hit.index) } : null;
   }
 
   protected validate() {
@@ -411,6 +502,13 @@ export class RevolvePanel extends FeaturePanel<RevolveFeature> {
   pickRegion(x: number, y: number): boolean {
     if (!this.profiles || (this.activeBox && this.activeBox !== this.profileSketchBox)) return false;
     return pickSketchRegion(this.app, this.f.sketch, x, y, this.profiles);
+  }
+
+  /** Pre-highlights the closed region under the cursor while this panel is open. */
+  hoverRegion(x: number, y: number): { frame: Frame; loops: Vec2[][] } | null {
+    if (!this.profiles || (this.activeBox && this.activeBox !== this.profileSketchBox)) return null;
+    const hit = sketchRegionAt(this.app, this.f.sketch, x, y, this.profiles);
+    return hit ? { frame: hit.frame, loops: this.profiles.loopsOf(hit.index) } : null;
   }
 
   private angleNumber(): number {
@@ -1921,11 +2019,40 @@ export class PointPanel extends FeaturePanel<PointFeature> {
 // ---------- loft / sweep ----------
 
 export class LoftPanel extends FeaturePanel<LoftFeature> {
+  private box: SelectionBox | null = null;
+
   render(): HTMLElement[] {
     const f = this.f;
     const box = new SelectionBox(this, tr("Profiles"), { feature: true }, toFeature(this.app, isSketch), (items) => { f.profiles = items.map((i) => i.data as Id); this.changed(); }, { placeholder: tr("Select two or more sketches in order"), icon: 'loft' });
     box.setItems(f.profiles.map((id) => ({ item: { kind: 'feature', id }, data: id, label: this.app.store.feature(id)?.name ?? id })));
-    return [section(tr("Profiles"), [box.el, checkbox(tr("Ruled (straight) sections"), f.ruled, (v) => { f.ruled = v; this.changed(); })])];
+    this.box = box;
+    return [section(tr("Profiles"), [
+      box.el,
+      h('div', { class: 'pm-note' }, tr("Click a sketch region in the canvas to add or remove its profile.")),
+      checkbox(tr("Ruled (straight) sections"), f.ruled, (v) => { f.ruled = v; this.changed(); }),
+    ])];
+  }
+
+  /** Clicking a closed sketch region in the canvas adds or removes that profile. */
+  pickRegion(x: number, y: number): boolean {
+    const hit = sketchRegionUnder(this.app, x, y, sketchIds(this.app));
+    if (!hit) return false;
+    const list = this.f.profiles;
+    const at = list.indexOf(hit.id);
+    if (at >= 0) list.splice(at, 1);
+    else list.push(hit.id);
+    this.syncBox();
+    this.changed();
+    return true;
+  }
+
+  hoverRegion(x: number, y: number): { frame: Frame; loops: Vec2[][] } | null {
+    const hit = sketchRegionUnder(this.app, x, y, sketchIds(this.app));
+    return hit ? { frame: hit.frame, loops: hitLoops(hit) } : null;
+  }
+
+  private syncBox() {
+    this.box?.setItems(this.f.profiles.map((id) => ({ item: { kind: 'feature', id }, data: id, label: this.app.store.feature(id)?.name ?? id })));
   }
 
   protected validate() {
@@ -1938,12 +2065,43 @@ export class LoftPanel extends FeaturePanel<LoftFeature> {
 }
 
 export class SweepPanel extends FeaturePanel<SweepFeature> {
+  private profileBox: SelectionBox | null = null;
+  private pathBox: SelectionBox | null = null;
+
   render(): HTMLElement[] {
     const f = this.f;
     const profile = this.sketchBox(tr("Profile"), () => f.profile, (id) => { f.profile = id; });
     const path = new SelectionBox(this, tr("Path"), { feature: true }, toFeature(this.app, isSketch), (items) => { f.path = (items[0]?.data as Id) ?? null; this.changed(); }, { single: true, placeholder: tr("Select the path sketch"), icon: 'sweep' });
     if (f.path) path.setItems([{ item: { kind: 'feature', id: f.path }, data: f.path, label: this.app.store.feature(f.path)?.name ?? '' }]);
-    return [section(tr("Profile and Path"), [profile.el, path.el])];
+    this.profileBox = profile;
+    this.pathBox = path;
+    return [section(tr("Profile and Path"), [
+      profile.el,
+      path.el,
+      h('div', { class: 'pm-note' }, tr("Click a sketch region in the canvas: the first one is the profile, the next the path.")),
+    ])];
+  }
+
+  /** First canvas click fills the profile, the next one on another sketch fills the path. */
+  pickRegion(x: number, y: number): boolean {
+    const hit = sketchRegionUnder(this.app, x, y, sketchIds(this.app));
+    if (!hit) return false;
+    if (!this.f.profile) {
+      this.f.profile = hit.id;
+      this.profileBox?.setItems([{ item: { kind: 'feature', id: hit.id }, data: hit.id, label: this.app.store.feature(hit.id)?.name ?? hit.id }]);
+      this.changed();
+      return true;
+    }
+    if (hit.id === this.f.profile) return false;
+    this.f.path = hit.id;
+    this.pathBox?.setItems([{ item: { kind: 'feature', id: hit.id }, data: hit.id, label: this.app.store.feature(hit.id)?.name ?? hit.id }]);
+    this.changed();
+    return true;
+  }
+
+  hoverRegion(x: number, y: number): { frame: Frame; loops: Vec2[][] } | null {
+    const hit = sketchRegionUnder(this.app, x, y, sketchIds(this.app));
+    return hit ? { frame: hit.frame, loops: hitLoops(hit) } : null;
   }
 
   protected validate() {

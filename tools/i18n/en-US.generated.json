@@ -2714,5 +2714,7 @@
   "Named Views": "Named Views",
   "Home": "Home",
   "Bodies": "Bodies",
-  "Click a closed region in the canvas to add or remove it.": "Click a closed region in the canvas to add or remove it."
+  "Click a closed region in the canvas to add or remove it.": "Click a closed region in the canvas to add or remove it.",
+  "Click a sketch region in the canvas to add or remove its profile.": "Click a sketch region in the canvas to add or remove its profile.",
+  "Click a sketch region in the canvas: the first one is the profile, the next the path.": "Click a sketch region in the canvas: the first one is the profile, the next the path."
 }

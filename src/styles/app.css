@@ -227,9 +227,11 @@ a.icon-btn { text-decoration: none; }
 .panel-layer { position: absolute; inset: 0; z-index: 60; pointer-events: none; }
 .panel-layer[hidden] { display: none; }
 /* Feature dialogs follow Fusion: a compact card with the title bar on top,
-   scrolling form, and Cancel / OK pinned to the bottom right. */
+   scrolling form, and Cancel / OK pinned to the bottom right. It opens at the
+   top left of the graphics area so it does not sit over the model, and the
+   title bar can be dragged elsewhere. */
 .panel-layer .pm {
-  pointer-events: auto; position: absolute; top: 54px; right: 148px; width: 320px;
+  pointer-events: auto; position: absolute; top: 54px; left: 12px; right: auto; width: 320px;
   max-width: calc(100% - 28px); max-height: calc(100% - 78px); overflow: hidden;
   display: flex; flex-direction: column; min-height: 0;
   background: var(--panel); border: 1px solid var(--border-strong); border-radius: 8px;

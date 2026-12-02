@@ -50,13 +50,15 @@ test('a canvas click toggles the closed profile under it', async ({ page }) => {
   await expect(profileBoxes(page).nth(1)).toBeChecked();
   await expect(page.locator('.panel-layer .pm .pm-note')).toContainText('closed region');
 
-  const left = await sketchPixel(page, -40, 0);
-  await page.mouse.click(left[0], left[1]);
-  await expect(profileBoxes(page).nth(0)).not.toBeChecked();
-  await expect(profileBoxes(page).nth(1)).toBeChecked();
+  // The command dialog opens at the top left of the graphics area, so the
+  // right-hand profile is the one the click can reach.
+  const right = await sketchPixel(page, 30, 0);
+  await page.mouse.click(right[0], right[1]);
+  await expect(profileBoxes(page).nth(1)).not.toBeChecked();
+  await expect(profileBoxes(page).nth(0)).toBeChecked();
 
   // Clicking the same region again brings it back.
-  await page.mouse.click(left[0], left[1]);
-  await expect(profileBoxes(page).nth(0)).toBeChecked();
+  await page.mouse.click(right[0], right[1]);
+  await expect(profileBoxes(page).nth(1)).toBeChecked();
   expect(errors).toEqual([]);
 });

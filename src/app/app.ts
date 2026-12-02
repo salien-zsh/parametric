@@ -3,7 +3,7 @@
 
 import type { BuildResult, EdgeInfo, FaceInfo, FeatureStatus } from '../kernel/protocol';
 import { KernelClient, KernelRestartError } from '../kernel/client';
-import type { Frame, Vec3 } from '../math/vec';
+import type { Frame, Vec2, Vec3 } from '../math/vec';
 import { DocStore, configurationVariables, isAssembly, newAssembly as newAssemblyDocument, newDocument } from '../model/document';
 import { assemblyTransforms, composeTransform, frameToWorld, jointValue, movableJoints, patternDir, patternSteps, patternsOf, rotateAbout } from '../model/assembly';
 import { evaluateVariables } from '../model/expr';
@@ -543,6 +543,7 @@ export class App {
   }
 
   refreshPanel() {
+    this.viewport.setProfileHover(null);
     if (this.panel) this.showLeft('pm');
     else if (this.inDrawing && this.leftTab === 'pm') this.showDrawingPanel();
   }
@@ -1889,6 +1890,11 @@ export class App {
     }
   }
 
+  /** The closed profile a command would take under the cursor, for pre-highlight. */
+  profileHoverAt(x: number, y: number): { frame: Frame; loops: Vec2[][] } | null {
+    return this.panel ? this.panel.hoverRegion(x, y) : null;
+  }
+
   onViewportClick(e: VPEvent) {
     closeMenus();
     const item = this.viewport.pickItem(e.x, e.y, this.pickFilter());
@@ -2092,6 +2098,7 @@ export class App {
     p.dispose();
     this.panel = null;
     this.panelFloating = false;
+    this.viewport.setProfileHover(null);
     this.shell.panelLayer.hidden = true;
     this.shell.panelLayer.replaceChildren();
     this.clearCanvasValue();
