@@ -965,7 +965,11 @@ export class ModelBuilder {
   private applyExtrude(f: ExtrudeFeature, st: State) {
     if (f.thin) throw new FeatureError(THIN_UNSUPPORTED);
     const { regions, frame } = this.sketchRegions(f.sketch, st, f.contours);
-    const sign = (f.cut ? -1 : 1) * (f.flip ? -1 : 1);
+    // Fusion: a negative distance extrudes the other way, so the sign of the
+    // depth is one more way to reverse the direction.
+    const rawDepth = num(f.depth);
+    const depthSign = f.end === 'throughAll' ? 1 : rawDepth < 0 ? -1 : 1;
+    const sign = (f.cut ? -1 : 1) * (f.flip ? -1 : 1) * depthSign;
     const dir = scale(frame.n, sign);
     let d1: number;
     const noBody = tr("There is no body to extrude through in this direction. Reverse the direction or use Blind.");
@@ -979,15 +983,18 @@ export class ModelBuilder {
       if (!(distance > 0)) throw new FeatureError(tr("The face to stop at is not in front of the sketch. Reverse the direction or pick another face."));
       // A hair past the face so the result is a clean join rather than a skin.
       d1 = distance + 1e-4;
-    } else d1 = f.end === 'throughAll' ? this.throughAllDepth(st, frame.o, dir, f.cut) : num(f.depth);
+    } else d1 = f.end === 'throughAll' ? this.throughAllDepth(st, frame.o, dir, f.cut) : Math.abs(rawDepth);
     if (d1 <= 0) throw new FeatureError(f.end === 'throughAll' ? noBody : tr("Depth must be greater than zero"));
     let start = 0;
     let total = d1;
     if (f.end === 'midPlane') { start = -d1 / 2; total = d1; }
     else if (f.dir2) {
-      const d2 = f.dir2.end === 'throughAll' ? this.throughAllDepth(st, frame.o, scale(dir, -1), f.cut) : num(f.dir2.depth);
+      const raw2 = f.dir2.end === 'throughAll' ? this.throughAllDepth(st, frame.o, scale(dir, -1), f.cut) : num(f.dir2.depth);
+      const d2 = Math.abs(raw2);
       if (!(d2 > 0)) throw new FeatureError(f.dir2.end === 'throughAll' ? noBody : tr("Direction 2 depth must be greater than zero"));
-      start = -d2; total = d1 + d2;
+      // A negative Direction 2 depth grows the same side as Direction 1.
+      if (raw2 < 0) total = d1 + d2;
+      else { start = -d2; total = d1 + d2; }
     }
     const startOffset = num(f.startOffset ?? 0);
     const draft = num(f.draft || 0);

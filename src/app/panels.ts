@@ -17,7 +17,7 @@ import { buildProfiles, inRegion, type Region } from '../sketch/profiles';
 import { hitLoops, sketchCenter, sketchIds, sketchRegionUnder } from './profile';
 import type {
   AxisFeature, AxisKind, AxisRef, BaseFlangeFeature, ChamferFeature, CoilFeature, EdgeFlangeFeature, FlatPatternFeature, MoveBodyFeature, OffsetFaceFeature, RibFeature, ScaleBodyFeature, SplitBodyFeature, ThreadFeature, CircularPatternFeature, DraftFeature, EdgeRef, ExtrudeFeature, FaceRef, Feature, FilletFeature,
-  HoleFeature, HoleKind, Id, LinearPatternFeature, LoftFeature, MirrorFeature, PatternDir, PlaneFeature, PlaneKind, PlaneRef, PointFeature, PointKind, RevolveFeature,
+  HoleFeature, HoleKind, Id, LinearPatternFeature, LoftFeature, MirrorFeature, Param, PatternDir, PlaneFeature, PlaneKind, PlaneRef, PointFeature, PointKind, RevolveFeature,
   ShaftFeature, ShellFeature, SketchFeature, SphereFeature, SweepFeature,
 } from '../model/types';
 import { h } from '../ui/dom';
@@ -290,13 +290,20 @@ export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
   private depthField: HTMLElement | null = null;
   private profiles: ProfilePicker | null = null;
   private profileSketchBox: SelectionBox | null = null;
+  /** Drags land on thousandths, and a drag through zero must not stop flat. */
+  private depthValue(v: Param): Param {
+    if (typeof v === 'string') return v;
+    const r = Math.round(v * 1000) / 1000;
+    return Math.abs(r) < 1e-3 ? (r < 0 ? -1e-3 : 1e-3) : r;
+  }
   render(): HTMLElement[] {
     const f = this.f;
     const ctx = this.ctx();
     const sketch = this.sketchBox(tr("Profile sketch"), () => f.sketch, (id) => { f.sketch = id ?? ''; f.contours = undefined; this.app.refreshPanel(); });
     this.profileSketchBox = sketch;
     const endOpts = [{ value: 'blind' as const, label: tr("Blind") }, { value: 'throughAll' as const, label: tr("Through All") }, { value: 'midPlane' as const, label: tr("Mid Plane") }, { value: 'toObject' as const, label: tr("To Face") }];
-    const depth = numberField({ label: tr("Depth"), icon: 'ruler', value: f.depth, kind: 'length', ctx, min: 1e-6, onChange: (v) => { f.depth = v; this.syncDepth(); this.changed(); } });
+    // A negative depth is Fusion's other way round, so the field takes a sign.
+    const depth = numberField({ label: tr("Depth"), icon: 'ruler', value: f.depth, kind: 'length', ctx, onChange: (v) => { f.depth = this.depthValue(v); this.syncDepth(); this.changed(); } });
     this.depthField = depth;
     depth.hidden = f.end !== 'blind';
     const toFaceBox = new SelectionBox(this, tr("To face"), { face: true }, toFace(this.app), (items) => {
@@ -408,8 +415,12 @@ export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
     if (sk?.type !== 'sketch') return [];
     const fr = this.app.frameOfSketch(sk) ?? this.app.frames[f.sketch] ?? null;
     if (!fr) return [];
-    const dir = scale(fr.n, (f.cut ? -1 : 1) * (f.flip ? -1 : 1));
-    const depth = this.depthNumber();
+    const raw = this.depthNumber();
+    if (!Number.isFinite(raw) || raw === 0) return [];
+    // Dragging the arrow through the sketch plane (or typing -20) turns the
+    // extrusion the other way, as in Fusion.
+    const dir = scale(fr.n, (f.cut ? -1 : 1) * (f.flip ? -1 : 1) * (raw < 0 ? -1 : 1));
+    const depth = Math.abs(raw);
     const b = sketchBounds(new SketchIndex(sk.entities));
     const center: Vec3 = b ? toWorld(fr, [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2]) : fr.o;
     const taper = {
@@ -419,8 +430,8 @@ export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
     const first: CanvasValue = {
       anchor: add(center, scale(dir, f.end === 'midPlane' ? depth / 2 : depth)),
       arrowFrom: center,
-      axis: dir, value: depth, kind: 'length', label: tr("Depth"), min: 1e-6, taper,
-      onChange: (v) => { f.depth = Math.max(1e-6, v); this.syncDepth(); this.changed(); },
+      axis: dir, value: depth, kind: 'length', label: tr("Depth"), taper,
+      onChange: (v) => { f.depth = this.depthValue(v); this.syncDepth(); this.changed(); },
       menu: () => [
         { label: tr("Reverse direction"), icon: 'reset', run: () => { f.flip = !f.flip; this.changed(); } },
       ],

@@ -62,6 +62,39 @@ test('a profile starts from a canvas click and a right-click confirms', async ({
   expect(errors).toEqual([]);
 });
 
+test('a negative depth extrudes the other way', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.evaluate(async () => {
+    const a = (window as unknown as W).__parametric;
+    const ents: SkEntity[] = [
+      ...[[-40, -30], [40, -30], [40, 30], [-40, 30]].map(([x, y], i) => ({ id: `p${i}`, t: 'point' as const, x, y })),
+      ...[[0, 1], [1, 2], [2, 3], [3, 0]].map(([i, j], k) => ({ id: `l${k}`, t: 'line' as const, a: `p${i}`, b: `p${j}` })),
+    ];
+    a.store.change('Plate', (d) => {
+      d.features.push({ id: 's1', name: 'Sketch1', type: 'sketch', plane: { kind: 'base', plane: 'top' }, constraints: [], entities: ents });
+    });
+    await a.whenBuilt();
+    a.selection.set([{ kind: 'feature', id: 's1' }]);
+    a.viewport.zoomToFit();
+  });
+  await page.getByRole('tab', { name: 'Solid' }).click();
+  await page.locator('[data-cmd="extrude"]').first().click();
+  const depth = page.getByRole('textbox', { name: 'Depth' }).first();
+  await depth.fill('-20');
+  await depth.press('Enter');
+  await page.getByRole('button', { name: 'OK', exact: true }).first().click();
+  await waitForFeature(page, 'Extrude1');
+  await page.waitForTimeout(600);
+  const box = await page.evaluate(() => {
+    const b = (window as unknown as W).__parametric.bbox;
+    return b ? { min: b.min.map((v) => Math.round(v)), max: b.max.map((v) => Math.round(v)) } : null;
+  });
+  // The top plane faces +Y, so a negative depth builds below it.
+  expect(box).toEqual({ min: [-40, -20, -30], max: [40, 0, 30] });
+  expect(errors).toEqual([]);
+});
+
 test('a right-click drops the sketch tool that is drawing', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /New part/ }).click();

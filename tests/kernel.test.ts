@@ -32,6 +32,15 @@ describe('feature regeneration', () => {
     expect(names).toContain('E1:cap1');
   });
 
+  it('a negative depth extrudes the other way', async () => {
+    const b = new ModelBuilder();
+    const res = await b.build(req([sketch('S1', rect(0, 0, 30, 20)), extrude('E1', 'S1', -10)]));
+    expect(res.status.every((s) => s.ok)).toBe(true);
+    expect(volume(b)).toBeCloseTo(6000, 3);
+    expect(res.bbox!.min[2]).toBeCloseTo(-10, 6);
+    expect(res.bbox!.max[2]).toBeCloseTo(0, 6);
+  });
+
   it('builds midplanes and planes at an angle from their references', async () => {
     const offset: Feature = { id: 'P1', name: 'P1', type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: 20, flip: false };
     const mid: Feature = { id: 'M1', name: 'M1', type: 'plane', kind: 'midplane', ref: { kind: 'base', plane: 'front' }, ref2: { kind: 'feature', id: 'P1' }, offset: 0, flip: false };

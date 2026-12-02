@@ -1303,7 +1303,7 @@ export class SketchEditor implements ViewportTool {
     for (const el of this.labels.values()) el.remove();
     for (const els of this.badges.values()) els.forEach((x) => x.remove());
     const r = this.app.renderer;
-    for (const k of ['sk-active', 'sk-construction', 'sk-preview', 'sk-guides', 'sk-dims']) r.setLines(k, null);
+    for (const k of ['sk-grid', 'sk-active', 'sk-construction', 'sk-preview', 'sk-guides', 'sk-dims']) r.setLines(k, null);
     for (const k of ['sk-points', 'sk-preview-pts']) r.setPoints(k, null);
     this.app.viewport.canvas.style.cursor = 'default';
   }
