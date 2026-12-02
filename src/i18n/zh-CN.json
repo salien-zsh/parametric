@@ -2561,5 +2561,13 @@
   "Suppress {0} in {1}": "在 {1} 中压缩 {0}",
   "Component configuration": "零件配置",
   "This occurrence uses the chosen configuration; other occurrences of the same part are not affected.": "该实例使用所选配置，同一零件的其他实例不受影响。",
-  "Change component configuration": "更改零件配置"
+  "Change component configuration": "更改零件配置",
+  "Checking for interference…": "正在检查干涉…",
+  "Overlap volume": "重叠体积",
+  "Select interference {0}": "选择干涉 {0}",
+  "Isolate interference {0}": "隔离干涉 {0}",
+  "{0} interference(s), total overlap {1}.": "{0} 处干涉，总重叠体积 {1}。",
+  "Select marks both components; Isolate hides everything else.": "选择会同时选中两个零件；隔离会隐藏其他零部件。",
+  "Recheck": "重新检查",
+  "Select": "选择"
 }

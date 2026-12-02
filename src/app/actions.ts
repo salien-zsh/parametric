@@ -6,7 +6,7 @@ import { isDimension } from '../model/types';
 import { consumedSketches } from '../model/features';
 import { VIEWS, type ViewName } from '../render/camera';
 import type { DisplayStyle } from '../render/renderer';
-import { UNIT_SYSTEMS, formatLength } from '../model/units';
+import { UNIT_SYSTEMS } from '../model/units';
 import { assemblyDiagnostics } from '../model/assembly';
 import { setThemeChoice, getThemeChoice } from '../platform/theme';
 import { desktopAPI } from '../platform/desktop-api';
@@ -412,21 +412,9 @@ export function registerCommands(app: App, files: FileOps) {
     {
       id: 'interference', label: tr("Interference Check"), icon: 'warning',
       enabled: () => app.isAssembly && hasBody(),
-      run: async () => {
-        const hits = await app.kernel.checkInterference();
-        const body = hits.length
-          ? h('div', {}, ...hits.map((hit) => h('p', {}, tr("{0} interferes with {1}: overlap volume {2}", [
-            app.component(hit.a)?.name ?? hit.a,
-            app.component(hit.b)?.name ?? hit.b,
-            formatLength(hit.volume, app.store.doc.units, app.store.doc.decimals, true),
-          ]))))
-          : h('p', {}, tr("No interference was found between the visible components."));
-        await showDialog({
-          title: tr("Interference Check"),
-          body,
-          buttons: [{ label: tr("Close"), value: 'ok', primary: true }],
-          wide: true,
-        });
+      run: () => {
+        void import('./assembly').then(({ InterferencePanel }) => app.openPanel(new InterferencePanel(app)))
+          .catch((e) => toast({ kind: 'error', message: (e as Error).message }));
       },
     },
     {

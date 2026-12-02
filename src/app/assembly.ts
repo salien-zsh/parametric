@@ -4,11 +4,11 @@
 import {
   connectorAxis, dominantAxis, frameToLocal, jointPlacement, movableJoints, patternMultiplier, relativeTransform, rotateAbout, snapJointValue,
 } from '../model/assembly';
-import type {
-  AssemblyAxis, AssemblyJoint, AssemblyJointRef, AssemblyJointType, AssemblyMate, AssemblyMateType, ComponentPattern, ComponentPatternType, ComponentTransform, Id,
-} from '../model/types';
+import type { AssemblyAxis, AssemblyJoint, AssemblyJointRef, AssemblyJointType, AssemblyMate, AssemblyMateType, ComponentPattern, ComponentPatternType, ComponentTransform, Id } from '../model/types';
+import { UNIT_SYSTEMS } from '../model/units';
 import { cross, dot, perpendicular, type Vec3 } from '../math/vec';
 import { fitCandidates, isGoodFit, type FitCandidate } from '../model/assembly-fit';
+import type { InterferenceHit } from '../kernel/protocol';
 import { h } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { toast } from '../ui/overlay';
@@ -812,6 +812,109 @@ export class MateSuggestionsPanel extends PropertyPanel {
     ];
     if (!rows.length) body.push(h('p', { class: 'field-label' }, tr("No matching geometry was found. Move the parts nearer, or pick the geometry with Joint.")));
     return [section(tr("Suggested fits"), body), section(tr("Auto mate"), [autoButton])];
+  }
+}
+
+/**
+ * Interference Check: exact solid overlaps between visible components, listed
+ * with their volume so a clash can be selected or isolated in place.
+ */
+export class InterferencePanel extends PropertyPanel {
+  readonly title = tr("Interference Check");
+  icon = 'warning';
+  confirm = false;
+  closeLabel = tr("Close");
+  private hits: InterferenceHit[] | null = null;
+  private busy = false;
+  private error = '';
+  private started = false;
+
+  constructor(private app: App) {
+    super();
+    this.onCloseClick = () => void this.app.closePanel(false);
+  }
+
+  mount(): HTMLElement {
+    if (!this.started) {
+      this.busy = true;
+      this.started = true;
+      // Re-render after the panel has been attached, so the first check does
+      // not call refreshPanel from inside mount.
+      setTimeout(() => void this.check(), 0);
+    }
+    return super.mount();
+  }
+
+  private async check() {
+    this.busy = true;
+    this.error = '';
+    this.app.refreshPanel();
+    try {
+      this.hits = (await this.app.kernel.checkInterference()).slice().sort((a, b) => b.volume - a.volume);
+    } catch (e) {
+      this.error = (e as Error).message;
+      this.hits = [];
+    } finally {
+      this.busy = false;
+      this.app.refreshPanel();
+    }
+  }
+
+  ok() { return true; }
+
+  render(): HTMLElement[] {
+    if (this.busy) {
+      return [section(tr("Interference Check"), [h('p', { class: 'field-label' }, tr("Checking for interference…"))])];
+    }
+    if (this.error) {
+      return [section(tr("Interference Check"), [h('p', { class: 'field-label' }, this.error)])];
+    }
+    const hits = this.hits ?? [];
+    const u = UNIT_SYSTEMS[this.app.store.doc.units];
+    const volume = (mm3: number) => `${(mm3 / u.scale ** 3).toFixed(Math.max(2, this.app.store.doc.decimals))} ${u.length}³`;
+    const total = hits.reduce((sum, hit) => sum + hit.volume, 0);
+    if (!hits.length) {
+      return [section(tr("Interference Check"), [
+        h('p', { class: 'field-label' }, tr("No interference was found between the visible components.")),
+        this.recheck(),
+      ])];
+    }
+    const rows = hits.map((hit, i) => {
+      const a = this.app.component(hit.a)?.name ?? hit.a;
+      const b = this.app.component(hit.b)?.name ?? hit.b;
+      const select = h('button', { class: 'btn small', type: 'button', 'aria-label': tr("Select interference {0}", [String(i + 1)]) }, tr("Select"));
+      select.addEventListener('click', () => this.app.selection.set([
+        { kind: 'component', id: hit.a },
+        { kind: 'component', id: hit.b },
+      ]));
+      const isolate = h('button', { class: 'btn small', type: 'button', 'aria-label': tr("Isolate interference {0}", [String(i + 1)]) }, tr("Isolate"));
+      isolate.addEventListener('click', () => {
+        this.app.selection.set([
+          { kind: 'component', id: hit.a },
+          { kind: 'component', id: hit.b },
+        ]);
+        this.app.isolateComponents([hit.a, hit.b]);
+      });
+      return h('div', { class: 'rel-btn', style: { cursor: 'default', flexWrap: 'wrap' } },
+        h('span', { class: 'grow' },
+          h('strong', {}, `${a} ↔ ${b}`),
+          h('span', { class: 'field-label' }, ` · ${tr("Overlap volume")} ${volume(hit.volume)}`)),
+        h('div', { class: 'interference-actions' }, select, isolate));
+    });
+    return [
+      section(tr("Interference Check"), [
+        h('p', { class: 'field-label' }, tr("{0} interference(s), total overlap {1}.", [String(hits.length), volume(total)])),
+        ...rows,
+        this.recheck(),
+        h('p', { class: 'field-label' }, tr("Select marks both components; Isolate hides everything else.")),
+      ]),
+    ];
+  }
+
+  private recheck() {
+    const button = h('button', { class: 'btn small', type: 'button' }, tr("Recheck"));
+    button.addEventListener('click', () => void this.check());
+    return button;
   }
 }
 

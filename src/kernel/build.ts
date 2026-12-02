@@ -2479,8 +2479,16 @@ export class ModelBuilder {
   checkInterference(): InterferenceHit[] {
     const entries = [...this.assemblyShapes.entries()];
     const hits: InterferenceHit[] = [];
+    const eps = 1e-6;
+    const boxes = entries.map(([, shape]) => (shape as unknown as { boundingBox: { bounds: [[number, number, number], [number, number, number]] } }).boundingBox.bounds);
     for (let i = 0; i < entries.length; i++) {
       for (let j = i + 1; j < entries.length; j++) {
+        // A bounding-box rejection first: exact booleans are expensive, and
+        // parts that do not share a box cannot share material.
+        const ba = boxes[i], bb = boxes[j];
+        if (ba[1][0] <= bb[0][0] + eps || bb[1][0] <= ba[0][0] + eps
+          || ba[1][1] <= bb[0][1] + eps || bb[1][1] <= ba[0][1] + eps
+          || ba[1][2] <= bb[0][2] + eps || bb[1][2] <= ba[0][2] + eps) continue;
         const [a, shapeA] = entries[i];
         const [b, shapeB] = entries[j];
         let overlap: Sh | null = null;
