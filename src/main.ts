@@ -6,6 +6,7 @@ import { StartScreen, bindAccountMenu, bindUserMenu, refreshAccount } from './ap
 import { TaskPane, recentItems } from './app/taskpane';
 import { AssistantPanel } from './assistant/panel';
 import { normalizeSettings } from './app/settings';
+import { recentParts } from './platform/files';
 import { KV_SETTINGS_KEY, kvGet, kvSet, loadPuter, puter } from './platform/puter';
 import { applyTheme } from './platform/theme';
 import { installLongPressContextMenu } from './ui/longpress';
@@ -63,7 +64,7 @@ async function boot() {
   // The assistant starts open wherever it docks beside the viewport; on
   // tablets and phones it would cover the model, so it waits to be opened.
   // No focus, so single-key shortcuts keep working.
-  if (matchMedia('(min-width: 981px)').matches) taskPane.open('assistant', false);
+  if (matchMedia('(min-width: 981px)').matches && app.settings.openAssistant) taskPane.open('assistant', false);
   start = new StartScreen(app, files);
   bindAccountMenu(app);
   bindUserMenu(app);
@@ -78,7 +79,21 @@ async function boot() {
   files.handleWindowClose();
   const launched = !!puter()?.ui?.wasLaunchedWithItems?.();
   const restored = launched || startupDocument.aborted ? false : await files.checkRecovery();
-  if (!restored && !launched && !startupDocument.aborted && !app.store.dirty && !app.panel?.edited) start.show();
+  const quiet = !restored && !launched && !startupDocument.aborted && !app.store.dirty && !app.panel?.edited;
+  if (quiet) {
+    if (app.settings.startup === 'new') {
+      // A new unnamed design is already loaded; just skip the home page.
+      start.hide();
+    } else if (app.settings.reopenLast) {
+      const last = recentParts().find((r) => r.location.type === 'local');
+      if (!last) start.show();
+      else {
+        try { await files.openLocation(last.location, last.name); } catch { start.show(); }
+      }
+    } else {
+      start.show();
+    }
+  }
 }
 
 window.addEventListener('unhandledrejection', (e) => {

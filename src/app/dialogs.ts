@@ -14,18 +14,17 @@ import { MATERIALS } from '../model/materials';
 import { uniqueId } from '../model/ids';
 import { mirrorAxisDirection, mirrorEntities, offsetCurves, pickMirrorAxis } from '../sketch/ops';
 import { SketchIndex } from '../sketch/geom';
-import { setThemeChoice, getThemeChoice, type ThemeChoice } from '../platform/theme';
 import { desktopAPI } from '../platform/desktop-api';
 import { h, formatShortcut, isMac, nextDomId } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { showDialog, toast } from '../ui/overlay';
 import type { App } from './app';
-import { PropertyPanel, SelectionBox, type SelBoxItem, checkbox, numberField, section, selectField, segmented, settleNumberFields, retireNumberFields } from './pm';
+import { PropertyPanel, SelectionBox, type SelBoxItem, checkbox, numberField, section, segmented, settleNumberFields, retireNumberFields } from './pm';
 import { type SelItem, remapItem } from './selection';
 import type { MeasureTarget } from '../kernel/protocol';
 import { REPO_URL } from './shell';
 import { convertTool, projectModelItems } from './sketch/constrain';
-import { tr, getLang, setLang, type Lang } from '../i18n';
+import { tr } from '../i18n';
 
 // ---------- equations ----------
 
@@ -242,41 +241,6 @@ export async function propertiesDialog(app: App) {
   });
   if (unlinked.length) toast({ kind: 'warning', title: tr("Some equations were replaced by their values"), message: `These could not be converted to the new units and keep their size as plain numbers: ${unlinked.join(', ')}.`, timeout: 9000 });
   app.sketchEditor?.render();
-}
-
-// ---------- options ----------
-
-export async function optionsDialog(app: App) {
-  const s = app.settings;
-  const theme = segmented<ThemeChoice>(tr("Theme"), getThemeChoice(), [
-    { value: 'system', label: tr("System"), icon: 'system' }, { value: 'light', label: tr("Light"), icon: 'light' }, { value: 'dark', label: tr("Dark"), icon: 'dark' },
-  ], (v) => setThemeChoice(v));
-  const units = selectField(tr("Default units for new parts"), s.defaultUnits, Object.values(UNIT_SYSTEMS).map((u) => ({ value: u.id, label: u.label })), (v) => app.changeSettings({ defaultUnits: v }));
-  const quality = selectField(tr("Image quality"), String(s.quality) as '0' | '1' | '2', [{ value: '0', label: tr("Fast (coarse tessellation)") }, { value: '1', label: tr("Normal") }, { value: '2', label: tr("Fine (smooth curves)") }], (v) => app.changeSettings({ quality: Number(v) }));
-  const normal = checkbox(tr("Rotate view normal to the sketch plane when editing a sketch"), s.autoNormalTo, (v) => app.changeSettings({ autoNormalTo: v }));
-  const zoom = checkbox(tr("Reverse mouse wheel zoom direction"), s.invertZoom, (v) => app.changeSettings({ invertZoom: v }));
-  const timeline = checkbox(tr("Show the modeling history timeline"), s.showTimeline, (v) => app.changeSettings({ showTimeline: v }));
-  // 界面语言：写入 localStorage 后重载，让所有已渲染的文案一次性按新语言重建。
-  const language = selectField<Lang>(tr("Interface language"), getLang(), [
-    { value: 'zh-CN', label: '简体中文' }, { value: 'en-US', label: tr("English") },
-  ], (v) => { setLang(v); window.setTimeout(() => window.location.reload(), 120); });
-  const off = app.commands.onChange(() => {
-    units.querySelector('select')!.value = app.settings.defaultUnits;
-    quality.querySelector('select')!.value = String(app.settings.quality);
-    normal.querySelector('input')!.checked = app.settings.autoNormalTo;
-    zoom.querySelector('input')!.checked = app.settings.invertZoom;
-    timeline.querySelector('input')!.checked = app.settings.showTimeline;
-  });
-  await showDialog({
-    title: tr("Options"),
-    body: [
-      h('div', {}, h('div', { class: 'field-label' }, tr("Theme")), theme),
-      units, quality, language,
-      normal, zoom, timeline,
-    ],
-    buttons: [{ label: tr("Done"), value: 'ok', primary: true }],
-  }).finally(off);
-  app.saveSettings();
 }
 
 // ---------- mass properties ----------

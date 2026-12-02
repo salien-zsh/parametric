@@ -20,8 +20,9 @@ import { panelFor, startFeature } from './panels';
 import { SketchPanel } from './sketch/panel';
 import {
   MeasurePanel, OffsetPanel, SectionPanel, aboutDialog, convertEntities, equationsDialog, massPropertiesDialog, materialDialog,
-  mirrorSketchEntities, optionsDialog, propertiesDialog, shortcutsDialog,
+  mirrorSketchEntities, propertiesDialog, shortcutsDialog,
 } from './dialogs';
+import { preferencesDialog } from './preferences';
 import type { FileOps } from './fileops';
 import { shareDialog } from './share';
 import { PropertyPanel } from './pm';
@@ -476,7 +477,7 @@ export function registerCommands(app: App, files: FileOps) {
     { id: 'projectManager', label: tr("Local Project Manager..."), icon: 'files', keywords: tr("projects folder organise parts"), description: tr("Organise locally saved parts into projects."), run: () => projectManagerDialog(app, files) },
     { id: 'resourceCenter', label: tr("Part Resource Center..."), icon: 'part', keywords: tr("library catalogue standard reusable"), description: tr("Browse, open and publish reusable parameterized parts."), run: () => resourceCenterDialog(app, files) },
     { id: 'publishLibrary', label: tr("Publish to Part Library..."), icon: 'part', keywords: tr("library publish reusable"), description: tr("Publish the current parameterized part to the local resource center."), enabled: isPart, run: () => void publishCurrentPart(app) },
-    { id: 'options', label: tr("Options..."), icon: 'settings', keywords: tr("settings preferences theme"), run: () => optionsDialog(app) },
+    { id: 'options', label: tr("Preferences…"), icon: 'settings', keywords: tr("settings preferences theme options"), run: () => preferencesDialog(app) },
     // ---- sketch ----
     {
       id: 'sketch', label: tr("Sketch"), icon: 'sketch', description: tr("Create a new sketch on a plane or planar face, or edit the selected sketch."),

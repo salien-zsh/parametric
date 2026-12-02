@@ -91,22 +91,28 @@ async function delayedAccountSettings(page: import('@playwright/test').Page) {
   });
 }
 
-for (const timing of ['before', 'after', 'back to original'] as const) test(`Options edits ${timing} a delayed account response remain applied and saved`, async ({ page }) => {
+for (const timing of ['before', 'after', 'back to original'] as const) test(`Preference edits ${timing} a delayed account response remain applied and saved`, async ({ page }) => {
   await delayedAccountSettings(page);
   const errors = await openApp(page);
   await page.getByRole('button', { name: /New part/ }).click();
   await page.waitForFunction(() => (window as unknown as SettingsWindow).settingsRequested);
   await page.evaluate(() => (window as unknown as SettingsWindow).__parametric.commands.run('options'));
-  const dialog = page.getByRole('dialog', { name: 'Options' });
+  const dialog = page.getByRole('dialog', { name: 'Preferences' });
+  await dialog.getByRole('tab', { name: 'Design' }).click();
   const units = dialog.getByLabel('Default units for new parts');
   if (timing !== 'after') await units.selectOption('IPS');
   if (timing === 'back to original') await units.selectOption('MMGS');
   await page.evaluate(() => (window as unknown as SettingsWindow).releaseSettings());
   await expect.poll(() => page.evaluate(() => (window as unknown as SettingsWindow).__parametric.settings.quality)).toBe(0);
+  await dialog.getByRole('tab', { name: 'Graphics' }).click();
   await expect(dialog.getByLabel('Image quality')).toHaveValue('0');
+  await dialog.getByRole('tab', { name: 'Navigation' }).click();
   await expect(dialog.getByLabel('Reverse mouse wheel zoom direction')).toBeChecked();
-  if (timing === 'after') await units.selectOption('IPS');
-  await dialog.getByRole('button', { name: 'Done' }).click();
+  if (timing === 'after') {
+    await dialog.getByRole('tab', { name: 'Design' }).click();
+    await units.selectOption('IPS');
+  }
+  await dialog.getByRole('button', { name: 'OK' }).click();
   const saved = await page.evaluate(() => ({
     active: (window as unknown as SettingsWindow).__parametric.settings,
     persisted: JSON.parse(localStorage.getItem('parametric:settings')!),
@@ -160,10 +166,11 @@ test('account image quality retessellates the visible body without editing the p
   await expect.poll(indexCount).toBeLessThan(original);
   expect(await indexCount()).toBeGreaterThan(0);
   await page.evaluate(() => (window as unknown as SettingsWindow).__parametric.commands.run('options'));
-  const options = page.getByRole('dialog', { name: 'Options' });
+  const options = page.getByRole('dialog', { name: 'Preferences' });
+  await options.getByRole('tab', { name: 'Graphics' }).click();
   await options.getByLabel('Image quality').selectOption('2');
   await expect.poll(indexCount).toBeGreaterThan(original);
-  await options.getByRole('button', { name: 'Done' }).click();
+  await options.getByRole('button', { name: 'OK' }).click();
   expect(await page.evaluate(() => (window as unknown as SettingsWindow).__parametric.store.dirty)).toBe(false);
   expect(errors).toEqual([]);
 });

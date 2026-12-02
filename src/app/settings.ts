@@ -18,6 +18,12 @@ export interface Settings {
   /** How strongly sketch points pull the cursor: weak, standard or strong. */
   snapStrength: 'weak' | 'normal' | 'strong';
   defaultUnits: 'MMGS' | 'CGS' | 'MKS' | 'IPS';
+  /** What the app shows on launch when there is no crash-recovery draft. */
+  startup: 'home' | 'new';
+  /** Reopen the most recent design on launch instead of showing the home page. */
+  reopenLast: boolean;
+  /** Open the assistant task pane beside the viewport on wide screens. */
+  openAssistant: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -35,6 +41,9 @@ export const DEFAULT_SETTINGS: Settings = {
   showTimeline: true,
   snapStrength: 'normal',
   defaultUnits: 'MMGS',
+  startup: 'home',
+  reopenLast: false,
+  openAssistant: true,
 };
 
 /** Treat browser and account preferences as untrusted persisted data. */
@@ -42,11 +51,12 @@ export function normalizeSettings(value: unknown, fallback: Settings = DEFAULT_S
   const result = { ...fallback };
   if (!value || typeof value !== 'object' || Array.isArray(value)) return result;
   const raw = value as Record<string, unknown>;
-  for (const key of ['showPlanes', 'showOrigin', 'showSketches', 'showRelations', 'showDimensions', 'showGrid', 'snapToGrid', 'invertZoom', 'autoNormalTo', 'showViewCube', 'showTimeline'] as const) {
+  for (const key of ['showPlanes', 'showOrigin', 'showSketches', 'showRelations', 'showDimensions', 'showGrid', 'snapToGrid', 'invertZoom', 'autoNormalTo', 'showViewCube', 'showTimeline', 'reopenLast', 'openAssistant'] as const) {
     if (Object.hasOwn(raw, key) && typeof raw[key] === 'boolean') result[key] = raw[key];
   }
   if (Object.hasOwn(raw, 'quality') && (raw.quality === 0 || raw.quality === 1 || raw.quality === 2)) result.quality = raw.quality;
   if (raw.snapStrength === 'weak' || raw.snapStrength === 'normal' || raw.snapStrength === 'strong') result.snapStrength = raw.snapStrength;
+  if (raw.startup === 'home' || raw.startup === 'new') result.startup = raw.startup;
   if (Object.hasOwn(raw, 'defaultUnits') && (raw.defaultUnits === 'MMGS' || raw.defaultUnits === 'CGS' || raw.defaultUnits === 'MKS' || raw.defaultUnits === 'IPS')) {
     result.defaultUnits = raw.defaultUnits;
   }

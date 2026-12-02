@@ -11,13 +11,15 @@ export interface DialogOptions {
   body: HTMLElement | (HTMLElement | string)[];
   buttons?: { label: string; primary?: boolean; danger?: boolean; value?: string; left?: boolean; disabled?: boolean }[];
   wide?: boolean;
+  /** Extra class on the dialog, for layouts that need their own size. */
+  className?: string;
   /** Closes a dialog whose underlying task or document is no longer current. */
   signal?: AbortSignal;
   /** Return false to keep the dialog open (e.g. validation failed). */
   onAction?: (value: string) => boolean | void | Promise<boolean | void>;
   initialFocus?: string;
-  /** Receives a function that closes the dialog with a value. */
-  onReady?: (close: (value: string | null) => void) => void;
+  /** Receives a function that closes the dialog with a value, and the dialog element. */
+  onReady?: (close: (value: string | null) => void, dialog: HTMLElement) => void;
 }
 
 const openDialogs: HTMLElement[] = [];
@@ -32,7 +34,7 @@ export function showDialog(o: DialogOptions): Promise<string | null> {
     const titleId = nextDomId('dlg');
     const body = h('div', { class: 'dialog-body' }, ...(Array.isArray(o.body) ? o.body : [o.body]));
     const foot = h('div', { class: 'dialog-foot' });
-    const dialog = h('div', { class: `dialog${o.wide ? ' wide' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1' },
+    const dialog = h('div', { class: `dialog${o.wide ? ' wide' : ''}${o.className ? ` ${o.className}` : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1' },
       h('div', { class: 'dialog-head' }, h('h2', { id: titleId }, o.title),
         h('button', { class: 'icon-btn', 'aria-label': tr("Close"), onclick: () => finish(null) }, icon('close', 18))),
       body, foot);
@@ -81,7 +83,7 @@ export function showDialog(o: DialogOptions): Promise<string | null> {
     });
     document.body.append(backdrop);
     openDialogs.push(backdrop);
-    o.onReady?.(finish);
+    o.onReady?.(finish, dialog);
     if (done) return;
     // Destructive confirmations have no primary button: focus starts on the
     // first (safe) button, so Escape and Tab work inside the dialog.
