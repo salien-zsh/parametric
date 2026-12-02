@@ -734,6 +734,10 @@ export interface Variable {
   id: Id;
   name: string;
   expr: string;
+  /** Display unit of the value: a length, an angle, or a plain number. */
+  unit?: 'length' | 'angle' | 'number';
+  /** Free note shown in the parameter table. */
+  comment?: string;
 }
 
 export interface MaterialRef {

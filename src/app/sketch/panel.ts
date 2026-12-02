@@ -59,6 +59,12 @@ export class SketchPanel extends PropertyPanel {
     const out: HTMLElement[] = [];
     const st = ed.solve;
     if (st) out.push(sketchDefinitionStatus(st));
+    out.push(section(tr("Parameters and Configurations"), [
+      h('div', { class: 'row' },
+        h('button', { class: 'btn small', type: 'button', onclick: () => app.commands.run('parameters') }, icon('equations', 14), tr("Parameters...")),
+        h('button', { class: 'btn small', type: 'button', onclick: () => app.commands.run('configurations') }, icon('files', 14), tr("Configurations...")),
+      ),
+    ]));
     if (ed.tool?.options) {
       const options = section(`${ed.tool.label} Options`, ed.tool.options());
       options.classList.add('sketch-tool-options');

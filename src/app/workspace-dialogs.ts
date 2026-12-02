@@ -412,12 +412,25 @@ export async function projectManagerDialog(app: App, files: FileOps, onPartOpene
   };
   const refresh = h('button', { class: 'btn small', type: 'button' }, icon('files', 14), tr("Refresh"));
   refresh.addEventListener('click', () => void reload());
+  const openDocumentTool = (command: string) => {
+    closeDialog?.(null);
+    app.commands.run(command);
+  };
+  const paramsBtn = h('button', { class: 'btn small', type: 'button' }, icon('equations', 14), tr("Parameters..."));
+  paramsBtn.addEventListener('click', () => openDocumentTool('parameters'));
+  const configBtn = h('button', { class: 'btn small', type: 'button' }, icon('files', 14), tr("Configurations..."));
+  configBtn.addEventListener('click', () => openDocumentTool('configurations'));
+  const documentTools = h('div', { class: 'row' },
+    h('span', { class: 'field-label' }, tr("Current part")),
+    paramsBtn, configBtn,
+  );
   await reload();
   await showDialog({
     title: tr("Local Project Manager"),
     wide: true,
     signal: app.documentSignal,
     body: [
+      documentTools,
       h('div', { class: 'row pm-new' }, name, chooseFolder, folderPath, add, refresh),
       h('div', { class: 'pm-split' }, projectList, partHost),
       status,

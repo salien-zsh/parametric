@@ -22,6 +22,7 @@ import {
   MeasurePanel, OffsetPanel, SectionPanel, aboutDialog, convertEntities, equationsDialog, massPropertiesDialog, materialDialog,
   mirrorSketchEntities, propertiesDialog, shortcutsDialog,
 } from './dialogs';
+import { parametersDialog } from './parameters';
 import { preferencesDialog } from './preferences';
 import type { FileOps } from './fileops';
 import { shareDialog } from './share';
@@ -476,7 +477,9 @@ export function registerCommands(app: App, files: FileOps) {
     { id: 'rollToEnd', label: tr("Roll to End"), icon: 'downToLine', enabled: () => app.store.doc.rollback != null, run: () => app.setRollback(null) },
     { id: 'material', label: tr("Edit Material..."), icon: 'material', keywords: tr("density steel aluminum"), enabled: isPart, run: () => materialDialog(app) },
     { id: 'appearance', label: tr("Appearance..."), icon: 'appearance', keywords: tr("color colour"), run: () => app.openTaskPane('appearance') },
-    { id: 'equations', label: tr("Equations..."), icon: 'equations', keywords: tr("variables parameters global"), description: tr("Global variables and equations that drive dimensions."), enabled: isPart, run: () => equationsDialog(app) },
+    { id: 'parameters', label: tr("Parameters..."), icon: 'equations', keywords: tr("variables parameters global units comments table"), description: tr("User parameters, feature values and sketch dimensions in one table."), enabled: isPart, run: () => parametersDialog(app) },
+    // The original equations editor stays reachable for older scripts and specs.
+    { id: 'equations', label: tr("Equations and Global Variables"), icon: 'equations', hidden: true, enabled: isPart, run: () => equationsDialog(app) },
     { id: 'configurations', label: tr("Configurations..."), icon: 'files', keywords: tr("configuration variants parameter table"), description: tr("Create named parameter sets and switch the active part configuration."), enabled: isPart, run: () => configurationsDialog(app) },
     { id: 'projectManager', label: tr("Local Project Manager..."), icon: 'files', keywords: tr("projects folder organise parts"), description: tr("Organise locally saved parts into projects."), run: () => projectManagerDialog(app, files) },
     { id: 'resourceCenter', label: tr("Part Resource Center..."), icon: 'part', keywords: tr("library catalogue standard reusable"), description: tr("Browse, open and publish reusable parameterized parts."), run: () => resourceCenterDialog(app, files) },
@@ -780,7 +783,7 @@ export const RIBBON: RibbonTab[] = [
     id: 'evaluate', label: tr("Evaluate"),
     groups: [
       [{ cmd: 'measure' }, { cmd: 'massProperties' }, { cmd: 'sectionView' }],
-      [{ cmd: 'equations' }, { cmd: 'configurations' }, { cmd: 'material' }],
+      [{ cmd: 'parameters' }, { cmd: 'configurations' }, { cmd: 'material' }],
       [{ cmd: 'projectManager' }, { cmd: 'resourceCenter' }, { cmd: 'publishLibrary' }],
     ],
     labels: [tr("Inspect"), tr("Manage"), tr("Library")],
@@ -861,7 +864,7 @@ export function buildMenus(app: App): { label: string; items: () => MenuItem[] }
         { label: tr("Dimensions and Constraints"), icon: 'smartDimension', submenu: () => [m('tool:smartDimension'), sep, ...CONSTRAINTS.map((t) => m(`constraint:${t}`))] },
         { label: tr("Evaluate"), icon: 'measure', submenu: () => [m('measure'), m('massProperties'), m('sectionView')] },
         sep, m('fixComponent'), m('explodeView'), m('motionStudy'), m('interference'), m('assemblyDiagnostics'), sep,
-        m('equations'), m('configurations'), m('material'), m('projectManager'), m('resourceCenter'), m('options'),
+        m('parameters'), m('configurations'), m('material'), m('projectManager'), m('resourceCenter'), m('options'),
       ],
     },
     {
@@ -908,7 +911,7 @@ export function contextItems(app: App, target: 'viewport' | 'feature' | 'referen
     }
     if (ids.length) items.push(m('construction'), m('delete'), sep);
     else if (fits.length) items.push(sep);
-    items.push(m('tool:smartDimension'), m('tool:line'), m('tool:rectangle'), m('tool:circle'), sep, m('convertEntities'), m('exitSketch'), sep, m('zoomFit'), m('normalTo'));
+    items.push(m('tool:smartDimension'), m('tool:line'), m('tool:rectangle'), m('tool:circle'), sep, m('convertEntities'), m('parameters'), m('configurations'), sep, m('exitSketch'), sep, m('zoomFit'), m('normalTo'));
     return items;
   }
   if (target === 'component' && id) {
@@ -1017,6 +1020,9 @@ export function contextItems(app: App, target: 'viewport' | 'feature' | 'referen
       ? [m('moveComponents'), m('componentPattern'), m('replaceComponent'), m('duplicateComponent'), m('hideComponents'), m('isolateComponents'), m('showAllComponents'), m('autoMate'), m('addJoint'), m('mateSuggestions'), m('fixComponent'), sep]
       : [m('insertComponent'), m('newAssemblyPart'), m('autoMate'), m('mateSuggestions'), m('showAllComponents'), m('motionStudy'), m('interference'), sep];
     items.push(...assemblyItems);
+  }
+  if (!app.isAssembly) {
+    items.push({ label: tr("Parameters and Configurations"), icon: 'equations', submenu: () => [m('parameters'), m('configurations')] }, sep);
   }
   items.push(m('zoomToSelection'), m('zoomFit'), { label: tr("View Orientation"), icon: 'viewOrientation', submenu: () => app.viewMenuItems() }, { label: tr("Display Style"), icon: 'shadedEdges', submenu: () => app.displayMenuItems() });
   if (target === 'reference') items.unshift({ label: tr("Show/Hide Planes"), icon: 'plane', run: () => c.run('showPlanes') }, sep);

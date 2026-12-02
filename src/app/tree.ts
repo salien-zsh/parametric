@@ -180,7 +180,7 @@ export class FeatureTree {
       });
       rows.push({
         key: 'info:parameters', item: null, label: `${tr('Parameters')} (${doc.variables.length})`, icon: 'equations', depth: 2, role: 'info',
-        action: () => app.commands.run('equations'),
+        action: () => app.commands.run('parameters'),
       });
       rows.push({
         key: 'info:material', item: null, label: tr('Material'), icon: 'material', depth: 2, role: 'info',

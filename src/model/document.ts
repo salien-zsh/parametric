@@ -125,7 +125,13 @@ export function parseDocument(text: string): PartDocument {
   // Global variables that are not variables are dropped rather than breaking every rebuild.
   const variables = (Array.isArray(d.variables) ? d.variables : [])
     .filter((v) => isObj(v) && typeof v.name === 'string')
-    .map((v) => ({ ...v, id: typeof v.id === 'string' ? v.id : '', expr: typeof v.expr === 'string' ? v.expr : String(v.expr ?? '') }));
+    .map((v) => ({
+      ...v,
+      id: typeof v.id === 'string' ? v.id : '',
+      expr: typeof v.expr === 'string' ? v.expr : String(v.expr ?? ''),
+      unit: v.unit === 'length' || v.unit === 'angle' || v.unit === 'number' ? v.unit : undefined,
+      comment: typeof v.comment === 'string' ? v.comment.slice(0, 200) : undefined,
+    }));
   const blobs = isObj(d.blobs) ? d.blobs : {};
   const doc = { ...base, ...d, units, blobs, variables } as PartDocument;
   doc.kind = d.kind === 'assembly' ? 'assembly' : 'part';
