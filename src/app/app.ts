@@ -269,7 +269,8 @@ export class App {
     // The tablist holds only the tabs; the phone sheet's close button sits beside it.
     const list = h('div', { class: 'lp-tablist', role: 'tablist', 'aria-label': tr("Panels") });
     for (const [id, ic, label] of tabs) {
-      const b = h('button', { role: 'tab', type: 'button', 'aria-selected': String(id === this.leftTab), 'aria-controls': 'left-panel', 'aria-label': label, title: label, 'data-tab': id }, icon(ic, 16));
+      const b = h('button', { role: 'tab', type: 'button', 'aria-selected': String(id === this.leftTab), 'aria-controls': 'left-panel', 'aria-label': label, title: label, 'data-tab': id },
+        icon(ic, 14), h('span', { class: 'lp-tab-lbl' }, label));
       b.addEventListener('click', () => this.showLeft(id as 'tree' | 'pm'));
       list.append(b);
     }
@@ -301,7 +302,11 @@ export class App {
       this.tree.render();
     } else if (this.panel) {
       if (this.panelFloating) {
-        // Fusion floats command dialogs over the graphics area; the tree stays behind.
+        // Fusion floats command dialogs over the graphics area; the tree stays
+        // behind, so the pane keeps showing — and selecting — the design tree
+        // rather than a PropertyManager tab that would be empty.
+        this.leftTab = 'tree';
+        selectTabs(this.shell.lpTabs, (b) => b.dataset.tab === 'tree');
         this.shell.panelLayer.hidden = false;
         this.shell.panelLayer.replaceChildren(this.floatingElement(this.panel));
         body.replaceChildren(this.tree.el);
@@ -562,6 +567,14 @@ export class App {
     this.hooks.saveSettings?.(this.settings);
   }
 
+  private settingsListeners = new Set<(s: Settings) => void>();
+
+  /** Notified after any settings change, including account values that arrive late. */
+  onSettingsChange(fn: (s: Settings) => void): () => void {
+    this.settingsListeners.add(fn);
+    return () => this.settingsListeners.delete(fn);
+  }
+
   /** Loads settings saved in the user's Puter account (set by main). */
   loadRemoteSettings: () => Promise<void> | void = () => {};
 
@@ -610,6 +623,7 @@ export class App {
     this.viewCube?.sync();
     this.timeline?.sync();
     this.commands.changed();
+    for (const fn of this.settingsListeners) fn(this.settings);
   }
 
   /**

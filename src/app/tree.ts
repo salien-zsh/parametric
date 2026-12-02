@@ -287,8 +287,11 @@ export class FeatureTree {
       const selected = r.item ? sel.has(r.item) : false;
       const componentId = r.item?.kind === 'component' ? r.item.id : null;
       const status = f ? app.featureStatus(f.id) : componentId ? app.featureStatus(componentId) : null;
+      // Only a row that names a feature or component can be the one being edited;
+      // comparing two undefined ids used to flag every section and info row.
+      const editing = !!editingId && (editingId === f?.id || editingId === componentId);
       const el = h('div', {
-        class: `ti${r.role === 'section' ? ' section' : ''}${r.role === 'info' ? ' info' : ''}${r.role === 'body' ? ' body' : ''}${f?.suppressed || status?.suppressed ? ' suppressed' : ''}${f && index >= built ? ' rolled' : ''}${status && !status.ok ? ' error' : ''}${editingId === f?.id || editingId === componentId ? ' editing' : ''}`,
+        class: `ti${r.role === 'section' ? ' section' : ''}${r.role === 'info' ? ' info' : ''}${r.role === 'body' ? ' body' : ''}${f?.suppressed || status?.suppressed ? ' suppressed' : ''}${f && index >= built ? ' rolled' : ''}${status && !status.ok ? ' error' : ''}${editing ? ' editing' : ''}`,
         role: 'treeitem',
         tabindex: r.key === tabKey ? '0' : '-1',
         'aria-selected': r.item ? String(selected) : null,
@@ -298,7 +301,7 @@ export class FeatureTree {
         'data-role': r.role ?? null,
         // Explicit name: the eye button would otherwise join the row's name.
         'aria-label': `${r.label}${r.muted ?? ''}`,
-        style: { paddingLeft: `${4 + r.depth * 14}px` },
+        style: { paddingLeft: `${4 + r.depth * 12}px` },
       });
       // Expansion is announced through aria-expanded and done with the arrow keys.
       const twisty = h('span', { class: r.children ? 'twisty' : 'twisty empty', 'aria-hidden': 'true' }, r.children ? icon(r.expanded ? 'chevronDown' : 'chevronRight', 12) : null);

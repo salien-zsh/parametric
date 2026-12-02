@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
 import { canvasCenter, chooseTheme, openApp, waitForFeature } from './helpers';
 
 test.describe('part modeling', () => {
@@ -267,6 +268,9 @@ test.describe('part modeling', () => {
 
   test('switches themes and keeps the choice', async ({ page }) => {
     await openApp(page);
+    // The home screen has no menu bar, so open a part before reaching View › Theme.
+    await page.getByRole('button', { name: /Mounting Bracket/ }).click();
+    await waitForFeature(page, 'Fillet1');
     await chooseTheme(page, 'Dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme-resolved', 'dark');
     await page.reload();
@@ -277,7 +281,7 @@ test.describe('part modeling', () => {
     const errors = await openApp(page);
     const chooser = page.waitForEvent('filechooser');
     await page.getByRole('button', { name: /Open from device/ }).click();
-    await (await chooser).setFiles(decodeURIComponent(new URL('../fixtures/sldprt/cube-hole-sw2022.sldprt', import.meta.url).pathname));
+    await (await chooser).setFiles(fileURLToPath(new URL('../fixtures/sldprt/cube-hole-sw2022.sldprt', import.meta.url)));
     await waitForFeature(page, 'Imported1');
     await expect(page.locator('.doc-title')).toHaveText('cube-hole-sw2022');
     await expect(page.locator('.ti.error')).toHaveCount(0);
@@ -518,6 +522,8 @@ test('dragging the rollback bar rolls back past several features in one undo ste
   type P = { __parametric: { store: { doc: { rollback: number | null }; undoDepth: number } } };
   const state = () => page.evaluate(() => { const s = (window as unknown as P).__parametric.store; return { rollback: s.doc.rollback, undo: s.undoDepth }; });
   const before = await state();
+  // The bar sits after the last feature; scroll it into the tree's viewport first.
+  await page.locator('.tree .rollback-bar').scrollIntoViewIfNeeded();
   const bar = (await page.locator('.tree .rollback-bar').boundingBox())!;
   const target = (await page.getByRole('treeitem', { name: 'Extrude1' }).boundingBox())!;
   const x = bar.x + 40, y0 = bar.y + bar.height / 2;
@@ -678,6 +684,7 @@ test('Undo during a rollback-bar drag ignores late pointer events', async ({ pag
   await waitForFeature(page, 'Fillet1');
   const rollback = () => page.evaluate(() => (window as unknown as { __parametric: import('../../src/app/app').App }).__parametric.store.doc.rollback);
   const before = await rollback();
+  await page.locator('.tree .rollback-bar').scrollIntoViewIfNeeded();
   const bar = (await page.locator('.tree .rollback-bar').boundingBox())!;
   const target = (await page.getByRole('treeitem', { name: 'Extrude1' }).boundingBox())!;
   const x = bar.x + 40, y = bar.y + bar.height / 2;

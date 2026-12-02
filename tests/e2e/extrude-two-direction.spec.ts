@@ -31,7 +31,8 @@ test('Extrude offers two opposite arrows and a Shift-drag taper', async ({ page 
 
   // Two directions: a second arrow appears on the other side of the sketch.
   await page.getByRole('checkbox', { name: 'Two directions' }).check();
-  await expect(page.locator('.cv-arrow')).toHaveCount(2);
+  // The taper handle's arrow element stays hidden, so count the visible arrows.
+  await expect(page.locator('.cv-arrow:visible')).toHaveCount(2);
   await expect(page.locator('.cv-input')).toHaveCount(3);
   // Inventor-style tapered arc handle with its own angle box.
   await expect(page.locator('.cv-value[aria-label="Taper angle"]')).toBeVisible();

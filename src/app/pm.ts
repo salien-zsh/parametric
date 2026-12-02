@@ -295,14 +295,16 @@ export function numberField(o: NumberFieldOptions): HTMLElement {
   }) as HTMLInputElement;
   let current: Param = o.value;
   const fx = h('select', {
-    class: 'input fx-select', 'aria-label': tr("Use fx parameter for {0}", [o.label]), title: tr("Link this value to an fx parameter"),
+    class: 'input fx-select', 'aria-label': tr("Use fx parameter for {0}", [o.label]), title: tr("Link this value to an fx parameter"), tabindex: '-1',
   }) as HTMLSelectElement;
   const parameterOptions = () => {
     const names = [...o.ctx.variables().keys()].sort((a, b) => a.localeCompare(b));
     fx.textContent = '';
     fx.append(h('option', { value: '' }, 'fx'), ...names.map((name) => h('option', { value: name }, name)));
     if (!names.length) fx.append(h('option', { value: '', disabled: true }, tr("No fx parameters")));
-    fx.hidden = o.allowExpr === false;
+    // Without parameters there is nothing to link to, so the chip stays out of
+    // the way: the value box then owns the whole row (as it does in Fusion).
+    fx.hidden = o.allowExpr === false || !names.length;
   };
   const mark = () => {
     input.classList.toggle('expr', typeof current === 'string');
@@ -317,6 +319,16 @@ export function numberField(o: NumberFieldOptions): HTMLElement {
     // Removed controls may still have a debounce or native change queued.
     // They no longer own the model state (e.g. after Undo rebuilt the panel).
     if (composing || retired || !input.isConnected) return;
+    // Accepting the rounded text a numeric value already shows ("Enter" on an
+    // untouched field) keeps the stored number, which can be more precise than
+    // the text. Expressions are re-resolved instead: their variables may have
+    // changed since the text was printed.
+    if (!live && !map && typeof current === 'number' && input.value.trim() === paramText(current, o.kind, o.ctx)) {
+      input.classList.remove('invalid');
+      input.removeAttribute('aria-invalid');
+      input.title = '';
+      return;
+    }
     const r = parseParam(input.value, o.kind, ctx, o.allowExpr !== false);
     if (!r.ok) {
       input.classList.add('invalid');

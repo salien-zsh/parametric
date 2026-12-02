@@ -17,7 +17,10 @@ async function seriousViolations(page: Page) {
 test.describe('accessibility', () => {
   test('start screen has no serious violations', async ({ page }) => {
     await openApp(page);
-    await expect(page.getByRole('dialog', { name: 'Parametric' })).toBeVisible();
+    // The start screen is the local project home (Fusion-style data panel), not
+    // the old welcome dialog.
+    await expect(page.locator('.start.home')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
     expect(await seriousViolations(page)).toEqual([]);
   });
 

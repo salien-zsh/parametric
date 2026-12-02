@@ -28,6 +28,10 @@ export function buildStartHome(app: App, files: FileOps, onOpen: () => void): { 
   const sidebar = h('nav', { class: 'home-side' });
   const main = h('main', { class: 'home-main' });
   const el = h('div', { class: 'start home' }, sidebar, main);
+  // Account settings can arrive after the home screen is drawn; keep the
+  // units choice in step without rebuilding the page under the pointer.
+  let unitsSelect: HTMLSelectElement | null = null;
+  const offSettings = app.onSettingsChange((s) => { if (unitsSelect) unitsSelect.value = s.defaultUnits; });
 
   const current = (): LocalProject | null => (projectId ? localProjects().find((p) => p.id === projectId) ?? null : null);
 
@@ -72,7 +76,13 @@ export function buildStartHome(app: App, files: FileOps, onOpen: () => void): { 
     if (projectId) setActiveProject(projectId);
     // The app starts with an empty untitled part: reuse it instead of Part2.
     const doc = app.store.doc;
-    if (!app.location && !app.store.dirty && doc.features.length === 0 && doc.kind !== 'assembly') { onOpen(); return; }
+    if (!app.location && !app.store.dirty && doc.features.length === 0 && doc.kind !== 'assembly') {
+      // Account settings can arrive after this empty part was created, so the
+      // units chosen on this screen still have to reach the part it opens.
+      if (doc.units !== app.settings.defaultUnits) app.store.change(tr("Units"), (d) => { d.units = app.settings.defaultUnits; });
+      onOpen();
+      return;
+    }
     if (await files.newPart()) onOpen();
   };
 
@@ -168,6 +178,7 @@ export function buildStartHome(app: App, files: FileOps, onOpen: () => void): { 
     }
     select.addEventListener('change', () => { app.changeSettings({ defaultUnits: select.value as UnitSystem }); app.saveSettings(); });
     unitHolder.append(select);
+    unitsSelect = select;
 
     const cards: HTMLElement[] = projects.map((project) => {
       const card = h('button', { class: 'home-card project', type: 'button', title: project.name },
@@ -281,6 +292,7 @@ export function buildStartHome(app: App, files: FileOps, onOpen: () => void): { 
     dispose: () => {
       disposed = true;
       offProjects();
+      offSettings();
     },
   };
 }

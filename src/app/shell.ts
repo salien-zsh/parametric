@@ -82,7 +82,7 @@ export function commandButton(cmds: CommandRegistry, id: string, variant: 'icon'
       return { label: mc.label, icon: mc.icon, shortcut: mc.shortcut, disabled: !cmds.isEnabled(m), run: () => cmds.run(m) };
     }), { label: `${c.label} options` });
   });
-  return h('div', { class: 'tool-split' }, b, caret);
+  return h('div', { class: variant === 'row' ? 'tool-split row' : 'tool-split' }, b, caret);
 }
 
 export function syncCommandButtons(root: ParentNode, cmds: CommandRegistry) {
@@ -170,7 +170,9 @@ export function buildShell(cmds: CommandRegistry, menus: { label: string; items:
     cmTools.scrollLeft += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
   }, { passive: false });
   const cmTabs = h('div', { class: 'cm-tabs', role: 'tablist', 'aria-label': tr("Command groups") });
-  const cm = h('section', { class: 'cm', 'aria-label': tr("CommandManager") }, cmTools, cmTabs);
+  // SolidWorks puts the tab strip above the tools: tabs first, then the command
+  // area of the active tab.
+  const cm = h('section', { class: 'cm', 'aria-label': tr("CommandManager") }, cmTabs, cmTools);
 
   const lpTabs = h('div', { class: 'lp-tabs' });
   const lpBody = h('div', { class: 'lp-body', id: 'left-panel' });

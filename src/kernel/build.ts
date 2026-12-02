@@ -45,7 +45,9 @@ export class FeatureError extends Error {}
 
 // Thin (wall) extrudes and revolves are not built yet; failing beats
 // silently making a solid where a wall was asked for.
-const THIN_UNSUPPORTED = tr("Thin features are not supported yet. Sketch the wall as two offset contours instead.");
+// Built lazily: this module is imported by the worker before the UI hands it
+// the interface language, so a constant read at import time would be wrong.
+const thinUnsupported = () => tr("Thin features are not supported yet. Sketch the wall as two offset contours instead.");
 
 interface NamedFace {
   shape: Sh;
@@ -963,7 +965,7 @@ export class ModelBuilder {
   }
 
   private applyExtrude(f: ExtrudeFeature, st: State) {
-    if (f.thin) throw new FeatureError(THIN_UNSUPPORTED);
+    if (f.thin) throw new FeatureError(thinUnsupported());
     const { regions, frame } = this.sketchRegions(f.sketch, st, f.contours);
     // Fusion: a negative distance extrudes the other way, so the sign of the
     // depth is one more way to reverse the direction.
@@ -1070,7 +1072,7 @@ export class ModelBuilder {
   }
 
   private applyRevolve(f: RevolveFeature, st: State) {
-    if (f.thin) throw new FeatureError(THIN_UNSUPPORTED);
+    if (f.thin) throw new FeatureError(thinUnsupported());
     const { regions, frame, sketch } = this.sketchRegions(f.sketch, st, f.contours);
     let axis: { p: Vec3; d: Vec3 };
     if (f.axis) axis = this.resolveAxis(f.axis, st);
@@ -1547,7 +1549,7 @@ export class ModelBuilder {
     return { outer: r.outer.segs, holes: r.holes.map((h) => h.segs), frame, extra: regions.length > 1 };
   }
 
-  private static readonly EXTRA_CONTOURS = tr("Only the first closed contour of each profile was used; the other contours were ignored");
+  private static get EXTRA_CONTOURS() { return tr("Only the first closed contour of each profile was used; the other contours were ignored"); }
 
   private applyLoft(f: LoftFeature, st: State) {
     if (f.profiles.length < 2) throw new FeatureError(tr("Select at least two profiles"));
@@ -2022,10 +2024,10 @@ export class ModelBuilder {
       // Inner loops of the profile are swept too and removed (a tube profile makes a pipe).
       for (const h of prof.holes) tool = cut(tool, R.genericSweep(this.loopWire(h, prof.frame), R.assembleWire(edges), { frenet: true }) as unknown as Sh);
     } catch {
-      throw new FeatureError(SWEEP_FAILED);
+      throw new FeatureError(sweepFailed());
     }
     // A path in the profile's plane sweeps a solid without volume.
-    if (isEmpty(tool) || flat(tool)) throw new FeatureError(SWEEP_FAILED);
+    if (isEmpty(tool) || flat(tool)) throw new FeatureError(sweepFailed());
     this.applyTool(f.id, st, tool, this.nameTool(f.id, tool, (_d, k) => `s${k}`), f.cut);
   }
 
@@ -2723,7 +2725,7 @@ const EXACT_SURFACES = new Set(['plane', 'cylinder', 'sphere']);
 /** Features whose tool body patterns and mirrors can copy. */
 const SEED_TYPES = new Set<Feature['type']>(['extrude', 'revolve', 'hole', 'loft', 'sweep', 'import', 'linearPattern', 'circularPattern', 'mirror']);
 
-const SWEEP_FAILED = tr("The sweep could not be created. The profile should start at the path and be roughly perpendicular to it.");
+const sweepFailed = () => tr("The sweep could not be created. The profile should start at the path and be roughly perpendicular to it.");
 
 /** True when a generated solid has no volume to speak of. */
 function flat(tool: Sh): boolean {

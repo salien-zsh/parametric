@@ -8,7 +8,7 @@ import { solidWorksToStep } from '../formats/sldprt';
 import { ModelBuilder, checkStep, errorText, isFatal } from './build';
 import { setOc } from './occ';
 import type { BuildResult, MeshData, WorkerRequest, WorkerResponse } from './protocol';
-import { tr } from '../i18n';
+import { setLang, tr } from '../i18n';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -20,7 +20,8 @@ const blobs: Record<string, string> = {};
 let sentMesh: MeshData | null = null;
 /** Set when the WebAssembly module aborts: its memory can no longer be trusted. */
 let aborted = false;
-const KERNEL_FAILED = tr("The geometry kernel failed");
+/** Read at reply time: the UI language arrives with the init message. */
+const kernelFailed = () => tr("The geometry kernel failed");
 
 function load(): Promise<void> {
   if (!ready) {
@@ -41,11 +42,13 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
   const msg = ev.data;
   // A result computed after the module aborted cannot be trusted either.
   const reply = (r: WorkerResponse, transfer: Transferable[] = []) =>
-    aborted ? self.postMessage({ id: r.id, ok: false, error: KERNEL_FAILED, fatal: true }) : self.postMessage(r, transfer);
+    aborted ? self.postMessage({ id: r.id, ok: false, error: kernelFailed(), fatal: true }) : self.postMessage(r, transfer);
   try {
     await load();
     switch (msg.type) {
       case 'init':
+        // The UI language lives in localStorage, which a worker cannot read.
+        setLang(msg.lang);
         reply({ id: msg.id, ok: true, result: true });
         return;
       case 'reset':

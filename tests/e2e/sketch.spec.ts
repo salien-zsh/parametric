@@ -631,7 +631,8 @@ test.describe('sketching', () => {
       return { sketch: JSON.stringify(app.sketchEditor!.sketch), undo: app.store.undoLabel };
     });
     await page.locator('[data-cmd="mirrorEntities"]').first().click();
-    await expect(page.getByText('Choose a mirror axis with distinct endpoints.', { exact: true })).toBeVisible();
+    // The message is also echoed into the aria live region; assert on the toast.
+    await expect(page.getByRole('region', { name: 'Notifications' }).getByText('Choose a mirror axis with distinct endpoints.', { exact: true })).toBeVisible();
     const after = await page.evaluate(() => {
       const app = (window as unknown as { __parametric: import('../../src/app/app').App }).__parametric;
       return { sketch: JSON.stringify(app.sketchEditor!.sketch), undo: app.store.undoLabel };
@@ -1387,7 +1388,8 @@ for (const splineFirst of [false, true]) test(`Smart Dimension rejects spline cu
     return { constraints: a.sketchEditor!.sketch.constraints, canRedo: a.store.canRedo };
   });
   expect(await state()).toEqual({ constraints: [], canRedo: true });
-  await expect(page.getByText('These entities cannot be dimensioned together. Select one or two lines, points, circles or arcs.', { exact: true })).toBeVisible();
+  // The message is also echoed into the aria live region, so look for the toast itself.
+  await expect(page.getByRole('region', { name: 'Notifications' }).getByText('These entities cannot be dimensioned together. Select one or two lines, points, circles or arcs.', { exact: true })).toBeVisible();
   // Retry with the spline's points without restarting the tool.
   await click([20, 30]);
   await click([40, 30]);

@@ -303,7 +303,10 @@ export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
     this.profileSketchBox = sketch;
     const endOpts = [{ value: 'blind' as const, label: tr("Blind") }, { value: 'throughAll' as const, label: tr("Through All") }, { value: 'midPlane' as const, label: tr("Mid Plane") }, { value: 'toObject' as const, label: tr("To Face") }];
     // A negative depth is Fusion's other way round, so the field takes a sign.
-    const depth = numberField({ label: tr("Depth"), icon: 'ruler', value: f.depth, kind: 'length', ctx, onChange: (v) => { f.depth = this.depthValue(v); this.syncDepth(); this.changed(); } });
+    // Typed values are kept exactly as entered; only arrow drags are rounded
+    // to a thousandth (see canvasValue), so accepting a displayed 30.123 does
+    // not silently replace 30.123456789.
+    const depth = numberField({ label: tr("Depth"), icon: 'ruler', value: f.depth, kind: 'length', ctx, onChange: (v) => { f.depth = v; this.syncDepth(); this.changed(); } });
     this.depthField = depth;
     depth.hidden = f.end !== 'blind';
     const toFaceBox = new SelectionBox(this, tr("To face"), { face: true }, toFace(this.app), (items) => {

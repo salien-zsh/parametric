@@ -12,7 +12,7 @@ import type { Id } from '../model/types';
 import type {
   BuildRequest, BuildResult, InterferenceHit, MassProperties, MeasureResult, MeasureTarget, ProjectionRequest, ProjectionResult, WorkerRequest, WorkerResponse,
 } from './protocol';
-import { tr } from '../i18n';
+import { getLang, tr } from '../i18n';
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 type Call = Pending & { at: number; type: WorkerRequest['type'] };
@@ -63,7 +63,7 @@ export class KernelClient {
     // restart from stallMs on, so only give up on our own much later.
     this.hangMs = opts.hangMs ?? 10 * 60_000;
     this.spawn();
-    this.ready = this.call({ type: 'init' }).then(() => { this.started = true; });
+    this.ready = this.call({ type: 'init', lang: getLang() }).then(() => { this.started = true; });
   }
 
   private spawn() {
@@ -111,7 +111,7 @@ export class KernelClient {
     const calls = [...this.pending.values()];
     this.pending.clear();
     this.spawn();
-    this.call({ type: 'init' }).catch(() => undefined);
+    this.call({ type: 'init', lang: getLang() }).catch(() => undefined);
     for (const p of calls) p.reject(err);
     this.checkStall();
     this.onRestart(reason, building);

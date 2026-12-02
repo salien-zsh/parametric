@@ -219,7 +219,7 @@ a.icon-btn { text-decoration: none; }
 /* ---------- Command manager ---------- */
 .cm { background: var(--chrome); border-bottom: 1px solid var(--border); min-width: 0; }
 .cm-tools {
-  display: flex; align-items: stretch; gap: 0; padding: 4px 6px 2px; overflow-x: auto; overflow-y: hidden; min-height: 86px;
+  display: flex; align-items: stretch; gap: 0; padding: 4px 6px 1px; overflow-x: auto; overflow-y: hidden; min-height: 82px;
   scrollbar-width: none;
 }
 .cm-tools::-webkit-scrollbar { display: none; }
@@ -265,7 +265,7 @@ a.icon-btn { text-decoration: none; }
 .vc-face.on { background: color-mix(in srgb, var(--accent) 28%, var(--panel)); color: var(--text); border-color: var(--accent); }
 .vc-home { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; border: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--text-2); }
 .vc-home:hover { background: var(--hover); color: var(--text); }
-.panel-layer .pm-actions .ok { background: var(--accent); color: #fff; border-color: var(--accent); }
+.panel-layer .pm-actions .ok { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .panel-layer .pm-actions .cancel { background: transparent; color: var(--text-2); }
 .panel-layer .pm-actions .icon-btn:hover { filter: brightness(1.05); }
 .panel-layer .pm > .pm-msg { order: 1; margin: 8px 12px 0; }
@@ -298,8 +298,14 @@ a.icon-btn { text-decoration: none; }
 .panel-layer .pm .spin .spin-btns { border: 0; border-left: 1px solid var(--border); border-radius: 0 4px 4px 0; background: var(--panel-2); width: 16px; }
 .panel-layer .pm .spin .spin-btns button { background: transparent; color: var(--text-3); width: 16px; }
 .panel-layer .pm .spin .spin-btns button:hover { background: var(--hover); color: var(--text); }
+/* The fx link is a small tail on the field in every pane, not only the
+   floating dialog: in the left PropertyManager tab it used to stretch over
+   the value box and its steppers. */
+.pm .fx-select,
 .panel-layer .pm .fx-select { width: 44px; flex: 0 0 44px; background: transparent; border-color: transparent; color: var(--text-3); font-size: var(--fs-xs); padding: 0 2px; cursor: pointer; }
+.pm .fx-select:hover,
 .panel-layer .pm .fx-select:hover { background: var(--hover); border-color: transparent; color: var(--text); }
+.pm .fx-select option,
 .panel-layer .pm .fx-select option { color: var(--text); background: var(--panel); }
 .panel-layer .pm .selbox { min-height: 46px; border-radius: 4px; background: var(--panel-2); border-color: var(--border); }
 .panel-layer .pm .selbox.active { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent); }
@@ -310,10 +316,10 @@ a.icon-btn { text-decoration: none; }
   .panel-layer { display: none !important; }
 }
 
-.cm-grp { display: flex; flex-direction: column; flex: none; padding: 0 4px; border-right: 1px solid var(--border); }
+.cm-grp { display: flex; flex-direction: column; flex: none; padding: 0 3px; border-right: 1px solid var(--border); }
 .cm-grp:last-child { border-right: 0; }
 .cm-group { display: flex; align-items: stretch; gap: 1px; flex: 1; }
-.cm-grp-label { font-size: 11px; line-height: 1; color: var(--text-3); text-align: center; padding: 2px 0 3px; white-space: nowrap; }
+.cm-grp-label { font-size: 10.5px; line-height: 1; color: var(--text-3); text-align: center; padding: 1px 0 2px; white-space: nowrap; }
 .cm-stack { display: flex; flex-direction: column; justify-content: center; gap: 1px; }
 @media (min-width: 761px) {
   /* Narrow windows: constraint buttons keep their icons; tooltips name them. */
@@ -323,8 +329,8 @@ a.icon-btn { text-decoration: none; }
   }
 }
 .tool {
-  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px;
-  min-width: 52px; max-width: 78px; padding: 4px 4px 3px; background: none; border: 1px solid transparent;
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px;
+  min-width: 50px; max-width: 74px; padding: 3px 3px 2px; background: none; border: 1px solid transparent;
   border-radius: var(--radius-sm); color: var(--text); font-size: var(--fs-xs); line-height: 1.15; text-align: center;
 }
 .tool .lbl { white-space: normal; overflow-wrap: anywhere; }
@@ -341,14 +347,25 @@ a.icon-btn { text-decoration: none; }
   display: grid; place-items: center; border-radius: 0 0 var(--radius-sm) var(--radius-sm);
 }
 .tool-caret:hover { background: var(--active); color: var(--text); }
-.cm-tabs { display: flex; gap: 0; padding: 0 6px; overflow-x: auto; scrollbar-width: none; }
+/* A one-line row tool has no room under the label for the split-button strip;
+   keep the caret a small chevron at the end so the label itself stays clickable. */
+.tool-split.row > .tool.row { padding-bottom: 2px; padding-right: 15px; }
+.tool-split.row .tool-caret { left: auto; right: 1px; bottom: 3px; width: 12px; height: 12px; }
+/* The tab strip sits above the tools, as in SolidWorks: a thin band of tabs
+   that names the groups below it, with the active tab reading as a chip. */
+.cm-tabs {
+  display: flex; align-items: center; gap: 2px; padding: 4px 8px; min-height: 32px;
+  border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none;
+}
 .cm-tabs::-webkit-scrollbar { display: none; }
 .cm-tabs [role='tab'] {
-  background: none; border: 1px solid transparent; border-bottom: 0; padding: 3px 12px 4px; font-size: var(--fs-sm); color: var(--text-2);
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0; margin-top: 1px; white-space: nowrap;
+  background: none; border: 1px solid transparent; padding: 0 11px; height: 24px;
+  font-size: var(--fs-sm); color: var(--text-2); border-radius: var(--radius-sm); white-space: nowrap;
 }
 .cm-tabs [role='tab']:hover { color: var(--text); background: var(--hover); }
-.cm-tabs [role='tab'][aria-selected='true'] { background: var(--panel); border-color: var(--border); color: var(--text); font-weight: 600; position: relative; top: 1px; }
+.cm-tabs [role='tab'][aria-selected='true'] {
+  background: var(--panel); border-color: var(--accent-border); color: var(--accent-on-weak); font-weight: 600;
+}
 
 /* ---------- Workspace ---------- */
 .workspace { display: flex; min-height: 0; min-width: 0; position: relative; }
@@ -357,22 +374,26 @@ a.icon-btn { text-decoration: none; }
   background: var(--panel); border-right: 1px solid var(--border); min-height: 0;
 }
 .lp-tabs { display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--border); flex: none; }
-.lp-tabs [role='tab'] { width: 34px; height: 28px; display: grid; place-items: center; border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--text-2); }
-.lp-tabs [role='tab'][aria-selected='true'] { background: var(--accent-weak); border-color: var(--accent-border); color: var(--accent); }
+.lp-tabs [role='tab'] {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; max-width: 150px;
+  border: 1px solid transparent; border-radius: var(--radius-sm); background: none; color: var(--text-2); font-size: var(--fs-xs);
+}
+.lp-tabs [role='tab'] .lp-tab-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-tabs [role='tab'][aria-selected='true'] { background: var(--accent-weak); border-color: var(--accent-border); color: var(--accent-on-weak); }
 .lp-tabs [role='tab']:hover { background: var(--hover); }
 .lp-tabs .grow { flex: 1; }
-.lp-tablist { display: flex; gap: 2px; }
+.lp-tablist { display: flex; gap: 2px; min-width: 0; }
 .lp-body { flex: 1; min-height: 0; overflow: auto; position: relative; }
 .splitter { width: 5px; margin-left: -3px; margin-right: -2px; cursor: col-resize; z-index: 5; flex: none; position: relative; touch-action: none; }
 .splitter:hover, .splitter.dragging { background: var(--accent-border); }
 
 /* ---------- Feature tree ---------- */
 .tree { padding: 4px 0 24px; outline: none; }
-.tree-filter { display: flex; align-items: center; gap: 6px; margin: 4px 8px 6px; padding: 0 8px; height: 26px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); }
+.tree-filter { display: flex; align-items: center; gap: 6px; margin: 4px 8px 4px; padding: 0 8px; height: 24px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); }
 .tree-filter input { flex: 1; border: 0; background: none; min-width: 0; font-size: var(--fs-sm); }
 .tree-filter .icon { color: var(--text-3); }
 .ti {
-  display: flex; align-items: center; gap: 5px; height: 24px; padding-right: 8px; cursor: default; white-space: nowrap; position: relative;
+  display: flex; align-items: center; gap: 5px; height: 22px; padding-right: 8px; cursor: default; white-space: nowrap; position: relative;
   border: 1px solid transparent;
 }
 .ti:hover { background: var(--hover); }
@@ -871,7 +892,7 @@ a.icon-btn { text-decoration: none; }
 @media (min-width: 761px) and (max-width: 980px) {
   /* The task pane overlays the graphics area: OK/Cancel move out from under it. */
   .workspace:has(> .taskpane > .tp-panel:not([hidden])) .confirm-corner { right: calc(280px + 10px); }
-  .workspace:has(> .taskpane > .tp-panel.wide:not([hidden])) .confirm-corner { right: calc(min(380px, 100vw - var(--taskpane-w) - 12px) + 10px); }
+  .workspace:has(> .taskpane > .tp-panel.wide:not([hidden])) .confirm-corner { right: calc(min(320px, 100vw - var(--taskpane-w) - 12px) + 10px); }
 }
 @media (max-width: 760px) {
   :root { --titlebar-h: 46px; --status-h: 28px; }

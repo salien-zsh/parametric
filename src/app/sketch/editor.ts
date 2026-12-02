@@ -885,6 +885,16 @@ export class SketchEditor implements ViewportTool {
       h('div', { class: 'row' }, h('span', { class: 'field-label' }, tr("Parameter")), parameter),
       input, err);
     refreshParameter();
+    // Esc has to reach the box from any of its controls: Tab can move focus
+    // onto the Apply/Cancel icons, and an Escape there used to fall through to
+    // the sketch and leave the box (with its live preview) open.
+    box.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      cancel();
+    });
     this.app.viewport.root.append(box);
     this.modify = box;
     this.modifyValid = ownsDimension;

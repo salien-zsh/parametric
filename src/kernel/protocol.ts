@@ -3,6 +3,7 @@
 
 import type { Frame, Vec3 } from '../math/vec';
 import type { ComponentTransform, Feature, Id, SkEntity } from '../model/types';
+import type { Lang } from '../i18n';
 
 /** Features with every Param already evaluated to a number. */
 export type ResolvedFeature = Feature;
@@ -171,7 +172,8 @@ export interface ProjectionResult {
 }
 
 export type WorkerRequest =
-  | { id: number; type: 'init' }
+  /** `lang` carries the UI language: a worker has no localStorage to read it from. */
+  | { id: number; type: 'init'; lang: Lang }
   | { id: number; type: 'reset' }
   /**
    * req.blobs holds only file data the worker does not have yet; `blobs`
