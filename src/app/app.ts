@@ -1747,9 +1747,15 @@ export class App {
     this.selection.revalidate(res.faces, res.edges);
     this.panel?.onBuild(res);
     if (this.panel) { this.syncCanvasValue(); this.refreshProfileBadges(); }
-    if (this.panel && res.previewError) this.panel.setMessage('error', res.previewError);
-    else if (this.panel && res.previewWarning) this.panel.setMessage('warn', res.previewWarning);
-    else if (this.panel && !res.previewError) this.panel.setMessage(null);
+    // A dialog opened to pick a profile from the canvas has nothing to build
+    // yet, so the kernel's "sketch is missing" is not an error to show.
+    const awaitingProfile = this.panel && (this.panel.preview() as { sketch?: string } | null)?.sketch === '';
+    if (this.panel) {
+      if (awaitingProfile) this.panel.setMessage(null);
+      else if (res.previewError) this.panel.setMessage('error', res.previewError);
+      else if (res.previewWarning) this.panel.setMessage('warn', res.previewWarning);
+      else this.panel.setMessage(null);
+    }
     this.shell.statusRebuild.textContent = `${Math.round(res.ms)} ms`;
     this.shell.statusRebuild.title = `Rebuild took ${Math.round(res.ms)} ms (${Math.round(ms)} ms including transfer)`;
     this.viewport.refreshStates();
@@ -1966,6 +1972,8 @@ export class App {
   }
 
   onViewportContextMenu(e: VPEvent, cx: number, cy: number) {
+    // Fusion: a right-click cancels the sketch tool that is drawing.
+    if (this.sketchEditor?.tool) { this.sketchEditor.setTool(null); return; }
     // Fusion: a right-click while a command dialog is open confirms the command.
     if (this.panel && this.panel.confirm) { void this.closePanel(true); return; }
     const raw = this.viewport.pickItem(e.x, e.y, this.pickFilter());

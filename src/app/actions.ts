@@ -12,6 +12,7 @@ import { setThemeChoice, getThemeChoice } from '../platform/theme';
 import type { MenuItem } from '../ui/menu';
 import { showDialog, toast } from '../ui/overlay';
 import { REPO_URL, type RibbonTab } from './shell';
+import { sketchIds } from './profile';
 import type { App, AppHooks } from './app';
 import type { Command } from './commands';
 import { panelFor, startFeature } from './panels';
@@ -82,7 +83,9 @@ export function registerCommands(app: App, files: FileOps) {
         app.exitSketch(true);
         app.selection.set([{ kind: 'feature', id }]);
       }
-      const needsSketch = (type === 'extrude' || type === 'revolve') && !hasUsableSketch(app);
+      // Fusion opens the dialog and lets the profile come from the canvas. Only
+      // a part with no visible sketch at all starts with a sketch first.
+      const needsSketch = (type === 'extrude' || type === 'revolve') && !hasUsableSketch(app) && sketchIds(app).length === 0;
       if (needsSketch) {
         // No profile yet: sketch first, then continue with this command.
         app.pendingAfterSketch = opts.cut ? `${type}Cut` : type;

@@ -61,3 +61,56 @@ test('a profile starts from a canvas click and a right-click confirms', async ({
   await expect(page.getByRole('treeitem', { name: 'Extrude1' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('a right-click drops the sketch tool that is drawing', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.getByRole('treeitem', { name: 'Front Plane' }).click();
+  await page.getByRole('tab', { name: 'Sketch' }).click();
+  await page.locator('[data-cmd="sketch"]').first().click();
+  await page.locator('[data-cmd="tool:line"]').first().click();
+  const lineTool = page.locator('[data-cmd="tool:line"]').first();
+  await expect(lineTool).toHaveAttribute('aria-pressed', 'true');
+
+  const at = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    const r = a.viewport.canvas.getBoundingClientRect();
+    const [x, y] = a.viewport.project([0, 0, 0]);
+    return [r.left + x + 60, r.top + y + 40];
+  });
+  await page.mouse.click(at[0], at[1], { button: 'right' });
+  await expect(lineTool).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.locator('span.msg')).toContainText('Select sketch entities');
+  expect(errors).toEqual([]);
+});
+
+test('a spent sketch still opens Extrude with an empty profile', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  // One sketch, already used by an extrusion, and left visible.
+  await page.evaluate(async () => {
+    const a = (window as unknown as W).__parametric;
+    const ents: SkEntity[] = [
+      ...[[-40, -40], [40, -40], [40, 40], [-40, 40]].map(([x, y], i) => ({ id: `p${i}`, t: 'point' as const, x, y })),
+      ...[[0, 1], [1, 2], [2, 3], [3, 0]].map(([i, j], k) => ({ id: `l${k}`, t: 'line' as const, a: `p${i}`, b: `p${j}` })),
+    ];
+    a.store.change('Plate', (d) => {
+      d.features.push({ id: 's1', name: 'Sketch1', type: 'sketch', plane: { kind: 'base', plane: 'top' }, constraints: [], entities: ents, hidden: false });
+      d.features.push({ id: 'e1', name: 'Extrude1', type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: 20, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null });
+    });
+    await a.whenBuilt();
+    a.viewport.zoomToFit();
+  });
+  await waitForFeature(page, 'Extrude1');
+
+  await page.getByRole('tab', { name: 'Solid' }).click();
+  await page.locator('[data-cmd="extrude"]').first().click();
+  // No usable sketch: the dialog opens rather than starting a new sketch.
+  await expect(page.getByRole('heading', { name: 'Extrude' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Profile sketch', exact: true })).toContainText('Select a sketch, or a profile region in the canvas');
+  // An unset profile is a waiting state, not a fault.
+  await expect(page.locator('.panel-layer .pm .pm-msg.error')).toHaveCount(0);
+  await expect(page.locator('.panel-layer .pm')).toBeVisible();
+  expect(errors).toEqual([]);
+});
