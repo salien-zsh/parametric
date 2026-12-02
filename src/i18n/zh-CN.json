@@ -2422,5 +2422,6 @@
   "Named Views": "命名视图",
   "Home": "主页",
   "Bodies": "实体",
-  "Body": "实体"
+  "Body": "实体",
+  "Click a closed region in the canvas to add or remove it.": "在画布中单击封闭区域可添加或取消该轮廓。"
 }

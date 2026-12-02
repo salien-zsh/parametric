@@ -13,7 +13,7 @@ import { BaseFeaturePanel } from './pm';
 import { BevelGearPanel, SpurGearPanel, SprocketPanel, SyncBeltPanel, VBeltPanel, WormGearPanel } from './panels-pt';
 import { formatNumber } from '../model/units';
 import { ORIGIN_ID, SketchIndex, sketchBounds } from '../sketch/geom';
-import { buildProfiles, inRegion } from '../sketch/profiles';
+import { buildProfiles, inRegion, type Region } from '../sketch/profiles';
 import type {
   AxisFeature, AxisKind, AxisRef, BaseFlangeFeature, ChamferFeature, CoilFeature, EdgeFlangeFeature, FlatPatternFeature, MoveBodyFeature, OffsetFaceFeature, RibFeature, ScaleBodyFeature, SplitBodyFeature, ThreadFeature, CircularPatternFeature, DraftFeature, EdgeRef, ExtrudeFeature, FaceRef, Feature, FilletFeature,
   HoleFeature, HoleKind, Id, LinearPatternFeature, LoftFeature, MirrorFeature, PatternDir, PlaneFeature, PlaneKind, PlaneRef, PointFeature, PointKind, RevolveFeature,
@@ -156,34 +156,92 @@ abstract class FeaturePanel<T extends Feature> extends BaseFeaturePanel<T> {
 
 // ---------- extrude ----------
 
-/** Fusion-style profile picking: one checkbox per closed region of the sketch. */
-function profilesField(app: App, f: { sketch: string; contours?: Vec2[] }, changed: () => void): HTMLElement | null {
+/**
+ * Fusion/SolidCraft profile picking: one checkbox per closed region of the
+ * sketch, and a click inside a region in the canvas toggles the same list.
+ * The smallest region under the point wins, so a profile with a hole answers
+ * for itself and not for the surface around it.
+ */
+export class ProfilePicker {
+  readonly el: HTMLElement;
+  private regions: Region[];
+  private selected = new Set<number>();
+  private rows: HTMLInputElement[] = [];
+
+  constructor(private state: { sketch: string; contours?: Vec2[] }, private changed: () => void, regions: Region[]) {
+    this.regions = regions;
+    regions.forEach((r, i) => { if (!state.contours || state.contours.some((p) => inRegion(p, r))) this.selected.add(i); });
+    const rows = regions.map((_, i) => checkbox(tr("Profile {0}", [String(i + 1)]), this.selected.has(i), (v) => {
+      if (v) this.selected.add(i); else this.selected.delete(i);
+      this.sync();
+    }));
+    this.rows = rows.map((r) => r.querySelector<HTMLInputElement>('input')!);
+    this.el = h(
+      'div',
+      { class: 'profiles' },
+      h('div', { class: 'selbox', role: 'group', 'aria-label': tr("Profiles") }, ...rows),
+      h('div', { class: 'pm-note' }, tr("Click a closed region in the canvas to add or remove it.")),
+    );
+  }
+
+  /** Toggles the closed region under a sketch-plane point; true when one was hit. */
+  toggleAt(p: Vec2): boolean {
+    let hit = -1;
+    let area = Infinity;
+    for (let i = 0; i < this.regions.length; i++) {
+      const r = this.regions[i];
+      if (!inRegion(p, r)) continue;
+      const a = Math.abs(r.outer.area);
+      if (a < area) { area = a; hit = i; }
+    }
+    if (hit < 0) return false;
+    // An empty selection reads as "every region" to the kernel, so the canvas
+    // never clears the last profile: the checkboxes remain the explicit way.
+    if (this.selected.has(hit) && this.selected.size === 1) return true;
+    if (this.selected.has(hit)) this.selected.delete(hit); else this.selected.add(hit);
+    this.sync();
+    return true;
+  }
+
+  private sync() {
+    // No contours means every profile, which keeps the feature following edits.
+    this.state.contours = this.selected.size === this.regions.length ? undefined : [...this.selected].sort((a, b) => a - b).map((i) => this.regions[i].sample);
+    this.rows.forEach((cb, i) => { cb.checked = this.selected.has(i); });
+    this.changed();
+  }
+}
+
+/** The checklist plus the canvas hint, or null when the sketch has no region. */
+function profilesField(app: App, f: { sketch: string; contours?: Vec2[] }, changed: () => void): ProfilePicker | null {
   const sk = app.store.feature(f.sketch);
   if (sk?.type !== 'sketch') return null;
-  let regions;
+  let regions: Region[];
   try { regions = buildProfiles(sk.entities).regions; } catch { return null; }
   if (!regions.length) return null;
-  const selected = new Set<number>();
-  regions.forEach((r, i) => { if (!f.contours || f.contours.some((p) => inRegion(p, r))) selected.add(i); });
-  const sync = () => {
-    // No contours means every profile, which keeps the feature following edits.
-    f.contours = selected.size === regions.length ? undefined : [...selected].sort((a, b) => a - b).map((i) => regions[i].sample);
-    changed();
-  };
-  const rows = regions.map((_, i) => checkbox(tr("Profile {0}", [String(i + 1)]), selected.has(i), (v) => {
-    if (v) selected.add(i); else selected.delete(i);
-    sync();
-  }));
-  return h('div', { class: 'selbox', role: 'group', 'aria-label': tr("Profiles") }, ...rows);
+  return new ProfilePicker(f, changed, regions);
+}
+
+/** Maps a canvas pixel onto the sketch plane and toggles the region found there. */
+function pickSketchRegion(app: App, sketchId: Id, x: number, y: number, picker: ProfilePicker): boolean {
+  const sk = app.store.feature(sketchId);
+  if (sk?.type !== 'sketch') return false;
+  const frame = app.frameOfSketch(sk) ?? app.frames[sketchId] ?? null;
+  if (!frame) return false;
+  const p = app.viewport.planePoint(frame, x, y);
+  if (!p) return false;
+  return picker.toggleAt(p);
 }
 
 export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
   helpText = '';
   private depthField: HTMLElement | null = null;
+  private profiles: ProfilePicker | null = null;
+  private profileSketchBox: SelectionBox | null = null;
   render(): HTMLElement[] {
     const f = this.f;
     const ctx = this.ctx();
     const sketch = this.sketchBox(tr("Profile sketch"), () => f.sketch, (id) => { f.sketch = id ?? ''; });
+    this.profileSketchBox = sketch;
     const endOpts = [{ value: 'blind' as const, label: tr("Blind") }, { value: 'throughAll' as const, label: tr("Through All") }, { value: 'midPlane' as const, label: tr("Mid Plane") }, { value: 'toObject' as const, label: tr("To Face") }];
     const depth = numberField({ label: tr("Depth"), icon: 'ruler', value: f.depth, kind: 'length', ctx, min: 1e-6, onChange: (v) => { f.depth = v; this.syncDepth(); this.changed(); } });
     this.depthField = depth;
@@ -239,7 +297,14 @@ export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
     ]);
     dir2sec.hidden = !f.dir2 || f.end === 'midPlane';
     const profiles = profilesField(this.app, f, () => this.changed());
-    return [section(tr("Profile"), profiles ? [sketch.el, profiles] : [sketch.el]), dir1, dir2sec];
+    this.profiles = profiles;
+    return [section(tr("Profile"), profiles ? [sketch.el, profiles.el] : [sketch.el]), dir1, dir2sec];
+  }
+
+  /** Clicking a closed sketch region in the canvas toggles that profile. */
+  pickRegion(x: number, y: number): boolean {
+    if (!this.profiles || (this.activeBox && this.activeBox !== this.profileSketchBox)) return false;
+    return pickSketchRegion(this.app, this.f.sketch, x, y, this.profiles);
   }
 
   protected validate() {
@@ -313,17 +378,21 @@ export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
 
 export class RevolvePanel extends FeaturePanel<RevolveFeature> {
   private angleField: HTMLElement | null = null;
+  private profiles: ProfilePicker | null = null;
+  private profileSketchBox: SelectionBox | null = null;
   render(): HTMLElement[] {
     const f = this.f;
     const ctx = this.ctx();
     const sketch = this.sketchBox(tr("Profile sketch"), () => f.sketch, (id) => { f.sketch = id ?? ''; });
+    this.profileSketchBox = sketch;
     const axis = new SelectionBox(this, tr("Axis of revolution"), { edge: true, face: true }, toAxis(this.app), (items) => { f.axis = (items[0]?.data as AxisRef) ?? null; this.changed(); }, { single: true, placeholder: tr("Uses the sketch centerline (or pick an edge)"), icon: 'axis' });
     if (f.axis) axis.setItems([{ item: axisItem(this.app, f.axis), data: f.axis, label: axisLabel(this.app, f.axis) }]);
     const angle = numberField({ label: tr("Angle"), icon: 'revolve', value: f.angle, kind: 'angle', ctx, min: 1e-6, onChange: (v) => { f.angle = v; this.syncAngle(); this.changed(); } });
     this.angleField = angle;
     const profiles = profilesField(this.app, f, () => this.changed());
+    this.profiles = profiles;
     return [
-      section(tr("Profile"), profiles ? [sketch.el, profiles] : [sketch.el]),
+      section(tr("Profile"), profiles ? [sketch.el, profiles.el] : [sketch.el]),
       section(tr("Axis"), [axis.el]),
       section(tr("Direction 1"), [
         h('div', { class: 'row' }, flipButton(tr("Reverse direction"), f.flip, (v) => { f.flip = v; this.changed(); }), h('div', { class: 'grow' },
@@ -336,6 +405,12 @@ export class RevolvePanel extends FeaturePanel<RevolveFeature> {
 
   protected validate() {
     return this.f.sketch ? null : tr("Select a sketch to revolve");
+  }
+
+  /** Clicking a closed sketch region in the canvas toggles that profile. */
+  pickRegion(x: number, y: number): boolean {
+    if (!this.profiles || (this.activeBox && this.activeBox !== this.profileSketchBox)) return false;
+    return pickSketchRegion(this.app, this.f.sketch, x, y, this.profiles);
   }
 
   private angleNumber(): number {

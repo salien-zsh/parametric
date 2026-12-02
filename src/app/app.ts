@@ -1894,6 +1894,7 @@ export class App {
     const item = this.viewport.pickItem(e.x, e.y, this.pickFilter());
     this.rememberAssemblyPick(item);
     if (this.panel) {
+      if (this.panel.pickRegion(e.x, e.y)) return;
       if (item && this.panel.onPick(item, e.shift || e.ctrl)) { this.viewport.refreshStates(); return; }
       if (!item) return;
     }

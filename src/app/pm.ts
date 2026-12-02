@@ -110,6 +110,14 @@ export abstract class PropertyPanel {
     return this.activeBox.toggle(item, additive);
   }
 
+  /**
+   * A click in the canvas that toggles a closed sketch region (profile picking,
+   * as Fusion and SolidCraft do). Return true when the click was consumed.
+   */
+  pickRegion(_x: number, _y: number): boolean {
+    return false;
+  }
+
   onBuild(_res: BuildResult): void {}
 
   /** Called when the panel is removed. */
