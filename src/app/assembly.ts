@@ -45,6 +45,7 @@ export class AssemblyComponentPanel extends PropertyPanel {
   private name: string;
   private visible: boolean;
   private fixed: boolean;
+  private configuration: Id | null;
   private readonly original: string;
 
   constructor(private app: App, private componentId: Id) {
@@ -56,7 +57,8 @@ export class AssemblyComponentPanel extends PropertyPanel {
     this.name = component.name;
     this.visible = component.visible;
     this.fixed = component.fixed === true;
-    this.original = JSON.stringify([this.name, this.draft, this.visible, this.fixed]);
+    this.configuration = component.configuration ?? null;
+    this.original = JSON.stringify([this.name, this.draft, this.visible, this.fixed, this.configuration]);
   }
 
   private changed() {
@@ -111,6 +113,18 @@ export class AssemblyComponentPanel extends PropertyPanel {
       this.fixed = checked;
       this.changed();
     });
+    const configs = this.app.component(this.componentId)?.part.configurations ?? [];
+    const configuration = configs.length
+      ? section(tr("Configuration"), [
+        selectField(
+          tr("Component configuration"),
+          this.configuration ?? '',
+          [{ value: '', label: tr("Base configuration") }, ...configs.map((c) => ({ value: c.id, label: c.name }))],
+          (value) => { this.configuration = value || null; this.changed(); },
+        ),
+        h('p', { class: 'field-label' }, tr("This occurrence uses the chosen configuration; other occurrences of the same part are not affected.")),
+      ])
+      : null;
     return [
       section(tr("Component"), [
         h('div', { class: 'field-label' }, tr("Component name")),
@@ -118,13 +132,14 @@ export class AssemblyComponentPanel extends PropertyPanel {
         visibility,
         fixed,
       ]),
+      ...(configuration ? [configuration] : []),
       section(tr("Position"), [position(0), position(1), position(2)]),
       section(tr("Rotation"), [rotation(0), rotation(1), rotation(2), reset]),
     ];
   }
 
   get edited(): boolean {
-    return this.original !== JSON.stringify([this.name, this.draft, this.visible, this.fixed]);
+    return this.original !== JSON.stringify([this.name, this.draft, this.visible, this.fixed, this.configuration]);
   }
 
   ok(): boolean {
@@ -137,6 +152,7 @@ export class AssemblyComponentPanel extends PropertyPanel {
       transform: cloneTransform(this.draft),
       visible: this.visible,
       fixed: this.fixed,
+      configuration: this.configuration,
     });
     return true;
   }

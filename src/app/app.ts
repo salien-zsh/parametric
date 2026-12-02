@@ -925,7 +925,10 @@ export class App {
             walk(part.components ?? [], transform, instanceId, part.componentPatterns ?? [], null);
             return;
           }
-          const partStore = new DocStore(part);
+          const activeConfig = component.configuration && part.configurations?.some((c) => c.id === component.configuration)
+            ? component.configuration
+            : null;
+          const partStore = new DocStore(activeConfig ? { ...part, activeConfiguration: activeConfig } : part);
           const partResolved = partStore.resolve();
           out.push({
             id: instanceId,
@@ -1164,11 +1167,18 @@ export class App {
     void import('./assembly').then(({ AssemblyJointPanel }) => this.openPanel(new AssemblyJointPanel(this, joint)));
   }
 
-  updateComponent(id: Id, patch: { name?: string; transform?: ComponentTransform; visible?: boolean; fixed?: boolean }) {
-    this.store.change(patch.name ? tr("Rename component") : tr("Move component"), (doc) => {
+  updateComponent(id: Id, patch: { name?: string; transform?: ComponentTransform; visible?: boolean; fixed?: boolean; configuration?: Id | null }) {
+    const label = patch.name !== undefined ? tr("Rename component")
+      : patch.configuration !== undefined ? tr("Change component configuration")
+        : tr("Move component");
+    this.store.change(label, (doc) => {
       const component = doc.components?.find((c) => c.id === id);
       if (!component) return;
       if (patch.name !== undefined) component.name = patch.name;
+      if (patch.configuration !== undefined) {
+        if (patch.configuration) component.configuration = patch.configuration;
+        else delete component.configuration;
+      }
       if (patch.transform) {
         const delta: [number, number, number] = [
           patch.transform.position[0] - component.transform.position[0],
@@ -1288,7 +1298,11 @@ export class App {
   replaceComponentPart(id: Id, part: PartDocument) {
     this.store.change(tr("Replace component"), (doc) => {
       const component = doc.components?.find((c) => c.id === id);
-      if (component) component.part = part;
+      if (!component) return;
+      component.part = part;
+      if (component.configuration && !part.configurations?.some((c) => c.id === component.configuration)) {
+        delete component.configuration;
+      }
     });
   }
 

@@ -185,6 +185,9 @@ export function parseDocument(text: string): PartDocument {
         transform: normalizeTransform(rawComponent.transform),
         visible: typeof rawComponent.visible === 'boolean' ? rawComponent.visible : true,
         fixed: rawComponent.fixed === true,
+        configuration: typeof rawComponent.configuration === 'string' && part.configurations?.some((c) => c.id === rawComponent.configuration)
+          ? rawComponent.configuration
+          : null,
         ...(rawComponent.suppressed === true ? { suppressed: true } : {}),
       };
       return component;

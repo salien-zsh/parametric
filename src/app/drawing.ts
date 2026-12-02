@@ -341,12 +341,14 @@ export class DrawingWorkspace {
     for (const component of doc.components ?? []) {
       if (!component.visible || component.suppressed) continue;
       const material = component.part.material?.name ?? tr("Not specified");
-      const key = JSON.stringify([component.part.name, material]);
+      const configuration = component.configuration ? component.part.configurations?.find((c) => c.id === component.configuration) : null;
+      const partName = configuration ? `${component.part.name} (${configuration.name})` : component.part.name;
+      const key = JSON.stringify([partName, material]);
       // Pattern copies count towards the quantity, like separate instances.
       const copies = componentInstanceCount(doc.componentPatterns, component.id);
       const row = groups.get(key);
       if (row) { row.components.push(component.id); row.quantity += copies; }
-      else groups.set(key, { part: component.part.name, material, components: [component.id], quantity: copies, description: component.part.drawing?.title ?? '' });
+      else groups.set(key, { part: partName, material, components: [component.id], quantity: copies, description: component.part.drawing?.title ?? '' });
     }
     return [...groups.values()];
   }

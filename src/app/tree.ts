@@ -133,11 +133,12 @@ export class FeatureTree {
     rows.push({ key: 'part', item: null, label: doc.name, icon: 'part', depth: 0 });
     if (isAssembly(doc)) {
       for (const c of doc.components ?? []) {
+        const configuration = c.configuration ? c.part.configurations?.find((cfg) => cfg.id === c.configuration) : null;
         rows.push({
           key: c.id,
           item: { kind: 'component', id: c.id },
           label: c.name,
-          muted: `${c.fixed ? ` · ${tr("Fixed")}` : ''}${c.visible ? ` (${c.part.name})` : ` (${c.part.name}) · ${tr("Hidden")}`}`,
+          muted: `${configuration ? ` · ${configuration.name}` : ''}${c.fixed ? ` · ${tr("Fixed")}` : ''}${c.visible ? ` (${c.part.name})` : ` (${c.part.name}) · ${tr("Hidden")}`}`,
           icon: 'part',
           depth: 1,
         });
