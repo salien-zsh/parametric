@@ -28,6 +28,7 @@ import { sketchIds, sketchRegionUnder } from './profile';
 import { Selection, faceRef, remapItem, type SelItem } from './selection';
 import { type Shell, buildShell, renderRibbon, syncCommandButtons, type RibbonTab } from './shell';
 import { SketchEditor } from './sketch/editor';
+import { SketchPalette } from './sketch/palette';
 import { sketchDefinitionStatus } from './sketch/panel';
 import { FeatureTree } from './tree';
 import { Timeline } from './timeline';
@@ -88,6 +89,8 @@ export class App {
   /** Fusion-style value box beside the feature being edited. */
   private valueHandles: CanvasValueHandle[] = [];
   private viewCube: ViewCube | null = null;
+  /** Floating Fusion-style sketch palette shown while a sketch is open. */
+  private sketchPalette: SketchPalette | null = null;
   /** An assembly component whose part is open for editing (Fusion's in-place part edit). */
   componentEdit: {
     assembly: import('../model/types').PartDocument;
@@ -170,6 +173,8 @@ export class App {
     this.buildRibbonTabs();
     this.buildHud();
     this.viewCube = new ViewCube(this);
+    this.sketchPalette = new SketchPalette(this);
+    this.shell.viewport.append(this.sketchPalette.el);
     this.buildTaskPane();
     this.bindShell();
     this.store.on((reason) => this.onStoreChange(reason));
@@ -619,6 +624,7 @@ export class App {
       this.sketchEditor.showDimensions = this.settings.showDimensions;
       this.sketchEditor.render();
     }
+    this.sketchPalette?.sync();
     v.refreshStates();
     this.viewCube?.sync();
     this.timeline?.sync();
@@ -2267,6 +2273,7 @@ export class App {
     this.renderConfirmCorner();
     this.setRibbonTab('sketch');
     this.refreshSketchPanel();
+    this.sketchPalette?.show(sk.name);
     // On phones the sheet would cover the lower half of the sketch (and the
     // OK corner); it slides away, as when a feature panel closes. The Tree
     // button brings the sketch PropertyManager back.
@@ -2280,6 +2287,7 @@ export class App {
   }
 
   refreshSketchPanel(keepNumberField = false) {
+    this.sketchPalette?.sync();
     if (!this.sketchEditor || this.panel) return;
     if (this.leftTab !== 'pm' || !this.shell.lpBody.querySelector('.pm')) this.showLeft('pm');
     // A dimension value edit changes geometry and definition status, while
@@ -2304,6 +2312,7 @@ export class App {
     else ed.tool = null;
     ed.dispose();
     this.sketchEditor = null;
+    this.sketchPalette?.hide();
     this.sketchLifetime?.abort();
     this.sketchLifetime = null;
     this.restoreSketch = null;

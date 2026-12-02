@@ -24,6 +24,8 @@ export interface Settings {
   reopenLast: boolean;
   /** Open the assistant task pane beside the viewport on wide screens. */
   openAssistant: boolean;
+  /** Start the line tool in construction mode (Fusion's sketch palette switch). */
+  constructionMode: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   startup: 'home',
   reopenLast: false,
   openAssistant: true,
+  constructionMode: false,
 };
 
 /** Treat browser and account preferences as untrusted persisted data. */
@@ -51,7 +54,7 @@ export function normalizeSettings(value: unknown, fallback: Settings = DEFAULT_S
   const result = { ...fallback };
   if (!value || typeof value !== 'object' || Array.isArray(value)) return result;
   const raw = value as Record<string, unknown>;
-  for (const key of ['showPlanes', 'showOrigin', 'showSketches', 'showRelations', 'showDimensions', 'showGrid', 'snapToGrid', 'invertZoom', 'autoNormalTo', 'showViewCube', 'showTimeline', 'reopenLast', 'openAssistant'] as const) {
+  for (const key of ['showPlanes', 'showOrigin', 'showSketches', 'showRelations', 'showDimensions', 'showGrid', 'snapToGrid', 'invertZoom', 'autoNormalTo', 'showViewCube', 'showTimeline', 'reopenLast', 'openAssistant', 'constructionMode'] as const) {
     if (Object.hasOwn(raw, key) && typeof raw[key] === 'boolean') result[key] = raw[key];
   }
   if (Object.hasOwn(raw, 'quality') && (raw.quality === 0 || raw.quality === 1 || raw.quality === 2)) result.quality = raw.quality;

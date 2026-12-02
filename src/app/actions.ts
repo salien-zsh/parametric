@@ -132,7 +132,11 @@ export function registerCommands(app: App, files: FileOps) {
         if (app.panel) void app.closePanel(false);
         const ed = app.sketchEditor;
         if (ed.tool?.id === id) { ed.setTool(null); return; }
-        ed.setTool(t.make(ed));
+        const next = id === 'line' && app.settings.constructionMode ? lineTool(ed, true) : t.make(ed);
+        // Construction mode keeps the Line command lit in the palette; the
+        // created geometry is still construction geometry.
+        if (id === 'line') next.id = 'line';
+        ed.setTool(next);
       },
     };
   };
