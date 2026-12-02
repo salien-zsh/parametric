@@ -910,6 +910,8 @@ export interface ParameterConfiguration {
   name: string;
   /** Variable id -> value or expression for this configuration. */
   overrides: Record<Id, string>;
+  /** Features switched off only while this configuration is active. */
+  suppressed?: Id[];
 }
 
 // ---- Drawings ----

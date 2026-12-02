@@ -1134,3 +1134,26 @@ a.icon-btn { text-decoration: none; }
 .params-dialog .params-group.is-collapsed + tr { display: none; }
 .params-dialog .params-remove { color: var(--text-3); }
 .params-dialog .params-remove:hover { color: var(--danger); }
+
+/* Configurations dialog 2.0 */
+.configs-dialog { width: min(980px, 96vw); }
+.dialog.configs-dialog { width: min(980px, 96vw); }
+.configs-dialog .configs-toolbar { align-items: center; gap: 8px; flex-wrap: wrap; }
+.configs-dialog .configs-toolbar .field-label { white-space: nowrap; }
+.configs-dialog .configs-active { min-width: 220px; }
+.configs-dialog .configs-toolbar .grow { flex: 1; }
+.configs-dialog .configs-toolbar input.input { max-width: 240px; }
+.configs-dialog .configs-empty { color: var(--text-3); padding: 14px; border: 1px dashed var(--border); border-radius: 6px; }
+.configs-dialog .configs-scroll { max-height: 48vh; overflow: auto; }
+.configs-dialog .configs-h { margin: 4px 0 6px; font-size: var(--fs-sm); color: var(--text-2); font-weight: 600; }
+.configs-dialog .configs-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); margin-bottom: 14px; }
+.configs-dialog .configs-table th { position: sticky; top: 0; z-index: 1; background: var(--panel-2); text-align: left; color: var(--text-3); padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.configs-dialog .configs-table td { padding: 2px 4px; border-bottom: 1px solid var(--border); }
+.configs-dialog .configs-table td .input { width: 100%; border-color: transparent; background: transparent; padding: 4px 6px; }
+.configs-dialog .configs-table td .input:hover { border-color: var(--border); }
+.configs-dialog .configs-table td .input:focus { border-color: var(--accent-border); background: var(--panel); }
+.configs-dialog .configs-table .configs-base { color: var(--text-3); white-space: nowrap; }
+.configs-dialog .configs-table .configs-col { min-width: 150px; }
+.configs-dialog .configs-table .configs-check { text-align: center; width: 90px; }
+.configs-dialog .configs-table .configs-check input { margin: 0; }
+.configs-dialog .configs-features td { cursor: default; }

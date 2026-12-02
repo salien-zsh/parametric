@@ -2544,5 +2544,19 @@
   "Fix the errors first: {0}": "请先修正错误：{0}",
   "Imported {0} parameter(s).": "已导入 {0} 个参数。",
   "No new parameters to import.": "没有可导入的新参数。",
-  "This JSON file has no parameters list.": "该 JSON 文件没有参数列表。"
+  "This JSON file has no parameters list.": "该 JSON 文件没有参数列表。",
+  "Active": "活动",
+  "Parameter overrides": "参数覆盖",
+  "Feature suppression": "特征压缩",
+  "Feature": "特征",
+  "Duplicate": "复制",
+  "Inherit": "继承",
+  "No configurations yet. Add one to vary parameters and suppress features without changing the base part.": "还没有配置。添加一个配置即可改变参数、压缩特征，而不改动基础零件。",
+  "Choose a configuration to edit its overrides.": "选择一个配置来编辑它的覆盖值。",
+  "{0}: {1} override(s), {2} suppressed feature(s).": "{0}：{1} 项覆盖，{2} 个压缩特征。",
+  "Each configuration can override any fx parameter with a value or expression, and suppress features for that configuration only. Empty cells inherit the base part.": "每个配置都可以用数值或表达式覆盖任意参数，并只在该配置中压缩特征。空白单元格继承基础零件。",
+  "Add at least one configuration.": "请至少添加一个配置。",
+  "Configuration names must be unique and not empty.": "配置名称不能为空，也不能重复。",
+  "Configuration {0}: {1} {2}": "配置 {0}：{1} {2}",
+  "Suppress {0} in {1}": "在 {1} 中压缩 {0}"
 }

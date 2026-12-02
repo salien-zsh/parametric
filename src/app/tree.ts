@@ -182,6 +182,13 @@ export class FeatureTree {
         key: 'info:parameters', item: null, label: `${tr('Parameters')} (${doc.variables.length})`, icon: 'equations', depth: 2, role: 'info',
         action: () => app.commands.run('parameters'),
       });
+      const activeConfig = doc.configurations?.find((c) => c.id === doc.activeConfiguration);
+      if (doc.configurations?.length || doc.activeConfiguration) {
+        rows.push({
+          key: 'info:configurations', item: null, label: `${tr('Configurations')} (${doc.configurations?.length ?? 0})`, icon: 'files', depth: 2, role: 'info',
+          muted: `: ${activeConfig?.name ?? tr('Base')}`, action: () => app.commands.run('configurations'),
+        });
+      }
       rows.push({
         key: 'info:material', item: null, label: tr('Material'), icon: 'material', depth: 2, role: 'info',
         muted: doc.material ? `: ${doc.material.name}` : `:${tr(' <not specified>')}`,

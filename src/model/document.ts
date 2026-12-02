@@ -146,7 +146,10 @@ export function parseDocument(text: string): PartDocument {
         if (typeof value === 'string' || typeof value === 'number') overrides[variable] = String(value);
       }
     }
-    return [{ id, name: raw.name.trim().slice(0, 120), overrides }];
+    const suppressed = Array.isArray(raw.suppressed)
+      ? raw.suppressed.filter((fid): fid is Id => typeof fid === 'string' && featureIds.has(fid))
+      : [];
+    return [{ id, name: raw.name.trim().slice(0, 120), overrides, ...(suppressed.length ? { suppressed } : {}) }];
   });
   doc.activeConfiguration = typeof d.activeConfiguration === 'string' && configIds.has(d.activeConfiguration) ? d.activeConfiguration : null;
   if (typeof doc.name !== 'string') doc.name = base.name;
@@ -735,6 +738,8 @@ export class DocStore {
   /** Features with every parameter evaluated; sketches with expressions re-solved. */
   resolve(): ResolveResult {
     const { values, errors: variableErrors } = evaluateVariables(configurationVariables(this.doc));
+    const config = this.doc.configurations?.find((c) => c.id === this.doc.activeConfiguration);
+    const off = new Set<Id>(config?.suppressed ?? []);
     const errors = new Map<Id, string>();
     const features = this.doc.features.map((f) => {
       const fields = PARAM_FIELDS[f.type];
@@ -763,6 +768,10 @@ export class DocStore {
           errors.set(f.id, (e as Error).message);
         }
         out = sk;
+      }
+      if (off.has(f.id) && !out.suppressed) {
+        if (out === f) out = structuredClone(f);
+        out.suppressed = true;
       }
       return out;
     });

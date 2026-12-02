@@ -1,6 +1,6 @@
 // Project manager, parameter configurations and reusable part library.
 
-import type { AssemblyJoint, ParameterConfiguration, PartDocument } from '../model/types';
+import type { AssemblyJoint, Feature, ParameterConfiguration, PartDocument } from '../model/types';
 import { configurationVariables } from '../model/document';
 import { uniqueId } from '../model/ids';
 import { evaluateVariables } from '../model/expr';
@@ -68,56 +68,101 @@ export async function configurationsDialog(app: App) {
     toast({ kind: 'warning', message: tr("Create at least one fx parameter before adding configurations.") });
     return;
   }
+  const features: Feature[] = app.store.doc.features.filter((f) => f.type !== 'import' && f.type !== 'axis' && f.type !== 'point');
   const rows = structuredClone(app.store.doc.configurations ?? []);
   let active: string | null = app.store.doc.activeConfiguration ?? null;
   let selected: string | null = rows.find((c) => c.id === active)?.id ?? rows[0]?.id ?? null;
   const activeSelect = h('select', { class: 'input', 'aria-label': tr("Active configuration") }) as HTMLSelectElement;
   const nameInput = h('input', { class: 'input', spellcheck: 'false', 'aria-label': tr("Configuration name") }) as HTMLInputElement;
-  const table = h('table', { class: 'table' });
-  const valuesHost = h('div', { class: 'field-label' });
+  const paramTable = h('table', { class: 'table configs-table' });
+  const featureTable = h('table', { class: 'table configs-table configs-features' });
+  const paramsTitle = h('h3', { class: 'configs-h' }, tr("Parameter overrides"));
+  const featuresTitle = h('h3', { class: 'configs-h' }, tr("Feature suppression"));
+  const empty = h('p', { class: 'configs-empty' }, tr("No configurations yet. Add one to vary parameters and suppress features without changing the base part."));
+  const summary = h('div', { class: 'field-label' });
+  const err = h('div', { class: 'field-label', role: 'alert', style: { color: 'var(--danger)' } });
 
   const selectedRow = () => rows.find((c) => c.id === selected) ?? null;
+  const suppressedOf = (c: ParameterConfiguration) => new Set(c.suppressed ?? []);
+
   const draw = () => {
     activeSelect.textContent = '';
     activeSelect.append(h('option', { value: '' }, tr("Base configuration")));
-    for (const c of rows) activeSelect.append(h('option', { value: c.id }, c.name));
+    for (const c of rows) activeSelect.append(h('option', { value: c.id }, c.name || tr("Configuration")));
     activeSelect.value = active ?? '';
     nameInput.value = selectedRow()?.name ?? '';
     nameInput.disabled = !selectedRow();
-    table.textContent = '';
-    const head = h('thead', {}, h('tr', {},
+
+    paramTable.textContent = '';
+    paramTable.append(h('thead', {}, h('tr', {},
       h('th', {}, tr("Parameter")),
       h('th', {}, tr("Base")),
-      ...rows.map((c) => h('th', {}, c.name || tr("Configuration"))),
-    ));
+      ...rows.map((c) => h('th', { class: 'configs-col' }, c.name || tr("Configuration"))),
+    )));
     const body = h('tbody');
-    const values = evaluateVariables(configurationVariables({ ...app.store.doc, configurations: rows, activeConfiguration: active })).values;
     for (const variable of baseVariables) {
-      const cells: HTMLElement[] = [h('td', {}, variable.name), h('td', { class: 'num' }, variable.expr)];
+      const cells: HTMLElement[] = [h('td', {}, variable.name), h('td', { class: 'num configs-base' }, variable.expr)];
       for (const config of rows) {
         const input = h('input', {
-          class: 'input', value: config.overrides[variable.id] ?? '', spellcheck: 'false',
+          class: 'input', value: config.overrides[variable.id] ?? '', spellcheck: 'false', placeholder: tr("Inherit"),
           'aria-label': tr("Value of {0} in {1}", [variable.name, config.name]),
         }) as HTMLInputElement;
         input.addEventListener('input', () => {
           if (input.value.trim()) config.overrides[variable.id] = input.value.trim();
           else delete config.overrides[variable.id];
+          updateSummary();
         });
         cells.push(h('td', {}, input));
       }
       body.append(h('tr', {}, ...cells));
     }
-    table.append(head, body);
-    const result = Object.keys(currentOverrides()).length
-      ? tr("{0} parameter override(s) in the selected configuration.", [Object.keys(currentOverrides()).length])
-      : tr("Empty cells inherit the base parameter value.");
-    valuesHost.textContent = values.size ? `${result} ${tr("Current parameter count: {0}", [values.size])}` : result;
+    paramTable.append(body);
+
+    featureTable.textContent = '';
+    featureTable.append(h('thead', {}, h('tr', {},
+      h('th', {}, tr("Feature")),
+      ...rows.map((c) => h('th', { class: 'configs-col' }, c.name || tr("Configuration"))),
+    )));
+    const fbody = h('tbody');
+    for (const feature of features) {
+      const cells: HTMLElement[] = [h('td', {}, feature.name || feature.type)];
+      for (const config of rows) {
+        const box = h('input', {
+          type: 'checkbox', checked: suppressedOf(config).has(feature.id),
+          'aria-label': tr("Suppress {0} in {1}", [feature.name || feature.type, config.name]),
+        }) as HTMLInputElement;
+        box.addEventListener('change', () => {
+          const off = new Set(config.suppressed ?? []);
+          if (box.checked) off.add(feature.id); else off.delete(feature.id);
+          if (off.size) config.suppressed = [...off]; else delete config.suppressed;
+          updateSummary();
+        });
+        cells.push(h('td', { class: 'configs-check' }, box));
+      }
+      fbody.append(h('tr', {}, ...cells));
+    }
+    featureTable.append(fbody);
+
+    const has = rows.length > 0;
+    empty.hidden = has;
+    paramTable.hidden = !has;
+    featureTable.hidden = !has || features.length === 0;
+    paramsTitle.hidden = !has;
+    featuresTitle.hidden = !has || features.length === 0;
+    updateSummary();
   };
 
-  const currentOverrides = () => selectedRow()?.overrides ?? {};
+  const updateSummary = () => {
+    const row = selectedRow();
+    if (!row) { summary.textContent = tr("Choose a configuration to edit its overrides."); return; }
+    const overrides = Object.keys(row.overrides).length;
+    const off = (row.suppressed ?? []).length;
+    summary.textContent = tr("{0}: {1} override(s), {2} suppressed feature(s).", [row.name, overrides, off]);
+  };
+
   activeSelect.addEventListener('change', () => {
     active = activeSelect.value || null;
-    selected = active;
+    if (active) selected = active;
     draw();
   });
   nameInput.addEventListener('change', () => {
@@ -128,14 +173,27 @@ export async function configurationsDialog(app: App) {
   const add = h('button', { class: 'btn small', type: 'button' }, icon('plus', 14), tr("Add Configuration"));
   add.addEventListener('click', () => {
     const used = new Set(rows.map((c) => c.id));
-    const row: ParameterConfiguration = {
-      id: uniqueId('config-', used),
-      name: tr("Configuration {0}", [rows.length + 1]),
-      overrides: Object.fromEntries(baseVariables.map((v) => [v.id, v.expr])),
-    };
+    const row: ParameterConfiguration = { id: uniqueId('config-', used), name: tr("Configuration {0}", [rows.length + 1]), overrides: {} };
     rows.push(row);
     selected = row.id;
     active = row.id;
+    draw();
+    nameInput.focus();
+    nameInput.select();
+  });
+  const duplicate = h('button', { class: 'btn small', type: 'button' }, icon('copy', 14), tr("Duplicate"));
+  duplicate.addEventListener('click', () => {
+    const source = selectedRow();
+    if (!source) return;
+    const used = new Set(rows.map((c) => c.id));
+    const copy: ParameterConfiguration = {
+      id: uniqueId('config-', used), name: `${source.name} Copy`,
+      overrides: structuredClone(source.overrides),
+      ...(source.suppressed?.length ? { suppressed: structuredClone(source.suppressed) } : {}),
+    };
+    rows.push(copy);
+    selected = copy.id;
+    active = copy.id;
     draw();
   });
   const remove = h('button', { class: 'btn danger small', type: 'button' }, icon('trash', 14), tr("Delete Configuration"));
@@ -150,30 +208,48 @@ export async function configurationsDialog(app: App) {
   draw();
 
   const v = await showDialog({
-    title: tr("Parameter Configurations"),
+    title: tr("Configurations"),
     wide: true,
     signal,
+    className: 'configs-dialog',
     body: [
-      h('div', { class: 'row' }, h('label', { class: 'field-label' }, tr("Active configuration")), h('div', { class: 'grow' }, activeSelect)),
-      h('div', { class: 'row' }, nameInput, add, remove),
-      valuesHost,
-      h('div', { style: { overflow: 'auto' } }, table),
-      h('p', {}, tr("Each configuration can override any fx parameter with a value or expression. Missing values inherit the base configuration.")),
+      h('div', { class: 'row configs-toolbar' },
+        h('label', { class: 'field-label' }, tr("Active")),
+        h('div', { class: 'configs-active' }, activeSelect),
+        h('div', { class: 'grow' }),
+        h('label', { class: 'field-label' }, tr("Name")),
+        nameInput, add, duplicate, remove),
+      empty,
+      h('div', { class: 'configs-scroll' }, paramsTitle, paramTable, featuresTitle, featureTable),
+      summary,
+      err,
+      h('p', { class: 'field-label' }, tr("Each configuration can override any fx parameter with a value or expression, and suppress features for that configuration only. Empty cells inherit the base part.")),
     ],
     buttons: [{ label: tr("Cancel"), value: 'cancel' }, { label: tr("Apply"), value: 'ok', primary: true }],
     onAction: (action) => {
       if (action !== 'ok') return;
-      if (new Set(rows.map((c) => c.name.trim())).size !== rows.length) {
-        toast({ kind: 'error', message: tr("Configuration names must be unique.") });
-        return false;
+      if (!rows.length) { err.textContent = tr("Add at least one configuration."); return false; }
+      if (new Set(rows.map((c) => c.name.trim())).size !== rows.length || rows.some((c) => !c.name.trim())) {
+        err.textContent = tr("Configuration names must be unique and not empty."); return false;
       }
+      for (const c of rows) {
+        const preview = { ...app.store.doc, configurations: rows, activeConfiguration: c.id };
+        const { errors } = evaluateVariables(configurationVariables(preview));
+        if (errors.size) {
+          const [key, message] = [...errors][0];
+          err.textContent = tr("Configuration {0}: {1} {2}", [c.name, key, message]);
+          return false;
+        }
+      }
+      return;
     },
   });
   if (v !== 'ok' || signal.aborted) return;
-  app.store.change(tr("Update parameter configurations"), (doc) => {
+  app.store.change(tr("Update configurations"), (doc) => {
     doc.configurations = rows;
     doc.activeConfiguration = active;
   });
+  app.sketchEditor?.resolve();
 }
 
 export interface SaveProjectChoice {
