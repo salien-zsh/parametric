@@ -147,7 +147,7 @@ function axisItem(app: App, r: AxisRef): SelItem | null {
 /** Adds the sketch picker to the shared feature panel base. */
 abstract class FeaturePanel<T extends Feature> extends BaseFeaturePanel<T> {
   protected sketchBox(label: string, get: () => Id | null, set: (id: Id | null) => void): SelectionBox {
-    const box = new SelectionBox(this, label, { feature: true, sketch: true }, toFeature(this.app, isSketch), (items) => { set((items[0]?.data as Id) ?? null); this.changed(); }, { single: true, placeholder: tr("Select a sketch in the design tree"), icon: 'sketchFeature' });
+    const box = new SelectionBox(this, label, { feature: true, sketch: true }, toFeature(this.app, isSketch), (items) => { set((items[0]?.data as Id) ?? null); this.changed(); }, { single: true, placeholder: tr("Select a sketch, or a profile region in the canvas"), icon: 'sketchFeature' });
     const id = get();
     const sk = id ? this.app.store.feature(id) : null;
     if (sk) box.setItems([{ item: { kind: 'feature', id: sk.id }, data: sk.id, label: sk.name }]);
@@ -266,6 +266,25 @@ function profileBadges(app: App, sketchId: Id, picker: ProfilePicker): ProfileBa
   return picker.badges().map((b) => ({ ...b, frame }));
 }
 
+/**
+ * Fusion: with no profile sketch yet, a click on any visible sketch region
+ * takes that sketch and that region as the profile, then the dialog shows the
+ * checklist for the rest of its regions.
+ */
+function startProfileAt(app: App, f: { sketch: string; contours?: Vec2[] }, x: number, y: number): boolean {
+  const hit = sketchRegionUnder(app, x, y, sketchIds(app));
+  if (!hit) return false;
+  f.sketch = hit.id;
+  f.contours = [hit.regions[hit.index].sample];
+  return true;
+}
+
+/** The region that would start a profile, for the pre-highlight. */
+function hoverProfileAt(app: App, x: number, y: number): { frame: Frame; loops: Vec2[][] } | null {
+  const hit = sketchRegionUnder(app, x, y, sketchIds(app));
+  return hit ? { frame: hit.frame, loops: hitLoops(hit) } : null;
+}
+
 export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
   helpText = '';
   private depthField: HTMLElement | null = null;
@@ -274,7 +293,7 @@ export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
   render(): HTMLElement[] {
     const f = this.f;
     const ctx = this.ctx();
-    const sketch = this.sketchBox(tr("Profile sketch"), () => f.sketch, (id) => { f.sketch = id ?? ''; });
+    const sketch = this.sketchBox(tr("Profile sketch"), () => f.sketch, (id) => { f.sketch = id ?? ''; f.contours = undefined; this.app.refreshPanel(); });
     this.profileSketchBox = sketch;
     const endOpts = [{ value: 'blind' as const, label: tr("Blind") }, { value: 'throughAll' as const, label: tr("Through All") }, { value: 'midPlane' as const, label: tr("Mid Plane") }, { value: 'toObject' as const, label: tr("To Face") }];
     const depth = numberField({ label: tr("Depth"), icon: 'ruler', value: f.depth, kind: 'length', ctx, min: 1e-6, onChange: (v) => { f.depth = v; this.syncDepth(); this.changed(); } });
@@ -337,12 +356,19 @@ export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
 
   /** Clicking a closed sketch region in the canvas toggles that profile. */
   pickRegion(x: number, y: number): boolean {
+    if (!this.f.sketch) {
+      if (!startProfileAt(this.app, this.f, x, y)) return false;
+      this.changed();
+      this.app.refreshPanel();
+      return true;
+    }
     if (!this.profiles || (this.activeBox && this.activeBox !== this.profileSketchBox)) return false;
     return pickSketchRegion(this.app, this.f.sketch, x, y, this.profiles);
   }
 
   /** Pre-highlights the closed region under the cursor while this panel is open. */
   hoverRegion(x: number, y: number): { frame: Frame; loops: Vec2[][] } | null {
+    if (!this.f.sketch) return hoverProfileAt(this.app, x, y);
     if (!this.profiles || (this.activeBox && this.activeBox !== this.profileSketchBox)) return null;
     const hit = sketchRegionAt(this.app, this.f.sketch, x, y, this.profiles);
     return hit ? { frame: hit.frame, loops: this.profiles.loopsOf(hit.index) } : null;
@@ -429,7 +455,7 @@ export class RevolvePanel extends FeaturePanel<RevolveFeature> {
   render(): HTMLElement[] {
     const f = this.f;
     const ctx = this.ctx();
-    const sketch = this.sketchBox(tr("Profile sketch"), () => f.sketch, (id) => { f.sketch = id ?? ''; });
+    const sketch = this.sketchBox(tr("Profile sketch"), () => f.sketch, (id) => { f.sketch = id ?? ''; f.contours = undefined; this.app.refreshPanel(); });
     this.profileSketchBox = sketch;
     const axis = new SelectionBox(this, tr("Axis of revolution"), { edge: true, face: true }, toAxis(this.app), (items) => { f.axis = (items[0]?.data as AxisRef) ?? null; this.changed(); }, { single: true, placeholder: tr("Uses the sketch centerline (or pick an edge)"), icon: 'axis' });
     if (f.axis) axis.setItems([{ item: axisItem(this.app, f.axis), data: f.axis, label: axisLabel(this.app, f.axis) }]);
@@ -455,12 +481,19 @@ export class RevolvePanel extends FeaturePanel<RevolveFeature> {
 
   /** Clicking a closed sketch region in the canvas toggles that profile. */
   pickRegion(x: number, y: number): boolean {
+    if (!this.f.sketch) {
+      if (!startProfileAt(this.app, this.f, x, y)) return false;
+      this.changed();
+      this.app.refreshPanel();
+      return true;
+    }
     if (!this.profiles || (this.activeBox && this.activeBox !== this.profileSketchBox)) return false;
     return pickSketchRegion(this.app, this.f.sketch, x, y, this.profiles);
   }
 
   /** Pre-highlights the closed region under the cursor while this panel is open. */
   hoverRegion(x: number, y: number): { frame: Frame; loops: Vec2[][] } | null {
+    if (!this.f.sketch) return hoverProfileAt(this.app, x, y);
     if (!this.profiles || (this.activeBox && this.activeBox !== this.profileSketchBox)) return null;
     const hit = sketchRegionAt(this.app, this.f.sketch, x, y, this.profiles);
     return hit ? { frame: hit.frame, loops: this.profiles.loopsOf(hit.index) } : null;

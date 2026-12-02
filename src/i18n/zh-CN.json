@@ -890,6 +890,7 @@
   "Select a plane or planar face first.": "请先选择基准面或平面。",
   "Select a profile and a path": "选择轮廓和路径",
   "Select a sketch in the design tree": "在设计树中选择草图",
+  "Select a sketch, or a profile region in the canvas": "选择草图，或在画布中单击封闭轮廓",
   "Select a sketch to extrude": "选择草图拉伸",
   "Select a sketch to revolve": "选择草图旋转",
   "Select an axis of revolution (or add a centerline to the sketch)": "选择旋转轴（或在草图中添加中心线）",

@@ -1966,6 +1966,8 @@ export class App {
   }
 
   onViewportContextMenu(e: VPEvent, cx: number, cy: number) {
+    // Fusion: a right-click while a command dialog is open confirms the command.
+    if (this.panel && this.panel.confirm) { void this.closePanel(true); return; }
     const raw = this.viewport.pickItem(e.x, e.y, this.pickFilter());
     this.rememberAssemblyPick(raw);
     const item = this.selectionItemFor(raw);

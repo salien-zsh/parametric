@@ -4,6 +4,8 @@
 - **Numbered profile tags**: each profile a command will use carries a numbered tag (1, 2, …) on the canvas, filled while picked and outlined when dropped; the tags follow the camera and disappear with the dialog.
 - **Double-click opens a sketch**: double-clicking inside a sketch profile opens that sketch for editing, as in Fusion; a solid in front of the plane still wins so a face double-click edits its feature.
 - **Loft and sweep by canvas pick**: clicking a sketch region adds that sketch to Loft's profile list (clicking it again removes it), and in Sweep the first click fills the profile while the next click on another sketch fills the path, as in Fusion.
+- **Profile from any sketch**: with Extrude or Revolve open and no sketch chosen, a click on any closed region of any visible sketch fills both the sketch and that profile, so the dialog no longer has to wait for the design tree or the last sketch; clearing the sketch box returns to that state and the placeholder says so.
+- **Right-click confirms**: while a feature dialog is open, a right-click in the graphics area presses OK, as in Fusion (a dialog that has no OK, such as the sketch-plane prompt, keeps its context menu).
 - **Command dialogs at the top left**: feature dialogs open at the top left of the graphics area instead of over the middle of the model, and the sketch-plane prompt is a plain instruction rather than a section that reads like a dropdown.
 - **Modeling history timeline**: a Fusion-style bar along the bottom of the graphics area lists one node per feature in build order; the history marker drags (or takes the arrow keys) to roll the model back and forward, Play rebuilds the model feature by feature, and View › Hide/Show › Timeline hides the bar.
 - **Resource center cap nuts**: DIN 1587 hex cap nuts add a closed dome and a blind bore, M5-M16.
@@ -130,7 +132,7 @@ It runs entirely in the browser. The geometry kernel is OpenCascade compiled to 
 
 ## Fusion / Inventor alignment status
 
-- **Sketching and features**: floating feature dialogs over the graphics area, closed regions listed as Profile checkboxes, the Line tool chaining tangent arcs, and finishing a sketch selects it for the next feature.
+- **Sketching and features**: floating feature dialogs over the graphics area, closed regions listed as Profile checkboxes, a profile picked straight off any sketch in the canvas, right-click to confirm, the Line tool chaining tangent arcs, and finishing a sketch selects it for the next feature.
 - **Assemblies**: exploded view playback with EXPLODED drawing labels, contact sets that move together, and double-click in-place component editing.
 - **Drawings**: manual linear dimensions with vertex snapping, tolerance callouts (feature-control frames), multi-sheet drawings with one PDF page per sheet, BOM and exploded labels.
 - **Multi-body and sheet metal**: Extrude New body and Split Body keep-both, Base Flange, Edge Flange with rounded bends, and a Flat Pattern that unfolds every flange with a K-factor bend allowance.

@@ -145,7 +145,10 @@ export abstract class PropertyPanel {
   syncExpressions(): string[] | null { return null; }
 
   mount(): HTMLElement {
+    // The form is rebuilt (a sketch change re-renders the panel): the boxes of
+    // the old form are gone, so the active pick target starts over.
     this.boxes = [];
+    this.activeBox = null;
     this.msgEl = h('div', { class: 'pm-msg', role: 'status', hidden: true });
     const body = this.render();
     this.el = h('div', { class: 'pm-content' }, this.msgEl, ...body);
