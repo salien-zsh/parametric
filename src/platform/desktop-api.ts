@@ -20,6 +20,10 @@ export interface DesktopProjectBridge {
 export interface DesktopAPI {
   info(): Promise<{ userData: string; partsDir: string; version: string; port: number }>;
   openExternal(url: string): Promise<void>;
+  /** Quits the desktop app (the app menu's Exit item, the native menu row is hidden). */
+  quit?(): Promise<void> | void;
+  /** Opens the local parts folder in the file manager. */
+  openPartsFolder?(): Promise<string>;
   projects?: DesktopProjectBridge;
   /** Mirror of the workspace metadata (projects, assignments, resources). */
   workspace?: { read(): unknown; write(state: unknown): Promise<boolean> };

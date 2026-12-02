@@ -9,6 +9,7 @@ import type { DisplayStyle } from '../render/renderer';
 import { UNIT_SYSTEMS, formatLength } from '../model/units';
 import { assemblyDiagnostics } from '../model/assembly';
 import { setThemeChoice, getThemeChoice } from '../platform/theme';
+import { desktopAPI } from '../platform/desktop-api';
 import type { MenuItem } from '../ui/menu';
 import { showDialog, toast } from '../ui/overlay';
 import { REPO_URL, type RibbonTab } from './shell';
@@ -813,6 +814,8 @@ export function buildMenus(app: App): { label: string; items: () => MenuItem[] }
         m('new'), m('newAssembly'), m('open'), m('openDevice'), { label: tr("Recent"), icon: 'files', submenu: () => app.recentMenu() }, sep,
         m('projectManager'), m('resourceCenter'), m('publishLibrary'), sep,
         m('save'), m('saveAs'), m('downloadPart'), sep, m('importStep'), m('insertComponent'), m('exportStep'), m('exportStl'), sep, m('openDrawing'), m('drawing:pdf'), sep, m('share'), m('rename'), m('properties'),
+        // The desktop shell's own menu row is hidden, so its Exit lives here.
+        ...(desktopAPI()?.isDesktop ? [sep, { label: tr("Exit"), icon: 'close', run: () => void desktopAPI()?.quit?.() } satisfies MenuItem] : []),
       ],
     },
     {
@@ -857,7 +860,13 @@ export function buildMenus(app: App): { label: string; items: () => MenuItem[] }
       ],
     },
     {
-      label: tr("Help"), items: () => [m('shortcuts'), { label: tr("Getting Started"), icon: 'help', run: () => app.showGettingStarted() }, sep, m('github'), m('about')],
+      label: tr("Help"), items: () => [
+        m('shortcuts'), { label: tr("Getting Started"), icon: 'help', run: () => app.showGettingStarted() }, sep,
+        // The hidden native menu used to carry the update check and the version.
+        ...(desktopAPI()?.updates ? [{ label: tr("Check for Updates…"), icon: 'download', run: () => { void desktopAPI()!.updates!.check(); } } satisfies MenuItem, sep] : []),
+        ...(desktopAPI()?.openPartsFolder ? [{ label: tr("Open Parts Folder"), icon: 'files', run: () => { void desktopAPI()!.openPartsFolder!(); } } satisfies MenuItem, sep] : []),
+        m('github'), m('about'),
+      ],
     },
   ];
 }

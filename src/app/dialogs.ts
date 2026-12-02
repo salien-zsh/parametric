@@ -15,6 +15,7 @@ import { uniqueId } from '../model/ids';
 import { mirrorAxisDirection, mirrorEntities, offsetCurves, pickMirrorAxis } from '../sketch/ops';
 import { SketchIndex } from '../sketch/geom';
 import { setThemeChoice, getThemeChoice, type ThemeChoice } from '../platform/theme';
+import { desktopAPI } from '../platform/desktop-api';
 import { h, formatShortcut, isMac, nextDomId } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { showDialog, toast } from '../ui/overlay';
@@ -397,10 +398,15 @@ export async function shortcutsDialog(app: App) {
 }
 
 export async function aboutDialog() {
+  // On the desktop the native About (and its menu row) are gone, so the dialog
+  // names the installed version itself.
+  const desk = desktopAPI();
+  const info = desk ? await desk.info().catch(() => null) : null;
   await showDialog({
     title: tr("About Parametric"),
     body: [
       h('p', {}, tr("Parametric is an open-source, browser-based 3D CAD application for feature-based part modeling: constrained sketches, extrudes, revolves, fillets, shells, patterns and more, on the OpenCascade geometry kernel.")),
+      ...(info?.version ? [h('p', { class: 'pm-note' }, tr("Version {0}", [info.version]))] : []),
       h('p', {}, tr("This is an early alpha. Please do not rely on it for production designs yet, and keep copies of important parts.")),
       h('p', {}, h('a', { href: REPO_URL, target: '_blank', rel: 'noopener noreferrer' }, tr("Source code on GitHub")), ' · ',
         h('a', { href: './licenses/THIRD_PARTY_NOTICES.txt', target: '_blank', rel: 'noopener' }, tr("Third-party notices"))),

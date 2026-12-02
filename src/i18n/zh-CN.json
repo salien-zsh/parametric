@@ -2426,5 +2426,8 @@
   "Body": "实体",
   "Click a closed region in the canvas to add or remove it.": "在画布中单击封闭区域可添加或取消该轮廓。",
   "Click a sketch region in the canvas to add or remove its profile.": "在画布中单击草图封闭区域可添加或取消该轮廓。",
-  "Click a sketch region in the canvas: the first one is the profile, the next the path.": "在画布中单击草图封闭区域：第一次选轮廓，下一次选路径。"
+  "Click a sketch region in the canvas: the first one is the profile, the next the path.": "在画布中单击草图封闭区域：第一次选轮廓，下一次选路径。",
+  "Check for Updates…": "检查更新…",
+  "Open Parts Folder": "打开零件文件夹",
+  "Version {0}": "版本 {0}"
 }

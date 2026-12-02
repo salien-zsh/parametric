@@ -462,6 +462,7 @@ function registerIpc() {
   ipcMain.on('workspace:read-sync', (e) => { e.returnValue = workspaceReadSync(); });
   ipcMain.handle('workspace:write', async (_e, state) => { await workspaceWrite(state); return true; });
   ipcMain.handle('app:exit', () => app.quit());
+  ipcMain.handle('app:openParts', () => shell.openPath(PARTS));
   ipcMain.handle('app:openExternal', (_e, url) => shell.openExternal(url));
   ipcMain.handle('app:launchedItems', () => launchedItems);
   ipcMain.on('app:launchedItemsSync', (e) => { e.returnValue = launchedItems; });
@@ -537,6 +538,10 @@ async function createWindow() {
     },
   });
   win.on('closed', () => { win = null; });
+  // The native menu bar duplicates the app's own File / Edit / View row, so
+  // the Windows menu row is hidden; the menu itself stays installed, which
+  // keeps its accelerators (F11, Ctrl+R, Ctrl+Shift+I …) working.
+  if (process.platform !== 'darwin') win.setMenuBarVisibility(false);
   // 只通知、不拦截关闭：OPFS 与本地文件在写入时已落盘，拦截反而可能卡住退出。
   win.on('close', () => { if (!win.isDestroyed()) win.webContents.send('win:before-close'); });
   win.webContents.setWindowOpenHandler(({ url }) => {

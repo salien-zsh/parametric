@@ -95,6 +95,8 @@ contextBridge.exposeInMainWorld('puter', puter);
 contextBridge.exposeInMainWorld('desktopAPI', {
   info: () => call('app:info'),
   openExternal: (url) => call('app:openExternal', url),
+  quit: () => call('app:exit'),
+  openPartsFolder: () => call('app:openParts'),
   projects: {
     chooseFolder: () => call('project:chooseFolder'),
     createFolder: (name, root) => call('project:createFolder', name, root),
