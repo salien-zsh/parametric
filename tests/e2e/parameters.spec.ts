@@ -66,6 +66,47 @@ test('filtering hides groups and immediate apply can be reverted by Cancel', asy
   expect(errors).toEqual([]);
 });
 
+test('renaming and deleting parameters updates feature and sketch expressions', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /Mounting Bracket/ }).click();
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const app = (window as unknown as Handle).__parametric;
+    app.store.change('Link parameters', (d) => {
+      d.variables = [{ id: 'v1', name: 'Width', expr: '30' }, { id: 'v2', name: 'Half', expr: '=Width/2' }];
+      const extrude = d.features.find((f) => f.type === 'extrude')!;
+      if (extrude.type === 'extrude') extrude.depth = '=Width';
+    });
+  });
+  await page.evaluate(() => (window as unknown as Handle).__parametric.commands.run('parameters'));
+  const dialog = page.getByRole('dialog', { name: 'Parameters' });
+  await dialog.getByRole('textbox', { name: 'Name of variable 1' }).fill('Span');
+  await dialog.getByRole('textbox', { name: 'Name of variable 1' }).press('Tab');
+  await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const afterRename = await page.evaluate(() => {
+    const app = (window as unknown as Handle).__parametric;
+    const extrude = app.store.doc.features.find((f) => f.type === 'extrude')!;
+    return {
+      depth: extrude.type === 'extrude' ? extrude.depth : null,
+      half: app.store.doc.variables.find((v) => v.name === 'Half')?.expr,
+    };
+  });
+  expect(afterRename).toEqual({ depth: '=Span', half: '=Span/2' });
+
+  await page.evaluate(() => (window as unknown as Handle).__parametric.commands.run('parameters'));
+  const second = page.getByRole('dialog', { name: 'Parameters' });
+  await second.getByRole('button', { name: 'Delete Span', exact: true }).click();
+  await second.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(second).toBeHidden();
+  expect(await page.evaluate(() => {
+    const app = (window as unknown as Handle).__parametric;
+    const extrude = app.store.doc.features.find((f) => f.type === 'extrude')!;
+    return extrude.type === 'extrude' ? extrude.depth : null;
+  })).toBe('=30');
+  expect(errors).toEqual([]);
+});
+
 test('the sketch panel and the canvas menu open the parameter table', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /New part/ }).click();

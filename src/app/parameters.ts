@@ -92,6 +92,7 @@ export async function parametersDialog(app: App) {
   const scale = UNIT_SYSTEMS[doc.units].scale;
   const rows: Variable[] = structuredClone(doc.variables);
   const originalNames = new Map(doc.variables.map((v) => [v.id, v.name]));
+  const originalValues = evaluateVariables(doc.variables).values;
   const variableIds = new Set(originalNames.keys());
   const snapshot: Snapshot = {
     variables: structuredClone(doc.variables),
@@ -139,6 +140,20 @@ export async function parametersDialog(app: App) {
 
   const valuesNow = () => evaluateVariables(rows).values;
   const lookup: Lookup = (name) => valuesNow().get(name);
+
+  const buildRenames = (): Map<string, string | number> => {
+    const renamed = new Map<string, string | number>();
+    for (const r of rows) {
+      const was = originalNames.get(r.id);
+      if (was !== undefined && was !== r.name) renamed.set(was, r.name);
+    }
+    for (const [id, was] of originalNames) {
+      const value = originalValues.get(was);
+      if (rows.some((r) => r.id === id || r.name === was) || value === undefined) continue;
+      renamed.set(was, value);
+    }
+    return renamed;
+  };
 
   const evalDisplay = (expr: string, kind: Unit): string => {
     const s = expr.trim();
@@ -252,7 +267,7 @@ export async function parametersDialog(app: App) {
     name.addEventListener('change', () => {
       v.name = name.value.trim();
       refresh();
-      applyLive();
+      // Renames propagate through every expression on OK, so they are not applied live.
     });
     unit.addEventListener('change', () => { v.unit = unit.value as Unit; refresh(); applyLive(); });
     expr.addEventListener('change', () => { v.expr = expr.value.trim(); refresh(); applyLive(); });
@@ -415,22 +430,21 @@ export async function parametersDialog(app: App) {
       const taken = rows.find((r) => originalNames.get(r.id) !== r.name && reservedName(r.name));
       if (taken) { err.textContent = tr("{0} is a constant, unit or function name. Choose another name.", [taken.name]); return false; }
       if (new Set(names).size !== names.length) { err.textContent = tr("Parameter names must be unique."); return false; }
-      const { errors } = evaluateVariables(rows);
+      const renames = buildRenames();
+      const preview = renames.size ? rows.map((r) => ({ ...r, expr: renameReferences(r.expr, renames) })) : rows;
+      const { errors } = evaluateVariables(preview);
       if (errors.size) { err.textContent = tr("Fix the errors first: {0}", [[...errors].map(([k, m]) => `${k}: ${m}`).join('; ')]); return false; }
       return;
     },
   });
   if (v === 'ok' && !signal.aborted) {
-    const renamed = new Map<string, string | number>();
-    for (const r of rows) {
-      const was = originalNames.get(r.id);
-      if (was !== undefined && was !== r.name) renamed.set(was, r.name);
-    }
-    const before = evaluateVariables(doc.variables).values;
-    for (const [id, was] of originalNames) {
-      const value = before.get(was);
-      if (rows.some((r) => r.id === id || r.name === was) || value === undefined) continue;
-      renamed.set(was, value);
+    const renamed = buildRenames();
+    if (renamed.size) {
+      // Keep the staged expressions in step with the document-wide rename, because
+      // the staged feature and sketch values are written back on OK.
+      for (const r of rows) r.expr = renameReferences(r.expr, renamed);
+      for (const g of featureGroups) for (const r of g.rows) r.expr = renameReferences(r.expr, renamed);
+      for (const g of sketchGroups) for (const r of g.rows) r.expr = renameReferences(r.expr, renamed);
     }
     app.store.change(tr("Edit parameters"), (d) => {
       d.variables = [];
