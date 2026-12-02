@@ -14,7 +14,7 @@ import { STATE_HOVER, STATE_SELECTED, type PickHit } from '../render/renderer';
 import { SketchIndex, tessellate } from '../sketch/geom';
 import { h } from '../ui/dom';
 import type { App } from './app';
-import type { PickFilter } from './pm';
+import type { PickFilter, ProfileBadge } from './pm';
 import type { SelItem } from './selection';
 import { tr } from '../i18n';
 
@@ -80,6 +80,9 @@ export class Viewport {
   private planes: PlaneVis[] = [];
   private triad: SVGSVGElement;
   private viewLabel: HTMLElement;
+  /** Number badges beside the profiles a command is considering. */
+  private badges: HTMLElement;
+  private badgeItems: ProfileBadge[] = [];
   private history: ReturnType<Camera['state']>[] = [];
   private longPress = 0;
   private lastPointerType = '';
@@ -98,9 +101,10 @@ export class Viewport {
     this.root = root;
     this.canvas = h('canvas', { class: 'gl', tabindex: '0', role: 'application', 'aria-label': tr("3D view. Use arrow keys to rotate, Ctrl and arrow keys to pan, F to fit, plus and minus to zoom.") }) as HTMLCanvasElement;
     this.overlay = h('div', { class: 'dims', 'aria-hidden': 'true' });
+    this.badges = h('div', { class: 'vp-badges', 'aria-hidden': 'true' });
     this.triad = this.buildTriad();
     this.viewLabel = h('div', { class: 'view-label', 'aria-live': 'off' });
-    root.append(this.canvas, this.overlay, this.triad, this.viewLabel);
+    root.append(this.canvas, this.overlay, this.badges, this.triad, this.viewLabel);
   }
 
   /** Binds input once the renderer exists. */
@@ -490,6 +494,45 @@ export class Viewport {
   }
 
   /**
+   * Number badges beside the profiles a command has open, as Fusion tags the
+   * profiles it will use: filled when picked, outlined when not.
+   */
+  setProfileBadges(items: ProfileBadge[]) {
+    this.badgeItems = items;
+    this.buildBadges();
+  }
+
+  private badgeEls: HTMLElement[] = [];
+
+  private buildBadges() {
+    this.badges.textContent = '';
+    this.badgeEls = [];
+    this.badgeItems.forEach((b, i) => {
+      const el = h('div', { class: `vp-badge${b.on ? ' on' : ''}`, 'data-index': String(i) }, b.label);
+      this.badges.append(el);
+      this.badgeEls.push(el);
+    });
+    this.positionBadges();
+  }
+
+  /** Screen points of the profile badges; called on every camera change. */
+  positionBadges() {
+    if (!this.badgeItems.length) return;
+    const w = this.camera.width;
+    const hgt = this.camera.height;
+    this.badgeItems.forEach((b, i) => {
+      const el = this.badgeEls[i];
+      if (!el) return;
+      const p = this.camera.project(toWorld(b.frame, b.point));
+      const off = p[0] < -20 || p[1] < -20 || p[0] > w + 20 || p[1] > hgt + 20;
+      el.hidden = off;
+      if (off) return;
+      el.style.left = `${p[0]}px`;
+      el.style.top = `${p[1]}px`;
+    });
+  }
+
+  /**
    * The view or model changed under a still cursor (wheel zoom, keyboard, animation, rebuild):
    * re-pick the hover there once the view settles, not on every frame.
    */
@@ -511,9 +554,16 @@ export class Viewport {
     return item;
   }
 
-  /** Combines a GPU pick with CPU tests for planes and the origin. */
-  itemFromHit(x: number, y: number, f: PickFilter, hit: PickHit | null): SelItem | null {
+  /** Distance along the eye ray to the nearest solid under a pixel; Infinity when none. */
+  solidDepth(x: number, y: number): number {
+    const hit = this.renderer.pick(x, y, { face: true });
+    if (!hit?.point) return Infinity;
     const ray = this.camera.ray(x, y);
+    return dot(sub(hit.point, ray.o), ray.d);
+  }
+
+  /** Combines a GPU pick with CPU tests for planes and the origin. */
+  itemFromHit(x: number, y: number, f: PickFilter, hit: PickHit | null): SelItem | null {    const ray = this.camera.ray(x, y);
     // A face that may not be picked still hides the planes behind it.
     const hitDist = hit?.point ? dot(sub(hit.point, ray.o), ray.d) : Infinity;
     if (hit && hit.kind === 'face' && f.planarOnly && this.app.faces[hit.index]?.type !== 'plane') hit = null;
@@ -860,6 +910,7 @@ export class Viewport {
    */
   onCamera() {
     this.rehoverSoon();
+    this.positionBadges();
     const px = this.camera.pixelSize;
     if (px === this.originPx) return;
     this.drawOrigin();

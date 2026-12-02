@@ -566,6 +566,17 @@ a.icon-btn { text-decoration: none; }
 .component-banner .txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 2px; }
 .component-banner .btn { flex: none; }
 .dims { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+/* Numbered profile tags a command draws beside the profiles it will use. */
+.vp-badges { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
+.vp-badge {
+  position: absolute; transform: translate(-50%, -50%); min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; border-radius: 9px;
+  font: 600 11px/1 var(--font); color: var(--text-2);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 2px 6px var(--shadow, rgba(0, 0, 0, 0.25));
+}
+.vp-badge.on { color: #fff; background: var(--selection, #f28c28); border-color: transparent; }
 .dim-label {
   position: absolute; transform: translate(-50%, -50%); padding: 0 3px; font: 12px/16px var(--font); color: var(--dimension); white-space: nowrap;
   pointer-events: auto; cursor: pointer; border-radius: 2px; background: color-mix(in srgb, var(--viewport) 70%, transparent);

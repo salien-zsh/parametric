@@ -38,6 +38,14 @@ export interface UnitContext {
   variables: () => Map<string, number>;
 }
 
+/** A numbered profile tag drawn in the graphics area beside a command dialog. */
+export interface ProfileBadge {
+  frame: Frame;
+  point: Vec2;
+  label: string;
+  on: boolean;
+}
+
 /** A value box on the model, like the one Fusion shows beside a handle. */
 export interface CanvasValue {
   /** World point the value belongs to (the leader dot). */
@@ -121,6 +129,11 @@ export abstract class PropertyPanel {
   /** The closed region under the cursor, for the pre-highlight outline. */
   hoverRegion(_x: number, _y: number): { frame: Frame; loops: Vec2[][] } | null {
     return null;
+  }
+
+  /** Number badges drawn beside the profiles in the graphics area. */
+  profileBadges(): ProfileBadge[] {
+    return [];
   }
 
   onBuild(_res: BuildResult): void {}

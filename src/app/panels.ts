@@ -14,6 +14,7 @@ import { BevelGearPanel, SpurGearPanel, SprocketPanel, SyncBeltPanel, VBeltPanel
 import { formatNumber } from '../model/units';
 import { ORIGIN_ID, SketchIndex, sketchBounds } from '../sketch/geom';
 import { buildProfiles, inRegion, type Region } from '../sketch/profiles';
+import { hitLoops, sketchCenter, sketchIds, sketchRegionUnder } from './profile';
 import type {
   AxisFeature, AxisKind, AxisRef, BaseFlangeFeature, ChamferFeature, CoilFeature, EdgeFlangeFeature, FlatPatternFeature, MoveBodyFeature, OffsetFaceFeature, RibFeature, ScaleBodyFeature, SplitBodyFeature, ThreadFeature, CircularPatternFeature, DraftFeature, EdgeRef, ExtrudeFeature, FaceRef, Feature, FilletFeature,
   HoleFeature, HoleKind, Id, LinearPatternFeature, LoftFeature, MirrorFeature, PatternDir, PlaneFeature, PlaneKind, PlaneRef, PointFeature, PointKind, RevolveFeature,
@@ -22,7 +23,7 @@ import type {
 import { h } from '../ui/dom';
 import type { App } from './app';
 import {
-  PropertyPanel, SelectionBox, type CanvasValue, type SelBoxItem, checkbox, flipButton, numberField, paramText, section, segmented, selectField, setNumberFieldValue,
+  PropertyPanel, SelectionBox, type CanvasValue, type ProfileBadge, type SelBoxItem, checkbox, flipButton, numberField, paramText, section, segmented, selectField, setNumberFieldValue,
 } from './pm';
 import { type SelItem, edgeRef, faceRef } from './selection';
 import { tr } from '../i18n';
@@ -215,6 +216,11 @@ export class ProfilePicker {
     return r ? [r.outer.poly, ...r.holes.map((h) => h.poly)] : [];
   }
 
+  /** One numbered badge per closed region, for the graphics-area tags. */
+  badges(): { point: Vec2; label: string; on: boolean }[] {
+    return this.regions.map((r, i) => ({ point: r.sample, label: String(i + 1), on: this.selected.has(i) }));
+  }
+
   private sync() {
     // No contours means every profile, which keeps the feature following edits.
     this.state.contours = this.selected.size === this.regions.length ? undefined : [...this.selected].sort((a, b) => a - b).map((i) => this.regions[i].sample);
@@ -251,69 +257,13 @@ function pickSketchRegion(app: App, sketchId: Id, x: number, y: number, picker: 
   return hit ? picker.toggleAt(hit.point) : false;
 }
 
-/**
- * Closed regions of a sketch, built once per edit of its entity list: the
- * loft and sweep commands test every sketch under the cursor on each move.
- */
-const regionCache = new Map<Id, { entities: unknown; regions: Region[] }>();
-function regionsOf(app: App, id: Id): Region[] {
-  const sk = app.store.feature(id);
+/** Places a picker's numbered regions on the sketch plane, for the canvas tags. */
+function profileBadges(app: App, sketchId: Id, picker: ProfilePicker): ProfileBadge[] {
+  const sk = app.store.feature(sketchId);
   if (sk?.type !== 'sketch') return [];
-  const cached = regionCache.get(id);
-  if (cached && cached.entities === sk.entities) return cached.regions;
-  let regions: Region[] = [];
-  try { regions = buildProfiles(sk.entities).regions; } catch { regions = []; }
-  regionCache.set(id, { entities: sk.entities, regions });
-  return regions;
-}
-
-interface SketchRegionHit {
-  id: Id;
-  frame: Frame;
-  point: Vec2;
-  index: number;
-  regions: Region[];
-}
-
-/** Sketch ids of the document, in feature order. */
-function sketchIds(app: App): Id[] {
-  return app.store.doc.features.slice(0, app.store.builtCount).filter(isSketch).map((f) => f.id);
-}
-
-/**
- * The nearest sketch region under a pixel. Overlapping sketches resolve to
- * the one closest to the eye, the way picking a profile in the graphics area
- * does in Fusion.
- */
-function sketchRegionUnder(app: App, x: number, y: number, ids: Id[]): SketchRegionHit | null {
-  let best: SketchRegionHit | null = null;
-  let bestDepth = Infinity;
-  for (const id of ids) {
-    const sk = app.store.feature(id);
-    if (sk?.type !== 'sketch') continue;
-    const frame = app.frameOfSketch(sk) ?? app.frames[id] ?? null;
-    if (!frame) continue;
-    const hit = app.viewport.planeHit(frame, x, y);
-    if (!hit || hit.depth >= bestDepth) continue;
-    const regions = regionsOf(app, id);
-    let index = -1;
-    let area = Infinity;
-    regions.forEach((r, i) => {
-      if (!inRegion(hit.point, r)) return;
-      const a = Math.abs(r.outer.area);
-      if (a < area) { area = a; index = i; }
-    });
-    if (index < 0) continue;
-    bestDepth = hit.depth;
-    best = { id, frame, point: hit.point, index, regions };
-  }
-  return best;
-}
-
-/** Boundary loops of a region hit, for the canvas pre-highlight. */
-function hitLoops(hit: SketchRegionHit): Vec2[][] {
-  const r = hit.regions[hit.index];
-  return [r.outer.poly, ...r.holes.map((h) => h.poly)];
+  const frame = app.frameOfSketch(sk) ?? app.frames[sketchId] ?? null;
+  if (!frame) return [];
+  return picker.badges().map((b) => ({ ...b, frame }));
 }
 
 export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
@@ -396,6 +346,11 @@ export class ExtrudePanel extends FeaturePanel<ExtrudeFeature> {
     if (!this.profiles || (this.activeBox && this.activeBox !== this.profileSketchBox)) return null;
     const hit = sketchRegionAt(this.app, this.f.sketch, x, y, this.profiles);
     return hit ? { frame: hit.frame, loops: this.profiles.loopsOf(hit.index) } : null;
+  }
+
+  /** Numbers beside the closed regions of the active profile sketch. */
+  profileBadges(): ProfileBadge[] {
+    return this.profiles ? profileBadges(this.app, this.f.sketch, this.profiles) : [];
   }
 
   protected validate() {
@@ -509,6 +464,11 @@ export class RevolvePanel extends FeaturePanel<RevolveFeature> {
     if (!this.profiles || (this.activeBox && this.activeBox !== this.profileSketchBox)) return null;
     const hit = sketchRegionAt(this.app, this.f.sketch, x, y, this.profiles);
     return hit ? { frame: hit.frame, loops: this.profiles.loopsOf(hit.index) } : null;
+  }
+
+  /** Numbers beside the closed regions of the active profile sketch. */
+  profileBadges(): ProfileBadge[] {
+    return this.profiles ? profileBadges(this.app, this.f.sketch, this.profiles) : [];
   }
 
   private angleNumber(): number {
@@ -2051,6 +2011,14 @@ export class LoftPanel extends FeaturePanel<LoftFeature> {
     return hit ? { frame: hit.frame, loops: hitLoops(hit) } : null;
   }
 
+  /** Numbers 1..n on the profiles in the order they were picked. */
+  profileBadges(): ProfileBadge[] {
+    return this.f.profiles.flatMap((id, i) => {
+      const c = sketchCenter(this.app, id);
+      return c ? [{ frame: c.frame, point: c.point, label: String(i + 1), on: true }] : [];
+    });
+  }
+
   private syncBox() {
     this.box?.setItems(this.f.profiles.map((id) => ({ item: { kind: 'feature', id }, data: id, label: this.app.store.feature(id)?.name ?? id })));
   }
@@ -2102,6 +2070,16 @@ export class SweepPanel extends FeaturePanel<SweepFeature> {
   hoverRegion(x: number, y: number): { frame: Frame; loops: Vec2[][] } | null {
     const hit = sketchRegionUnder(this.app, x, y, sketchIds(this.app));
     return hit ? { frame: hit.frame, loops: hitLoops(hit) } : null;
+  }
+
+  /** "1" on the profile, "2" on the path. */
+  profileBadges(): ProfileBadge[] {
+    const out: ProfileBadge[] = [];
+    const profile = this.f.profile ? sketchCenter(this.app, this.f.profile) : null;
+    if (profile) out.push({ frame: profile.frame, point: profile.point, label: '1', on: true });
+    const path = this.f.path ? sketchCenter(this.app, this.f.path) : null;
+    if (path) out.push({ frame: path.frame, point: path.point, label: '2', on: true });
+    return out;
   }
 
   protected validate() {

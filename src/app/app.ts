@@ -23,7 +23,8 @@ import { icon } from '../ui/icons';
 import { selectTabs, syncTabStops, tabKeys } from '../ui/tabs';
 import { type FocusRegion, cycleRegion, firstTabStop, trackRegionFocus } from '../ui/regions';
 import { CommandRegistry } from './commands';
-import { type PickFilter, PropertyPanel, retireNumberFields, type UnitContext } from './pm';
+import { type PickFilter, type ProfileBadge, PropertyPanel, retireNumberFields, type UnitContext } from './pm';
+import { sketchIds, sketchRegionUnder } from './profile';
 import { Selection, faceRef, remapItem, type SelItem } from './selection';
 import { type Shell, buildShell, renderRibbon, syncCommandButtons, type RibbonTab } from './shell';
 import { SketchEditor } from './sketch/editor';
@@ -544,6 +545,7 @@ export class App {
 
   refreshPanel() {
     this.viewport.setProfileHover(null);
+    this.refreshProfileBadges();
     if (this.panel) this.showLeft('pm');
     else if (this.inDrawing && this.leftTab === 'pm') this.showDrawingPanel();
   }
@@ -1744,7 +1746,7 @@ export class App {
     }
     this.selection.revalidate(res.faces, res.edges);
     this.panel?.onBuild(res);
-    if (this.panel) this.syncCanvasValue();
+    if (this.panel) { this.syncCanvasValue(); this.refreshProfileBadges(); }
     if (this.panel && res.previewError) this.panel.setMessage('error', res.previewError);
     else if (this.panel && res.previewWarning) this.panel.setMessage('warn', res.previewWarning);
     else if (this.panel && !res.previewError) this.panel.setMessage(null);
@@ -1895,12 +1897,32 @@ export class App {
     return this.panel ? this.panel.hoverRegion(x, y) : null;
   }
 
+  /** Number tags the open command wants beside its profiles. */
+  profileBadges(): ProfileBadge[] {
+    return this.panel ? this.panel.profileBadges() : [];
+  }
+
+  /** The sketch whose closed region lies under a canvas pixel, if any. */
+  sketchAt(x: number, y: number): Id | null {
+    if (this.sketchEditor) return null;
+    const hit = sketchRegionUnder(this, x, y, sketchIds(this));
+    if (!hit) return null;
+    // A solid in front of the sketch plane wins, so a double-click there still
+    // edits the feature that made the face instead of the sketch behind it.
+    return this.viewport.solidDepth(x, y) > hit.depth - 1e-3 ? hit.id : null;
+  }
+
+  /** Keeps the canvas profile numbers in step with the dialog. */
+  refreshProfileBadges() {
+    this.viewport.setProfileBadges(this.profileBadges());
+  }
+
   onViewportClick(e: VPEvent) {
     closeMenus();
     const item = this.viewport.pickItem(e.x, e.y, this.pickFilter());
     this.rememberAssemblyPick(item);
     if (this.panel) {
-      if (this.panel.pickRegion(e.x, e.y)) return;
+      if (this.panel.pickRegion(e.x, e.y)) { this.refreshProfileBadges(); return; }
       if (item && this.panel.onPick(item, e.shift || e.ctrl)) { this.viewport.refreshStates(); return; }
       if (!item) return;
     }
@@ -1923,6 +1945,12 @@ export class App {
 
   onViewportDoubleClick(e: VPEvent) {
     if (this.panel || this.sketchEditor) return;
+    // Fusion: a double-click inside a sketch profile opens that sketch for editing.
+    const region = this.sketchAt(e.x, e.y);
+    if (region) {
+      this.editSketch(region);
+      return;
+    }
     const item = this.viewport.pickItem(e.x, e.y, { face: true, plane: true });
     const component = this.componentOfItem(item);
     if (component && this.isAssembly) {
@@ -2073,6 +2101,7 @@ export class App {
     this.setStatus(p.title);
     this.updateFlyout();
     this.viewport.refreshStates();
+    this.refreshProfileBadges();
     this.toggleLeftPane(true);
     this.requestRebuild(true);
     this.syncCanvasValue();
@@ -2099,6 +2128,7 @@ export class App {
     this.panel = null;
     this.panelFloating = false;
     this.viewport.setProfileHover(null);
+    this.viewport.setProfileBadges([]);
     this.shell.panelLayer.hidden = true;
     this.shell.panelLayer.replaceChildren();
     this.clearCanvasValue();
