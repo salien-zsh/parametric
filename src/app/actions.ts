@@ -7,6 +7,7 @@ import { consumedSketches } from '../model/features';
 import { VIEWS, type ViewName } from '../render/camera';
 import type { DisplayStyle } from '../render/renderer';
 import { UNIT_SYSTEMS } from '../model/units';
+import { VIEW_LABELS } from '../drawing/sheet';
 import { assemblyDiagnostics } from '../model/assembly';
 import { setThemeChoice, getThemeChoice } from '../platform/theme';
 import { desktopAPI } from '../platform/desktop-api';
@@ -593,8 +594,11 @@ export function registerCommands(app: App, files: FileOps) {
     { id: 'backToModel', label: tr("Back to Model"), icon: 'part', enabled: () => app.inDrawing, run: () => app.closeDrawing() },
     { id: 'drawing:arrange', label: tr("Standard Views"), icon: 'viewOrientation', description: tr("Arrange front, top, right and isometric views at a fitting scale."), enabled: () => app.inDrawing && hasBody(), run: () => app.drawing.relayout() },
     ...(['front', 'top', 'right', 'left', 'back', 'bottom', 'isometric'] as const).map((k): Command => ({
-      id: `drawing:add:${k}`, label: `${k[0].toUpperCase()}${k.slice(1)} View`, icon: k === 'isometric' ? 'viewIso' : `view${k[0].toUpperCase()}${k.slice(1)}`, enabled: () => app.inDrawing && hasBody(), run: () => app.drawing.addView(k),
+      id: `drawing:add:${k}`, label: VIEW_LABELS[k], icon: k === 'isometric' ? 'viewIso' : `view${k[0].toUpperCase()}${k.slice(1)}`, enabled: () => app.inDrawing && hasBody(), run: () => app.drawing.addView(k),
     })),
+    { id: 'drawing:add:section', label: VIEW_LABELS.section, icon: 'sectionView', keywords: tr("section cut view drawing"), description: tr("Add a section view cut across the part; move its cut plane in the panel."), enabled: () => app.inDrawing && hasBody(), run: () => app.drawing.addView('section') },
+    { id: 'drawing:add:detail', label: VIEW_LABELS.detail, icon: 'zoomArea', keywords: tr("detail magnified view drawing"), description: tr("Add a magnified detail view of a region of another view."), enabled: () => app.inDrawing && hasBody(), run: () => app.drawing.addView('detail') },
+    { id: 'drawing:add:auxiliary', label: VIEW_LABELS.auxiliary, icon: 'viewIso', keywords: tr("auxiliary inclined view drawing"), description: tr("Add a view perpendicular to a planar face."), enabled: () => app.inDrawing && hasBody(), run: () => app.drawing.addView('auxiliary') },
     { id: 'drawing:callout', label: tr("Tolerance Callout"), icon: 'smartDimension', keywords: tr("gdt tolerance feature control frame datum callout"), description: tr("Click a point in a view to attach a tolerance frame; edit its text in the panel."), enabled: () => app.inDrawing, run: () => app.drawing.toggleCalloutTool() },
     { id: 'drawing:roughness', label: tr("Surface Roughness"), icon: 'smartDimension', keywords: tr("surface finish roughness texture symbol gb"), description: tr("Click a point on a projected edge to attach a GB/T 131 surface-roughness symbol."), enabled: () => app.inDrawing, run: () => app.drawing.toggleRoughnessTool() },
     { id: 'drawing:datum', label: tr("Datum Symbol"), icon: 'smartDimension', keywords: tr("datum feature symbol gdt gb"), description: tr("Click a point on a projected edge to attach a datum feature symbol."), enabled: () => app.inDrawing, run: () => app.drawing.toggleDatumTool() },
@@ -787,11 +791,12 @@ export const RIBBON: RibbonTab[] = [
     id: 'drawing', label: tr("Drawing"),
     groups: [
       [{ cmd: 'drawing:arrange' }, { stack: [{ cmd: 'drawing:add:front' }, { cmd: 'drawing:add:top' }, { cmd: 'drawing:add:right' }] }, { stack: [{ cmd: 'drawing:add:isometric' }, { cmd: 'drawing:add:left' }, { cmd: 'drawing:add:back' }] }],
+      [{ cmd: 'drawing:add:section' }, { stack: [{ cmd: 'drawing:add:detail' }, { cmd: 'drawing:add:auxiliary' }] }],
       [{ cmd: 'drawing:dimension' }, { stack: [{ cmd: 'drawing:hdimension' }, { cmd: 'drawing:vdimension' }] }, { stack: [{ cmd: 'drawing:diameter' }, { cmd: 'drawing:radius' }] }, { cmd: 'drawing:roughness' }, { stack: [{ cmd: 'drawing:datum' }, { cmd: 'drawing:frame' }] }, { cmd: 'drawing:callout' }, { cmd: 'drawing:centers' }, { cmd: 'drawing:balloons' }],
       [{ cmd: 'drawing:pdf' }, { cmd: 'drawing:svg' }],
       [{ cmd: 'zoomFit' }, { cmd: 'backToModel' }],
     ],
-    labels: [tr("Views"), tr("Annotations"), tr("Export"), tr("Exit")],
+    labels: [tr("Views"), tr("Derived views"), tr("Annotations"), tr("Export"), tr("Exit")],
   },
   {
     id: 'view', label: tr("View"),

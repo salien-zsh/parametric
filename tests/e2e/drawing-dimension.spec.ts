@@ -68,6 +68,12 @@ test('the Dimension tool picks two vertices and places a linear dimension', asyn
   expect(tolerance).toEqual({ upper: 0.02, lower: -0.01, fit: 'H7' });
   await page.getByRole('button', { name: 'Clear tolerance' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.dimensions![0].tolerance)).toBeUndefined();
+  // A manual value can override the measured text, e.g. for a reference size.
+  await page.getByLabel('Dimension text', { exact: true }).fill('60 REF');
+  await page.getByLabel('Dimension text', { exact: true }).press('Tab');
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
+    .toContain('60 REF');
+  expect(await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.dimensions![0].text)).toBe('60 REF');
   await page.getByLabel('Tolerance preset').selectOption('sym:0.02');
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.dimensions![0].tolerance))
     .toEqual({ upper: 0.02, lower: -0.02 });

@@ -139,6 +139,34 @@ describe('manual dimensions', () => {
     expect(sheet.items.filter((it) => it.t === 'line').length).toBeGreaterThanOrEqual(3);
   });
 
+  it('uses the sheet style for arrow size, text height, gap and line width', () => {
+    const withDim: DrawingDoc = {
+      ...doc(),
+      style: { font: 'gb', arrowSize: 4, textHeight: 5, lineGap: 2, lineWidth: 0.5 },
+      dimensions: [{ id: 'dim1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10 }],
+    };
+    const sheet = buildSheet(withDim, new Map([['v1', projection]]), info());
+    const label = sheet.items.find((it) => it.t === 'text' && it.s === '60');
+    expect(label && label.t === 'text' ? label.size : 0).toBeCloseTo(5, 6);
+    const arrows = sheet.items.filter((it) => it.t === 'tri') as Extract<Item, { t: 'tri' }>[];
+    // Each arrowhead reaches 4 mm back from its tip.
+    for (const a of arrows) {
+      expect(Math.max(a.a[0], a.b[0], a.c[0]) - Math.min(a.a[0], a.b[0], a.c[0])).toBeCloseTo(4, 6);
+    }
+    expect(sheet.items.filter((it) => it.t === 'line' && it.w === 0.5).length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('shows an override text instead of the measured value', () => {
+    const withDim: DrawingDoc = {
+      ...doc(),
+      dimensions: [{ id: 'dim1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, text: '60 REF' }],
+    };
+    const texts = buildSheet(withDim, new Map([['v1', projection]]), info()).items
+      .filter((it) => it.t === 'text').map((it) => it.s);
+    expect(texts).toContain('60 REF');
+    expect(texts).not.toContain('60');
+  });
+
   it('measures only one axis for horizontal and vertical dimensions', () => {
     const withDims: DrawingDoc = {
       ...doc(),

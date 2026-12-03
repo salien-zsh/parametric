@@ -976,6 +976,11 @@ export interface DrawingDimension {
   kind?: DrawingDimensionKind;
   /** Optional upper/lower deviation and fit class. */
   tolerance?: DrawingTolerance;
+  /**
+   * Optional override of the displayed value, e.g. a nominal size or a
+   * non-scaling note. Empty or missing keeps the measured value.
+   */
+  text?: string;
 }
 
 /** A tolerance callout: a framed note with a leader to a point of a view. */
@@ -1092,6 +1097,26 @@ export interface DrawingChangeRow {
   date?: string;
 }
 
+/** Font family used for the sheet's lettering. */
+export type DrawingFont = 'gb' | 'sans';
+
+/**
+ * Sheet-wide annotation style. Every value is in sheet millimetres, so the
+ * settings stay meaningful whatever the sheet size or scale.
+ */
+export interface DrawingStyle {
+  /** `gb` uses a long imitation-Song (长仿宋) stack, `sans` a neutral sans-serif. */
+  font?: DrawingFont;
+  /** Arrowhead length, 1–6 mm. */
+  arrowSize?: number;
+  /** Height of dimension and annotation lettering, 1.5–8 mm. */
+  textHeight?: number;
+  /** Clearance between the dimension line and its text/tolerance block, 0.2–4 mm. */
+  lineGap?: number;
+  /** Line width of dimension, leader and frame strokes, 0.09–0.7 mm. */
+  lineWidth?: number;
+}
+
 export interface DrawingDoc {
   /** Drawing (document) number shown in the title block. */
   number?: string;
@@ -1113,6 +1138,8 @@ export interface DrawingDoc {
   weight?: string;
   /** Rows 2 and 3 of the GB change table, in order. */
   changeRows?: DrawingChangeRow[];
+  /** Sheet-wide annotation style: font, arrow size, text height, gap and line width. */
+  style?: DrawingStyle;
   /** Sheet border: GB/T 14689 binding-edge frame, or the plain 10 mm border. */
   frame?: 'gb' | 'none';
   sheet: SheetSize;

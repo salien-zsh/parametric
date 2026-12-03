@@ -3,10 +3,10 @@
 // added and removed; the sheet exports to PDF and SVG.
 
 import type { ProjectionResult } from '../kernel/protocol';
-import type { DrawingChangeRow, DrawingDatumModifier, DrawingDoc, DrawingFeatureRow, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
+import type { DrawingChangeRow, DrawingDatumModifier, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
-import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, buildSheet, projectedSize, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
+import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, buildSheet, drawingFontFamily, projectedSize, resolveDrawingStyle, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
 import { cross, dot, normalize, toWorld } from '../math/vec';
 import { THREAD_PRESETS } from '../model/features';
 import { componentInstanceCount } from '../model/assembly';
@@ -303,7 +303,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.notes, d.number, d.revision, d.dimensions, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.dimensions, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -506,11 +506,12 @@ export class DrawingWorkspace {
     if (!d || !this.active) return;
     const s = this.sheet();
     this.frames = s.frames;
+    const font = drawingFontFamily(resolveDrawingStyle(d.style).font);
     // A new sheet size or orientation is refitted, or only part of it shows.
     const resized = s.w !== this.sheetW || s.h !== this.sheetH;
     this.sheetW = s.w;
     this.sheetH = s.h;
-    this.paper.innerHTML = toSvg(s.items, s.w, s.h);
+    this.paper.innerHTML = toSvg(s.items, s.w, s.h, { font });
     const svg = this.paper.firstElementChild as SVGSVGElement | null;
     if (svg) {
       svg.setAttribute('width', `${s.w}`);
@@ -1258,7 +1259,8 @@ export class DrawingWorkspace {
   async exportSvg() {
     if (!(await this.projected())) return;
     const s = this.sheet();
-    download(toSvg(s.items, s.w, s.h), `${safeName(this.app.store.doc.name)}.svg`, 'image/svg+xml');
+    const font = drawingFontFamily(resolveDrawingStyle(this.doc?.style).font);
+    download(toSvg(s.items, s.w, s.h, { font }), `${safeName(this.app.store.doc.name)}.svg`, 'image/svg+xml');
   }
 
   async exportDxf() {
@@ -1319,6 +1321,7 @@ export class DrawingPanel extends PropertyPanel {
         frame,
         h('button', { class: 'btn small', type: 'button', onclick: () => ws.relayout() }, icon('reset', 14), tr("Arrange standard views")),
       ]),
+      this.styleSection(d),
       section(tr("Views"), [views, h('div', { class: 'row' }, h('div', { class: 'grow' }, addSel), add)]),
       this.dimensionsSection(d),
       this.roughnessSection(d),
@@ -1389,6 +1392,47 @@ export class DrawingPanel extends PropertyPanel {
     return section(tr("Sheets"), [list, add]);
   }
 
+  /** Sheet-wide standard style: lettering, arrow, text height, gap and line width. */
+  private styleSection(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement {
+    const ws = this.ws;
+    const style = resolveDrawingStyle(d.style);
+    const set = <K extends keyof NonNullable<DrawingDoc['style']>>(key: K, value: NonNullable<DrawingDoc['style']>[K], label: string) => {
+      ws.updateFromPanel((doc) => {
+        doc.style = { ...(doc.style ?? {}), [key]: value };
+      }, label);
+    };
+    const measure = (label: string, key: 'arrowSize' | 'textHeight' | 'lineGap' | 'lineWidth', value: number, min: number, max: number) => {
+      const input = h('input', {
+        class: 'input', type: 'number', step: '0.01', min: String(min), max: String(max),
+        value: String(Number(value.toFixed(3))), 'aria-label': label,
+      }) as HTMLInputElement;
+      input.addEventListener('change', () => {
+        const n = Number(input.value);
+        if (!Number.isFinite(n) || n < min || n > max) {
+          this.app.setStatus(tr("Enter a value between {0} and {1} mm.", [String(min), String(max)]));
+          input.value = String(Number(value.toFixed(3)));
+          return;
+        }
+        set(key, n, label);
+      });
+      return h('div', {}, h('div', { class: 'field-label' }, `${label} (mm)`), input);
+    };
+    const font = selectField<DrawingFont>(tr("Lettering"), style.font, [
+      { value: 'gb', label: tr("GB long imitation Song") },
+      { value: 'sans', label: tr("Sans-serif") },
+    ], (v) => set('font', v, tr("Lettering")));
+    const reset = h('button', { class: 'btn small', type: 'button' }, icon('reset', 14), tr("Reset standard style"));
+    reset.addEventListener('click', () => ws.updateFromPanel((doc) => { doc.style = undefined; }, tr("Reset standard style")));
+    return section(tr("Standard style"), [
+      font,
+      measure(tr("Arrow size"), 'arrowSize', style.arrowSize, 1, 6),
+      measure(tr("Text height"), 'textHeight', style.textHeight, 1.5, 8),
+      measure(tr("Line gap"), 'lineGap', style.lineGap, 0.2, 4),
+      measure(tr("Line width"), 'lineWidth', style.lineWidth, 0.09, 0.7),
+      reset,
+    ]);
+  }
+
   /** Manual dimensions on the sheet, with delete buttons and the add command. */
   private dimensionsSection(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement {
     const ws = this.ws;
@@ -1419,6 +1463,7 @@ export class DrawingPanel extends PropertyPanel {
           : Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
       const value = formatNumber((kind === 'diameter' ? span * 2 : span) / u.scale, app.store.doc.decimals);
       const prefix = kind === 'diameter' ? 'Ø' : kind === 'radius' ? 'R' : '';
+      const shown = dim.text?.trim() || `${prefix}${value}`;
       const tol = toleranceSuffix(dim.tolerance, (mm) => formatNumber(mm / u.scale, Math.max(app.store.doc.decimals, 3)));
       const edit = h('button', {
         class: `icon-btn${selected?.id === dim.id ? ' primary' : ''}`, type: 'button',
@@ -1436,7 +1481,7 @@ export class DrawingPanel extends PropertyPanel {
       });
       list.append(h('div', { class: 'rel-btn', style: { cursor: 'default' } },
         icon('smartDimension', 14),
-        h('span', { class: 'grow' }, `${view ? VIEW_LABELS[view.kind] : tr("View")} · ${prefix}${value}${tol} ${u.length}`),
+        h('span', { class: 'grow' }, `${view ? VIEW_LABELS[view.kind] : tr("View")} · ${shown}${tol} ${u.length}`),
         edit,
         del));
     }
@@ -1449,6 +1494,7 @@ export class DrawingPanel extends PropertyPanel {
         return input;
       };
       const fit = field(tr("Fit class"), cached.fit ?? '', '24');
+      const text = field(tr("Dimension text"), selected.text ?? '', '60');
       const upper = field(tr("Upper deviation"), cached.upper == null ? '' : formatNumber(cached.upper / u.scale, Math.max(app.store.doc.decimals, 3)));
       const lower = field(tr("Lower deviation"), cached.lower == null ? '' : formatNumber(cached.lower / u.scale, Math.max(app.store.doc.decimals, 3)));
       const mmText = (mm: number) => formatNumber(mm / u.scale, Math.max(app.store.doc.decimals, 3));
@@ -1487,6 +1533,7 @@ export class DrawingPanel extends PropertyPanel {
         ws.updateFromPanel((doc) => {
           const target = (doc.dimensions ?? []).find((q) => q.id === selected.id);
           if (!target) return;
+          target.text = text.value.trim() || undefined;
           target.tolerance = fitText || high != null || low != null
             ? { ...(high != null ? { upper: high } : {}), ...(low != null ? { lower: low } : {}), ...(fitText ? { fit: fitText } : {}) }
             : undefined;
@@ -1520,6 +1567,7 @@ export class DrawingPanel extends PropertyPanel {
       });
       editor = h('div', { class: 'dimension-tolerance' },
         h('div', { class: 'field-label' }, tr("Dimension tolerance")),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Dimension text (blank = measured)")), text),
         h('div', {}, h('div', { class: 'field-label' }, tr("Tolerance preset")), preset),
         h('div', {}, h('div', { class: 'field-label' }, tr("Fit class")), fit),
         h('div', {}, h('div', { class: 'field-label' }, tr("Upper deviation")), upper),

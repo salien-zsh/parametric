@@ -4,7 +4,7 @@
 
 import type { ProjectionResult } from '../kernel/protocol';
 import { type Vec3, cross, normalize } from '../math/vec';
-import type { DrawingDatumModifier, DrawingDoc, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingTolerance, DrawingView, DrawingViewKind, SheetSize } from '../model/types';
+import type { DrawingDatumModifier, DrawingDoc, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingStyle, DrawingTolerance, DrawingView, DrawingViewKind, SheetSize } from '../model/types';
 import { PdfPage, buildPdf, textWidth } from './pdf';
 import { tr } from '../i18n';
 
@@ -26,6 +26,40 @@ export const SHEET_LABELS: Record<SheetSize, string> = {
 export function sheetDims(d: Pick<DrawingDoc, 'sheet' | 'landscape'>): { w: number; h: number } {
   const [a, b] = SHEETS[d.sheet];
   return d.landscape ? { w: b, h: a } : { w: a, h: b };
+}
+
+/** Style after defaults and range limits are applied. */
+export interface ResolvedDrawingStyle {
+  font: DrawingFont;
+  arrowSize: number;
+  textHeight: number;
+  lineGap: number;
+  lineWidth: number;
+}
+
+export const DEFAULT_DRAWING_STYLE: ResolvedDrawingStyle = {
+  font: 'sans', arrowSize: 2.2, textHeight: 2.6, lineGap: 1.2, lineWidth: 0.18,
+};
+
+const clampValue = (v: number | undefined, fallback: number, lo: number, hi: number) =>
+  v == null || !Number.isFinite(v) ? fallback : Math.min(hi, Math.max(lo, v));
+
+/** Fills in the defaults and keeps hand-edited files inside the valid ranges. */
+export function resolveDrawingStyle(style?: DrawingStyle): ResolvedDrawingStyle {
+  return {
+    font: style?.font === 'gb' ? 'gb' : 'sans',
+    arrowSize: clampValue(style?.arrowSize, DEFAULT_DRAWING_STYLE.arrowSize, 1, 6),
+    textHeight: clampValue(style?.textHeight, DEFAULT_DRAWING_STYLE.textHeight, 1.5, 8),
+    lineGap: clampValue(style?.lineGap, DEFAULT_DRAWING_STYLE.lineGap, 0.2, 4),
+    lineWidth: clampValue(style?.lineWidth, DEFAULT_DRAWING_STYLE.lineWidth, 0.09, 0.7),
+  };
+}
+
+/** CSS font stack for the chosen lettering. */
+export function drawingFontFamily(font: DrawingFont): string {
+  return font === 'gb'
+    ? '"FangSong", "STFangsong", "仿宋", "FangSong_GB2312", "SimSun", serif'
+    : 'Helvetica, Arial, sans-serif';
 }
 
 export const STANDARD_SCALES = [20, 10, 5, 4, 2, 1, 1 / 2, 1 / 4, 1 / 5, 1 / 10, 1 / 20, 1 / 25, 1 / 50, 1 / 100, 1 / 200];
@@ -211,6 +245,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
   const { w, h } = sheetDims(d);
   const items: Item[] = [];
   const frames: ViewFrame[] = [];
+  const style = resolveDrawingStyle(d.style);
   const frame = sheetFrame(d, w, h);
   if (frame.gb) {
     // The trim edge is a thin line; the frame itself is a heavy line 25 mm
@@ -307,31 +342,31 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     }
     // Fusion-style hole callouts, when the view asks for them.
     for (const h of annotations?.holes ?? []) {
-      holeCallout(items, tx + h.x * scale, ty + h.y * scale, h.r * scale, h.label ?? `Ø${info.formatLength(2 * h.r)}`);
+      holeCallout(items, tx + h.x * scale, ty + h.y * scale, h.r * scale, h.label ?? `Ø${info.formatLength(2 * h.r)}`, style);
     }
     if (annotations?.balloons.length) balloon(items, annotations.balloons, tx, ty, scale, f, w, h);
     if (hasDims(v)) {
-      dimension(items, [fx0, fy1], [fx1, fy1], 'below', info.formatLength(bx1 - bx0));
-      dimension(items, [fx0, fy0], [fx0, fy1], 'left', info.formatLength(by1 - by0));
+      dimension(items, [fx0, fy1], [fx1, fy1], 'below', info.formatLength(bx1 - bx0), style);
+      dimension(items, [fx0, fy0], [fx0, fy1], 'left', info.formatLength(by1 - by0), style);
     }
     // Tolerance callouts on this view.
     for (const c of d.callouts ?? []) {
       if (c.view !== v.id) continue;
-      calloutBox(items, [tx + c.p[0] * scale, ty + c.p[1] * scale], c.text);
+      calloutBox(items, [tx + c.p[0] * scale, ty + c.p[1] * scale], c.text, style);
     }
     // GB/T 131 surface-roughness symbols on this view.
     for (const r of d.roughness ?? []) {
       if (r.view !== v.id) continue;
-      surfaceFinish(items, [tx + r.p[0] * scale, ty + r.p[1] * scale], r.offset, r.symbol, r.parameter, r.value, info.units);
+      surfaceFinish(items, [tx + r.p[0] * scale, ty + r.p[1] * scale], r.offset, r.symbol, r.parameter, r.value, info.units, style);
     }
     // Datum feature symbols and feature-control frames on this view.
     for (const s of d.datums ?? []) {
       if (s.view !== v.id) continue;
-      datumSymbol(items, [tx + s.p[0] * scale, ty + s.p[1] * scale], s.offset, s.label);
+      datumSymbol(items, [tx + s.p[0] * scale, ty + s.p[1] * scale], s.offset, s.label, style);
     }
     for (const f of d.featureFrames ?? []) {
       if (f.view !== v.id) continue;
-      featureFrame(items, [tx + f.p[0] * scale, ty + f.p[1] * scale], f.offset, f, info.formatLength);
+      featureFrame(items, [tx + f.p[0] * scale, ty + f.p[1] * scale], f.offset, f, info.formatLength, style);
     }
     // Manual dimensions: true model lengths or radii, placed at their offset.
     for (const dim of d.dimensions ?? []) {
@@ -339,7 +374,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       const kind = dim.kind ?? 'aligned';
       if (kind === 'diameter' || kind === 'radius') {
         const radius = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
-        const text = `${kind === 'radius' ? 'R' : 'Ø'}${info.formatLength(radius * (kind === 'radius' ? 1 : 2))}`;
+        const text = dim.text?.trim() || `${kind === 'radius' ? 'R' : 'Ø'}${info.formatLength(radius * (kind === 'radius' ? 1 : 2))}`;
         radialDimension(
           items,
           [tx + dim.a[0] * scale, ty + dim.a[1] * scale],
@@ -349,6 +384,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
           dim.offset,
           dim.tolerance,
           info.formatLength,
+          style,
         );
         continue;
       }
@@ -356,11 +392,11 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       const p2: [number, number] = [tx + dim.b[0] * scale, ty + dim.b[1] * scale];
       if (kind === 'horizontal' || kind === 'vertical') {
         const length = Math.abs(kind === 'horizontal' ? dim.b[0] - dim.a[0] : dim.b[1] - dim.a[1]);
-        orthogonalDimension(items, p1, p2, kind, dim.offset, info.formatLength(length), dim.tolerance, info.formatLength);
+        orthogonalDimension(items, p1, p2, kind, dim.offset, dim.text?.trim() || info.formatLength(length), dim.tolerance, info.formatLength, style);
         continue;
       }
       const length = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
-      linearDimension(items, p1, p2, dim.offset, info.formatLength(length), dim.tolerance, info.formatLength);
+      linearDimension(items, p1, p2, dim.offset, dim.text?.trim() || info.formatLength(length), dim.tolerance, info.formatLength, style);
     }
   }
   const notesLines = d.notes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -375,26 +411,26 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
 type Box = [x0: number, y0: number, x1: number, y1: number];
 
 /** A diameter callout led off a hole: leader, short shoulder and the text. */
-function holeCallout(items: Item[], cx: number, cy: number, r: number, text: string) {
+function holeCallout(items: Item[], cx: number, cy: number, r: number, text: string, style: ResolvedDrawingStyle) {
   const ux = Math.SQRT1_2, uy = -Math.SQRT1_2;
   const x1 = cx + r * ux, y1 = cy + r * uy;
   const x2 = x1 + 8, y2 = y1 - 4;
-  items.push({ t: 'line', x1, y1, x2, y2, w: 0.18 });
-  items.push({ t: 'line', x1: x2, y1: y2, x2: x2 + 9, y2, w: 0.18 });
-  items.push({ t: 'text', s: text, x: x2 + 1, y: y2 - 1, size: 2.2, anchor: 'start' });
+  items.push({ t: 'line', x1, y1, x2, y2, w: style.lineWidth });
+  items.push({ t: 'line', x1: x2, y1: y2, x2: x2 + 9, y2, w: style.lineWidth });
+  items.push({ t: 'text', s: text, x: x2 + 1, y: y2 - 1, size: style.textHeight * 0.85, anchor: 'start' });
 }
 
 /** A framed tolerance note with a leader to the measured point. */
-function calloutBox(items: Item[], at: [number, number], text: string) {
-  const size = 2.4;
+function calloutBox(items: Item[], at: [number, number], text: string, style: ResolvedDrawingStyle) {
+  const size = style.textHeight * 0.92;
   const wid = textWidth(text, size) + 4;
   const x = at[0] + 12;
   const y = at[1] - 15;
-  const h = 6;
-  items.push({ t: 'line', x1: at[0], y1: at[1], x2: x, y2: y + h, w: 0.18 });
-  items.push({ t: 'circle', x: at[0], y: at[1], r: 0.5, sw: 0.18 });
-  items.push({ t: 'rect', x, y, w: wid, h, sw: 0.25 });
-  items.push({ t: 'text', s: text, x: x + wid / 2, y: y + 4.2, size, anchor: 'middle' });
+  const h = Math.max(6, size * 2.3);
+  items.push({ t: 'line', x1: at[0], y1: at[1], x2: x, y2: y + h, w: style.lineWidth });
+  items.push({ t: 'circle', x: at[0], y: at[1], r: 0.5, sw: style.lineWidth });
+  items.push({ t: 'rect', x, y, w: wid, h, sw: Math.max(style.lineWidth, 0.25) });
+  items.push({ t: 'text', s: text, x: x + wid / 2, y: y + h * 0.7, size, anchor: 'middle' });
 }
 
 /**
@@ -410,27 +446,28 @@ function surfaceFinish(
   parameter: 'Ra' | 'Rz',
   value: number,
   units: string,
+  style: ResolvedDrawingStyle,
 ) {
   const dist = Math.max(8, Math.abs(offset || 10));
   const sign = offset < 0 ? -1 : 1;
   const x = at[0] + sign * dist * 0.62;
   const y = at[1] - sign * dist * 0.78;
-  items.push({ t: 'line', x1: at[0], y1: at[1], x2: x, y2: y, w: 0.18 });
-  items.push({ t: 'circle', x: at[0], y: at[1], r: 0.35, sw: 0.18 });
+  items.push({ t: 'line', x1: at[0], y1: at[1], x2: x, y2: y, w: style.lineWidth });
+  items.push({ t: 'circle', x: at[0], y: at[1], r: 0.35, sw: style.lineWidth });
   // The long leg carries the value; the short leg closes the 60° V.
   const long: [number, number] = [x + 2.6, y - 4.5];
-  items.push({ t: 'line', x1: x, y1: y, x2: x - 1.25, y2: y - 2.2, w: 0.3 });
-  items.push({ t: 'line', x1: x, y1: y, x2: long[0], y2: long[1], w: 0.3 });
-  if (symbol === 'material') items.push({ t: 'line', x1: long[0], y1: long[1], x2: long[0] - 2.8, y2: long[1], w: 0.3 });
-  if (symbol === 'prohibited') items.push({ t: 'circle', x: x + 0.25, y: y - 1.15, r: 0.85, sw: 0.25 });
+  items.push({ t: 'line', x1: x, y1: y, x2: x - 1.25, y2: y - 2.2, w: Math.max(style.lineWidth * 1.6, 0.25) });
+  items.push({ t: 'line', x1: x, y1: y, x2: long[0], y2: long[1], w: Math.max(style.lineWidth * 1.6, 0.25) });
+  if (symbol === 'material') items.push({ t: 'line', x1: long[0], y1: long[1], x2: long[0] - 2.8, y2: long[1], w: Math.max(style.lineWidth * 1.6, 0.25) });
+  if (symbol === 'prohibited') items.push({ t: 'circle', x: x + 0.25, y: y - 1.15, r: 0.85, sw: Math.max(style.lineWidth, 0.25) });
   const display = units === 'in' ? value / 0.0254 : value;
   const number = String(Number(display.toFixed(2)));
   const label = `${parameter} ${number}${units === 'in' ? ' µin' : ''}`;
-  items.push({ t: 'text', s: label, x: long[0] + 0.7, y: long[1] - 1.1, size: 2.3, anchor: 'start' });
+  items.push({ t: 'text', s: label, x: long[0] + 0.7, y: long[1] - 1.1, size: style.textHeight * 0.88, anchor: 'start' });
 }
 
 /** A datum feature symbol: filled triangle on the surface, leader and lettered box. */
-function datumSymbol(items: Item[], at: [number, number], offset: number, label: string) {
+function datumSymbol(items: Item[], at: [number, number], offset: number, label: string, style: ResolvedDrawingStyle) {
   const dist = Math.max(8, Math.abs(offset || 10));
   const sign = offset < 0 ? -1 : 1;
   const x = at[0] + sign * dist * 0.62;
@@ -438,10 +475,12 @@ function datumSymbol(items: Item[], at: [number, number], offset: number, label:
   const ux = (x - at[0]) / dist, uy = (y - at[1]) / dist;
   const bx = at[0] + ux * 4, by = at[1] + uy * 4;
   const nx = -uy, ny = ux;
+  const box = Math.max(8, style.textHeight * 3);
+  const letter = Math.max(style.textHeight * 1.3, 2.6);
   items.push({ t: 'tri', a: at, b: [bx + nx * 1.6, by + ny * 1.6], c: [bx - nx * 1.6, by - ny * 1.6] });
-  items.push({ t: 'line', x1: bx, y1: by, x2: x - ux * 4, y2: y - uy * 4, w: 0.18 });
-  items.push({ t: 'rect', x: x - 4, y: y - 4, w: 8, h: 8, sw: 0.25 });
-  items.push({ t: 'text', s: label, x, y: y + 1.2, size: 3.4, bold: true, anchor: 'middle' });
+  items.push({ t: 'line', x1: bx, y1: by, x2: x - ux * 4, y2: y - uy * 4, w: style.lineWidth });
+  items.push({ t: 'rect', x: x - box / 2, y: y - box / 2, w: box, h: box, sw: Math.max(style.lineWidth, 0.25) });
+  items.push({ t: 'text', s: label, x, y: y + letter * 0.35, size: letter, bold: true, anchor: 'middle' });
 }
 
 interface FrameRow {
@@ -458,10 +497,10 @@ interface FrameLike extends FrameRow {
 }
 
 /** A circled material-condition or projected-tolerance symbol. */
-function modifierMark(items: Item[], kind: DrawingGdtModifier | DrawingDatumModifier, cx: number, cy: number) {
+function modifierMark(items: Item[], kind: DrawingGdtModifier | DrawingDatumModifier, cx: number, cy: number, r = 2.1) {
   const letter = kind === 'maximum' ? 'M' : kind === 'minimum' ? 'L' : 'P';
-  items.push({ t: 'circle', x: cx, y: cy, r: 2.1, sw: 0.2 });
-  items.push({ t: 'text', s: letter, x: cx, y: cy + 0.9, size: 2.3, bold: true, anchor: 'middle' });
+  items.push({ t: 'circle', x: cx, y: cy, r, sw: 0.2 });
+  items.push({ t: 'text', s: letter, x: cx, y: cy + r * 0.43, size: r * 1.1, bold: true, anchor: 'middle' });
 }
 
 /** A feature-control frame, optionally with a second toleranced row. */
@@ -471,46 +510,50 @@ function featureFrame(
   offset: number,
   f: FrameLike,
   formatValue: (mm: number) => string,
+  style: ResolvedDrawingStyle,
 ) {
   const dist = Math.max(9, Math.abs(offset || 12));
   const sign = offset < 0 ? -1 : 1;
   const labelX = at[0] + sign * dist * 0.62;
   const labelY = at[1] - sign * dist * 0.78;
   const rows = [f, ...(f.rows ?? [])];
-  const h = 8;
-  const w1 = 10;
+  const size = style.textHeight * 0.96;
+  const h = Math.round(Math.max(8, style.textHeight * 3.1) * 2) / 2;
+  const w1 = Math.max(10, h + 2);
+  const markR = Math.max(2.1, style.textHeight * 0.81);
   const maxDatums = Math.max(0, ...rows.map((row) => (row.datum ?? '').split('|').filter((s) => s.trim()).slice(0, 3).length));
   const dw = rows.some((row) => row.datumModifier) ? 12 : 8;
   const labels = rows.map((row) => `${row.diameter ? 'Ø' : ''}${formatValue(row.tolerance)}`);
-  const w2 = Math.max(16, ...labels.map((label, i) => textWidth(label, 2.5) + (rows[i].modifier ? 7 : 0) + 6));
+  const w2 = Math.max(16, ...labels.map((label, i) => textWidth(label, size) + (rows[i].modifier ? markR * 3.3 : 0) + 6));
   const total = w1 + w2 + maxDatums * dw;
   const boxH = h * rows.length;
   const x = sign > 0 ? labelX : labelX - total;
   const y = labelY - boxH / 2;
   const edge: [number, number] = [sign > 0 ? x : x + total, labelY];
-  items.push({ t: 'line', x1: at[0], y1: at[1], x2: edge[0], y2: edge[1], w: 0.18 });
-  items.push({ t: 'circle', x: at[0], y: at[1], r: 0.35, sw: 0.18 });
-  items.push({ t: 'rect', x, y, w: total, h: boxH, sw: 0.25 });
-  items.push({ t: 'line', x1: x + w1, y1: y, x2: x + w1, y2: y + boxH, w: 0.25 });
+  items.push({ t: 'line', x1: at[0], y1: at[1], x2: edge[0], y2: edge[1], w: style.lineWidth });
+  items.push({ t: 'circle', x: at[0], y: at[1], r: 0.35, sw: style.lineWidth });
+  items.push({ t: 'rect', x, y, w: total, h: boxH, sw: Math.max(style.lineWidth, 0.25) });
+  items.push({ t: 'line', x1: x + w1, y1: y, x2: x + w1, y2: y + boxH, w: Math.max(style.lineWidth, 0.25) });
   gdtIcon(items, f.symbol, x + w1 / 2, y + boxH / 2);
   rows.forEach((row, i) => {
     const top = y + i * h;
-    if (i) items.push({ t: 'line', x1: x + w1, y1: top, x2: x + total, y2: top, w: 0.25 });
-    items.push({ t: 'line', x1: x + w1 + w2, y1: top, x2: x + w1 + w2, y2: top + h, w: 0.25 });
+    if (i) items.push({ t: 'line', x1: x + w1, y1: top, x2: x + total, y2: top, w: Math.max(style.lineWidth, 0.25) });
+    items.push({ t: 'line', x1: x + w1 + w2, y1: top, x2: x + w1 + w2, y2: top + h, w: Math.max(style.lineWidth, 0.25) });
     for (let j = 1; j < maxDatums; j++) {
       const dx = x + w1 + w2 + j * dw;
-      items.push({ t: 'line', x1: dx, y1: top, x2: dx, y2: top + h, w: 0.25 });
+      items.push({ t: 'line', x1: dx, y1: top, x2: dx, y2: top + h, w: Math.max(style.lineWidth, 0.25) });
     }
     const cy = top + h / 2;
     const tolX = x + w1 + w2 / 2;
     const label = labels[i];
-    items.push({ t: 'text', s: label, x: tolX, y: cy + 1.4, size: 2.5, anchor: 'middle' });
-    if (row.modifier) modifierMark(items, row.modifier, tolX + textWidth(label, 2.5) / 2 + 2.8, cy);
+    items.push({ t: 'text', s: label, x: tolX, y: cy + size * 0.56, size, anchor: 'middle' });
+    if (row.modifier) modifierMark(items, row.modifier, tolX + textWidth(label, size) / 2 + markR * 1.3, cy, markR);
     const datums = (row.datum ?? '').split('|').map((s) => s.trim()).filter(Boolean).slice(0, 3);
     datums.forEach((d, j) => {
       const cx = x + w1 + w2 + j * dw + dw / 2;
-      items.push({ t: 'text', s: d, x: row.datumModifier ? cx - 1.6 : cx, y: cy + 1.5, size: 3.0, bold: true, anchor: 'middle' });
-      if (row.datumModifier) modifierMark(items, row.datumModifier, cx + 2.6, cy);
+      const letter = size * 1.15;
+      items.push({ t: 'text', s: d, x: row.datumModifier ? cx - 1.6 : cx, y: cy + letter * 0.5, size: letter, bold: true, anchor: 'middle' });
+      if (row.datumModifier) modifierMark(items, row.datumModifier, cx + 2.6, cy, markR);
     });
   });
 }
@@ -592,6 +635,7 @@ function dimensionLabel(
   size: number,
   anchor: DimensionAnchor = 'middle',
   rotate = 0,
+  gap = 1.2,
 ) {
   const fit = tol?.fit?.trim() ?? '';
   const upper = tol?.upper;
@@ -612,7 +656,6 @@ function dimensionLabel(
   const tolSize = Math.max(1.6, size * 0.62);
   const mainW = textWidth(main, size);
   const tolW = Math.max(upperText ? textWidth(upperText, tolSize) : 0, lowerText ? textWidth(lowerText, tolSize) : 0);
-  const gap = 1.2;
   const total = mainW + (tolW ? gap + tolW : 0);
   // Text runs along `right`; `up` points above the glyphs. Only the sheet's
   // vertical dimensions rotate (-90), where both are swapped accordingly.
@@ -635,11 +678,12 @@ function dimensionLabel(
     tolAnchor = 'end';
   }
   items.push({ t: 'text', s: main, x: at[0], y: at[1], size, anchor: anchor === 'middle' ? 'start' : anchor, rotate: rotate || undefined });
+  const step = Math.max(1.8, size * 0.9);
   if (upperText) {
-    items.push({ t: 'text', s: upperText, x: tolAt[0] + up[0] * 2.3, y: tolAt[1] + up[1] * 2.3, size: tolSize, anchor: tolAnchor, rotate: rotate || undefined });
+    items.push({ t: 'text', s: upperText, x: tolAt[0] + up[0] * step, y: tolAt[1] + up[1] * step, size: tolSize, anchor: tolAnchor, rotate: rotate || undefined });
   }
   if (lowerText) {
-    items.push({ t: 'text', s: lowerText, x: tolAt[0] - up[0] * 2.4, y: tolAt[1] - up[1] * 2.4, size: tolSize, anchor: tolAnchor, rotate: rotate || undefined });
+    items.push({ t: 'text', s: lowerText, x: tolAt[0] - up[0] * step, y: tolAt[1] - up[1] * step, size: tolSize, anchor: tolAnchor, rotate: rotate || undefined });
   }
 }
 
@@ -652,6 +696,7 @@ function linearDimension(
   text: string,
   tol: DrawingTolerance | undefined,
   formatValue: (mm: number) => string,
+  style: ResolvedDrawingStyle,
 ) {
   const dx = p2[0] - p1[0];
   const dy = p2[1] - p1[1];
@@ -663,7 +708,7 @@ function linearDimension(
   const ny = ux;
   const q1: [number, number] = [p1[0] + nx * offset, p1[1] + ny * offset];
   const q2: [number, number] = [p2[0] + nx * offset, p2[1] + ny * offset];
-  const w = 0.18;
+  const w = style.lineWidth;
   // Extension lines run just past the dimension line.
   const over = 1.5 * Math.sign(offset || 1);
   items.push({ t: 'line', x1: p1[0], y1: p1[1], x2: q1[0] + nx * over, y2: q1[1] + ny * over, w });
@@ -671,20 +716,21 @@ function linearDimension(
   items.push({ t: 'line', x1: q1[0], y1: q1[1], x2: q2[0], y2: q2[1], w });
   const arrow = (at: [number, number], sign: 1 | -1) => {
     const tip: [number, number] = at;
-    const back = 2.2;
+    const back = style.arrowSize;
+    const half = Math.max(0.45, style.arrowSize * 0.32);
     const base: [number, number] = [at[0] + ux * sign * back, at[1] + uy * sign * back];
     items.push({
       t: 'tri',
       a: tip,
-      b: [base[0] + nx * 0.7, base[1] + ny * 0.7],
-      c: [base[0] - nx * 0.7, base[1] - ny * 0.7],
+      b: [base[0] + nx * half, base[1] + ny * half],
+      c: [base[0] - nx * half, base[1] - ny * half],
     });
   };
   arrow(q1, 1);
   arrow(q2, -1);
   const mid: [number, number] = [(q1[0] + q2[0]) / 2, (q1[1] + q2[1]) / 2];
-  const lift = offset >= 0 ? -1.6 : 1.6;
-  dimensionLabel(items, text, tol, formatValue, mid[0] + nx * lift, mid[1] + ny * lift + 0.9, 2.6, 'middle');
+  const lift = offset >= 0 ? -style.lineGap : style.lineGap;
+  dimensionLabel(items, text, tol, formatValue, mid[0] + nx * lift, mid[1] + ny * lift + style.textHeight * 0.35, style.textHeight, 'middle', 0, style.lineGap);
 }
 
 /**
@@ -700,8 +746,9 @@ function orthogonalDimension(
   text: string,
   tol: DrawingTolerance | undefined,
   formatValue: (mm: number) => string,
+  style: ResolvedDrawingStyle,
 ) {
-  const w = 0.18, over = 1.5, back = 2.2, half = 0.7;
+  const w = style.lineWidth, over = 1.5, back = style.arrowSize, half = Math.max(0.45, style.arrowSize * 0.32);
   const tip = (at: [number, number], inward: [number, number]) => {
     const base: [number, number] = [at[0] + inward[0] * back, at[1] + inward[1] * back];
     items.push({ t: 'tri', a: at, b: [base[0] - inward[1] * half, base[1] + inward[0] * half], c: [base[0] + inward[1] * half, base[1] - inward[0] * half] });
@@ -716,7 +763,7 @@ function orthogonalDimension(
     const inward = x2 > x1 ? 1 : -1;
     tip([x1, y], [inward, 0]);
     tip([x2, y], [-inward, 0]);
-    dimensionLabel(items, text, tol, formatValue, (x1 + x2) / 2, y - 1.1, 2.6, 'middle');
+    dimensionLabel(items, text, tol, formatValue, (x1 + x2) / 2, y - style.lineGap, style.textHeight, 'middle', 0, style.lineGap);
   } else {
     const x = Math.min(p1[0], p2[0]) - offset;
     const y1 = p1[1], y2 = p2[1];
@@ -727,7 +774,7 @@ function orthogonalDimension(
     const inward = y2 > y1 ? 1 : -1;
     tip([x, y1], [0, inward]);
     tip([x, y2], [0, -inward]);
-    dimensionLabel(items, text, tol, formatValue, x - 1.1, (y1 + y2) / 2, 2.6, 'middle', -90);
+    dimensionLabel(items, text, tol, formatValue, x - style.lineGap, (y1 + y2) / 2, style.textHeight, 'middle', -90, style.lineGap);
   }
 }
 
@@ -741,6 +788,7 @@ function radialDimension(
   offset: number,
   tol: DrawingTolerance | undefined,
   formatValue: (mm: number) => string,
+  style: ResolvedDrawingStyle,
 ) {
   const dx = rim[0] - centre[0], dy = rim[1] - centre[1];
   const r = Math.hypot(dx, dy);
@@ -748,7 +796,7 @@ function radialDimension(
   const ux = dx / r, uy = dy / r;
   const far: [number, number] = [centre[0] - ux * r, centre[1] - uy * r];
   const near: [number, number] = [centre[0] + ux * r, centre[1] + uy * r];
-  const w = 0.18, back = 2.2, half = 0.7;
+  const w = style.lineWidth, back = style.arrowSize, half = Math.max(0.45, style.arrowSize * 0.32);
   const tip = (at: [number, number], inward: [number, number]) => {
     const base: [number, number] = [at[0] + inward[0] * back, at[1] + inward[1] * back];
     items.push({ t: 'tri', a: at, b: [base[0] - inward[1] * half, base[1] + inward[0] * half], c: [base[0] + inward[1] * half, base[1] - inward[0] * half] });
@@ -765,7 +813,7 @@ function radialDimension(
   const label: [number, number] = [near[0] + ux * reach, near[1] + uy * reach];
   items.push({ t: 'line', x1: near[0], y1: near[1], x2: label[0], y2: label[1], w });
   const anchor = ux >= 0 ? 'start' : 'end';
-  dimensionLabel(items, text, tol, formatValue, label[0] + (ux >= 0 ? 0.8 : -0.8), label[1] - 0.8, 2.8, anchor);
+  dimensionLabel(items, text, tol, formatValue, label[0] + (ux >= 0 ? 0.8 : -0.8), label[1] - style.textHeight * 0.3, style.textHeight * 1.08, anchor, 0, style.lineGap);
 }
 
 const LABEL_SIZE = 2.6;
@@ -979,24 +1027,25 @@ function balloon(
 }
 
 /** Overall dimension between two points (horizontal below, vertical left). */
-function dimension(items: Item[], a: [number, number], b: [number, number], side: 'below' | 'left', label: string) {
-  const off = 8, ext = 2, arrow = 2.4, aw = 0.8;
+function dimension(items: Item[], a: [number, number], b: [number, number], side: 'below' | 'left', label: string, style: ResolvedDrawingStyle) {
+  const off = 8, ext = 2, arrow = style.arrowSize, aw = Math.max(0.4, style.arrowSize * 0.34);
+  const size = style.textHeight * 1.15;
   if (side === 'below') {
     const y = a[1] + off;
-    items.push({ t: 'line', x1: a[0], y1: a[1] + 1, x2: a[0], y2: y + ext, w: THIN });
-    items.push({ t: 'line', x1: b[0], y1: b[1] + 1, x2: b[0], y2: y + ext, w: THIN });
-    items.push({ t: 'line', x1: a[0], y1: y, x2: b[0], y2: y, w: THIN });
+    items.push({ t: 'line', x1: a[0], y1: a[1] + 1, x2: a[0], y2: y + ext, w: style.lineWidth });
+    items.push({ t: 'line', x1: b[0], y1: b[1] + 1, x2: b[0], y2: y + ext, w: style.lineWidth });
+    items.push({ t: 'line', x1: a[0], y1: y, x2: b[0], y2: y, w: style.lineWidth });
     items.push({ t: 'tri', a: [a[0], y], b: [a[0] + arrow, y - aw], c: [a[0] + arrow, y + aw] });
     items.push({ t: 'tri', a: [b[0], y], b: [b[0] - arrow, y - aw], c: [b[0] - arrow, y + aw] });
-    items.push({ t: 'text', s: label, x: (a[0] + b[0]) / 2, y: y - 1.2, size: 3, anchor: 'middle' });
+    items.push({ t: 'text', s: label, x: (a[0] + b[0]) / 2, y: y - style.lineGap, size, anchor: 'middle' });
   } else {
     const x = a[0] - off;
-    items.push({ t: 'line', x1: a[0] - 1, y1: a[1], x2: x - ext, y2: a[1], w: THIN });
-    items.push({ t: 'line', x1: b[0] - 1, y1: b[1], x2: x - ext, y2: b[1], w: THIN });
-    items.push({ t: 'line', x1: x, y1: a[1], x2: x, y2: b[1], w: THIN });
+    items.push({ t: 'line', x1: a[0] - 1, y1: a[1], x2: x - ext, y2: a[1], w: style.lineWidth });
+    items.push({ t: 'line', x1: b[0] - 1, y1: b[1], x2: x - ext, y2: b[1], w: style.lineWidth });
+    items.push({ t: 'line', x1: x, y1: a[1], x2: x, y2: b[1], w: style.lineWidth });
     items.push({ t: 'tri', a: [x, a[1]], b: [x - aw, a[1] + arrow], c: [x + aw, a[1] + arrow] });
     items.push({ t: 'tri', a: [x, b[1]], b: [x - aw, b[1] - arrow], c: [x + aw, b[1] - arrow] });
-    items.push({ t: 'text', s: label, x: x - 1.2, y: (a[1] + b[1]) / 2, size: 3, anchor: 'middle', rotate: -90 });
+    items.push({ t: 'text', s: label, x: x - style.lineGap, y: (a[1] + b[1]) / 2, size, anchor: 'middle', rotate: -90 });
   }
 }
 
@@ -1205,10 +1254,11 @@ const esc = (s: string) =>
     .replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 /** SVG document (millimetre units). */
-export function toSvg(items: Item[], w: number, h: number, opts: { background?: string; ink?: string } = {}): string {
+export function toSvg(items: Item[], w: number, h: number, opts: { background?: string; ink?: string; font?: string } = {}): string {
   const ink = opts.ink ?? '#000';
+  const font = opts.font ?? 'Helvetica, Arial, sans-serif';
   const parts: string[] = [];
-  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" font-family="Helvetica, Arial, sans-serif">`);
+  parts.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}" font-family="${esc(font)}">`);
   parts.push(`<rect x="0" y="0" width="${w}" height="${h}" fill="${opts.background ?? '#fff'}"/>`);
   let view: string | undefined;
   for (const it of items) {

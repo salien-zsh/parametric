@@ -8,11 +8,20 @@ const roughnessParameters = new Set(['Ra', 'Rz']);
 const gdtSymbols = new Set(['straightness', 'flatness', 'circularity', 'cylindricity', 'perpendicularity', 'parallelism', 'position', 'concentricity']);
 const gdtModifiers = new Set(['maximum', 'minimum', 'protrusion']);
 const datumModifiers = new Set(['maximum', 'minimum']);
+const fonts = new Set(['gb', 'sans']);
 const kinds = new Set(['front', 'back', 'left', 'right', 'top', 'bottom', 'isometric', 'section', 'detail', 'auxiliary']);
 const axes = new Set(['x', 'y', 'z']);
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const optionalText = (v: unknown): boolean => v == null || (typeof v === 'string' && v.length <= 120);
+const inRange = (v: unknown, lo: number, hi: number): boolean => v == null || (finite(v) && v >= lo && v <= hi);
+
+/** Sheet style: a known font and four millimetre measures inside their ranges. */
+function validStyle(style: Record<string, unknown>): boolean {
+  if (style.font != null && !fonts.has(style.font as string)) return false;
+  return inRange(style.arrowSize, 1, 6) && inRange(style.textHeight, 1.5, 8)
+    && inRange(style.lineGap, 0.2, 4) && inRange(style.lineWidth, 0.09, 0.7);
+}
 
 /** One extra GB change-table row holds only short text fields. */
 function validChangeRow(row: Record<string, unknown>): boolean {
@@ -43,6 +52,7 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
     || !optionalText(value.stage) || !optionalText(value.weight)
     || (value.changeRows != null && (!Array.isArray(value.changeRows) || value.changeRows.length > 2
       || !value.changeRows.every((row) => object(row) && validChangeRow(row))))
+    || (value.style != null && (!object(value.style) || !validStyle(value.style)))
     || (value.frame != null && (!frames.has(value.frame as string)))
     || !Array.isArray(value.views)) return false;
   if (value.callouts != null) {
@@ -91,6 +101,7 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
       const pair = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
       if (!pair(dim.a) || !pair(dim.b) || typeof dim.offset !== 'number' || !Number.isFinite(dim.offset)) return false;
       if (dim.kind != null && (!dimensionKinds.has(dim.kind as string))) return false;
+      if (!optionalText(dim.text)) return false;
       if (dim.tolerance != null) {
         if (!object(dim.tolerance)) return false;
         const tol = dim.tolerance as Record<string, unknown>;

@@ -528,6 +528,10 @@ describe('drawing file validation', () => {
     { frame: 'iso' }, { frame: 1 }, { company: 5 }, { checkedBy: 5 }, { stage: {} },
     { weight: [] }, { changeRows: {} }, { changeRows: [{}, {}, {}] }, { changeRows: [{ mark: 5 }] },
     { changeRows: [{ count: 'x'.repeat(121) }] },
+    { style: [] }, { style: { font: 'serif' } }, { style: { arrowSize: 0 } },
+    { style: { textHeight: 20 } }, { style: { lineGap: -1 } }, { style: { lineWidth: '0.2' } },
+    { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, text: 5 }] },
+    { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, text: 'x'.repeat(121) }] },
     { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, kind: 'angular' }] },
     { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, tolerance: { upper: '0.1' } }] },
     { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, tolerance: { fit: 7 } }] },
@@ -558,6 +562,8 @@ describe('drawing file validation', () => {
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: gb })).drawing).toEqual(gb);
     const toleranced = { ...drawing, dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, tolerance: { upper: 0.02, lower: -0.01, fit: 'H7/g6' } }] };
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: toleranced })).drawing).toEqual(toleranced);
+    const styled = { ...drawing, style: { font: 'gb', arrowSize: 4, textHeight: 5, lineGap: 2, lineWidth: 0.5 }, dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, text: '60 REF' }] };
+    expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: styled })).drawing).toEqual(styled);
     const rough = { ...drawing, roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'prohibited', parameter: 'Rz', value: 6.3 }] };
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: rough })).drawing).toEqual(rough);
     const gdt = {
