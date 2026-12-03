@@ -177,14 +177,43 @@ describe('manual dimensions', () => {
     expect(texts).toContain('60 H7 ±0.02');
   });
 
-  it('prints unequal upper and lower deviations', () => {
+  it('prints unequal upper and lower deviations as a stack', () => {
     const withDim: DrawingDoc = {
       ...doc(),
       dimensions: [{ id: 'dim1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, tolerance: { upper: 0.02, lower: -0.01 } }],
     };
+    const sheet = buildSheet(withDim, new Map([['v1', projection]]), info());
+    const labels = sheet.items.filter((it): it is Extract<Item, { t: 'text' }> => it.t === 'text');
+    const texts = labels.map((it) => it.s);
+    expect(texts).toContain('60');
+    expect(texts).toContain('+0.02');
+    expect(texts).toContain('-0.01');
+    // The deviation block is stacked, so the combined inline form is gone.
+    expect(texts).not.toContain('60 +0.02/-0.01');
+    const main = labels.find((it) => it.s === '60')!;
+    const upper = labels.find((it) => it.s === '+0.02')!;
+    const lower = labels.find((it) => it.s === '-0.01')!;
+    expect(upper.x).toBeGreaterThan(main.x);
+    expect(lower.x).toBeGreaterThan(main.x);
+    expect(upper.y).toBeLessThan(lower.y);
+  });
+
+  it('stacks deviations across the text direction for vertical dimensions', () => {
+    const withDim: DrawingDoc = {
+      ...doc(),
+      dimensions: [
+        { id: 'dim1', view: 'v1', a: [0, 0], b: [0, 60], offset: 10, kind: 'vertical', tolerance: { upper: 0.02, lower: -0.01 } },
+      ],
+    };
     const texts = buildSheet(withDim, new Map([['v1', projection]]), info()).items
-      .filter((it) => it.t === 'text').map((it) => it.s);
-    expect(texts).toContain('60 +0.02/-0.01');
+      .filter((it): it is Extract<Item, { t: 'text' }> => it.t === 'text')
+      .filter((it) => ['60', '+0.02', '-0.01'].includes(it.s));
+    expect(texts).toHaveLength(3);
+    expect(texts.every((it) => it.rotate === -90)).toBe(true);
+    const upper = texts.find((it) => it.s === '+0.02')!;
+    const lower = texts.find((it) => it.s === '-0.01')!;
+    expect(upper.x).toBeLessThan(lower.x);
+    expect(upper.size).toBeLessThan(texts.find((it) => it.s === '60')!.size);
   });
 });
 

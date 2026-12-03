@@ -1199,6 +1199,23 @@ export class DrawingPanel extends PropertyPanel {
       const fit = field(tr("Fit class"), cached.fit ?? '', '24');
       const upper = field(tr("Upper deviation"), cached.upper == null ? '' : formatNumber(cached.upper / u.scale, Math.max(app.store.doc.decimals, 3)));
       const lower = field(tr("Lower deviation"), cached.lower == null ? '' : formatNumber(cached.lower / u.scale, Math.max(app.store.doc.decimals, 3)));
+      const mmText = (mm: number) => formatNumber(mm / u.scale, Math.max(app.store.doc.decimals, 3));
+      const preset = h('select', { class: 'input', 'aria-label': tr("Tolerance preset") }) as HTMLSelectElement;
+      const fitOnly = cached.fit && cached.upper == null && cached.lower == null;
+      const cachedUpper = cached.upper;
+      const cachedLower = cached.lower;
+      const symmetricPreset = cachedUpper != null && cachedLower != null && Math.abs(cachedUpper + cachedLower) < 1e-9
+        ? [0.02, 0.05, 0.1].find((mm) => Math.abs(Math.abs(cachedUpper) - mm) < 1e-9)
+        : undefined;
+      const currentPreset = symmetricPreset != null ? `sym:${symmetricPreset}` : fitOnly ? `fit:${cached.fit}` : '';
+      preset.append(h('option', { value: '' }, tr("Custom")));
+      for (const mm of [0.02, 0.05, 0.1]) {
+        preset.append(h('option', { value: `sym:${mm}` }, `±${mmText(mm)} ${u.length}`));
+      }
+      for (const code of ['H7', 'H8', 'g6', 'f7']) {
+        preset.append(h('option', { value: `fit:${code}` }, code));
+      }
+      preset.value = currentPreset;
       const parse = (text: string): number | null | undefined => {
         const s = text.trim();
         if (!s) return null;
@@ -1223,6 +1240,21 @@ export class DrawingPanel extends PropertyPanel {
             : undefined;
         }, tr("Edit dimension tolerance"));
       };
+      preset.addEventListener('change', () => {
+        const key = preset.value;
+        if (!key) return;
+        if (key.startsWith('sym:')) {
+          const mm = Number(key.slice(4));
+          fit.value = '';
+          upper.value = mmText(mm);
+          lower.value = mmText(-mm);
+        } else {
+          fit.value = key.slice(4);
+          upper.value = '';
+          lower.value = '';
+        }
+        commit();
+      });
       const clear = h('button', { class: 'btn small', type: 'button' }, icon('trash', 14), tr("Clear tolerance"));
       clear.addEventListener('click', () => {
         ws.updateFromPanel((doc) => {
@@ -1236,6 +1268,7 @@ export class DrawingPanel extends PropertyPanel {
       });
       editor = h('div', { class: 'dimension-tolerance' },
         h('div', { class: 'field-label' }, tr("Dimension tolerance")),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Tolerance preset")), preset),
         h('div', {}, h('div', { class: 'field-label' }, tr("Fit class")), fit),
         h('div', {}, h('div', { class: 'field-label' }, tr("Upper deviation")), upper),
         h('div', {}, h('div', { class: 'field-label' }, tr("Lower deviation")), lower),

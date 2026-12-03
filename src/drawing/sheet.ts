@@ -295,7 +295,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       const kind = dim.kind ?? 'aligned';
       if (kind === 'diameter' || kind === 'radius') {
         const radius = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
-        const text = `${kind === 'radius' ? 'R' : 'Ø'}${info.formatLength(radius * (kind === 'radius' ? 1 : 2))}${toleranceSuffix(dim.tolerance, info.formatLength)}`;
+        const text = `${kind === 'radius' ? 'R' : 'Ø'}${info.formatLength(radius * (kind === 'radius' ? 1 : 2))}`;
         radialDimension(
           items,
           [tx + dim.a[0] * scale, ty + dim.a[1] * scale],
@@ -303,6 +303,8 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
           kind,
           text,
           dim.offset,
+          dim.tolerance,
+          info.formatLength,
         );
         continue;
       }
@@ -310,11 +312,11 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       const p2: [number, number] = [tx + dim.b[0] * scale, ty + dim.b[1] * scale];
       if (kind === 'horizontal' || kind === 'vertical') {
         const length = Math.abs(kind === 'horizontal' ? dim.b[0] - dim.a[0] : dim.b[1] - dim.a[1]);
-        orthogonalDimension(items, p1, p2, kind, dim.offset, info.formatLength(length) + toleranceSuffix(dim.tolerance, info.formatLength));
+        orthogonalDimension(items, p1, p2, kind, dim.offset, info.formatLength(length), dim.tolerance, info.formatLength);
         continue;
       }
       const length = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
-      linearDimension(items, p1, p2, dim.offset, info.formatLength(length) + toleranceSuffix(dim.tolerance, info.formatLength));
+      linearDimension(items, p1, p2, dim.offset, info.formatLength(length), dim.tolerance, info.formatLength);
     }
   }
   const notesLines = d.notes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -369,8 +371,86 @@ export function toleranceSuffix(tol: DrawingTolerance | undefined, formatValue: 
   return out;
 }
 
+/** Where a dimension's value sits relative to the point it is drawn at. */
+type DimensionAnchor = 'start' | 'middle' | 'end';
+
+/**
+ * Draws a dimension value and its tolerance. Equal upper/lower deviations
+ * stay on the line as ±; unequal ones are stacked to GB style, with the
+ * deviation block laid out along the text direction so vertical dimensions
+ * rotate correctly.
+ */
+function dimensionLabel(
+  items: Item[],
+  text: string,
+  tol: DrawingTolerance | undefined,
+  formatValue: (mm: number) => string,
+  x: number,
+  y: number,
+  size: number,
+  anchor: DimensionAnchor = 'middle',
+  rotate = 0,
+) {
+  const fit = tol?.fit?.trim() ?? '';
+  const upper = tol?.upper;
+  const lower = tol?.lower;
+  let main = `${text}${fit ? ` ${fit}` : ''}`;
+  const symmetric = upper != null && lower != null && Math.abs(upper + lower) < 1e-9;
+  if (symmetric) {
+    if (Math.abs(upper) > 1e-9) main += ` ±${formatValue(Math.abs(upper))}`;
+    items.push({ t: 'text', s: main, x, y, size, anchor, rotate: rotate || undefined });
+    return;
+  }
+  if (upper == null && lower == null) {
+    items.push({ t: 'text', s: main, x, y, size, anchor, rotate: rotate || undefined });
+    return;
+  }
+  const upperText = upper == null ? '' : `${upper >= 0 ? '+' : ''}${formatValue(upper)}`;
+  const lowerText = lower == null ? '' : `${lower >= 0 ? '+' : ''}${formatValue(lower)}`;
+  const tolSize = Math.max(1.6, size * 0.62);
+  const mainW = textWidth(main, size);
+  const tolW = Math.max(upperText ? textWidth(upperText, tolSize) : 0, lowerText ? textWidth(lowerText, tolSize) : 0);
+  const gap = 1.2;
+  const total = mainW + (tolW ? gap + tolW : 0);
+  // Text runs along `right`; `up` points above the glyphs. Only the sheet's
+  // vertical dimensions rotate (-90), where both are swapped accordingly.
+  const right: [number, number] = rotate ? [0, -1] : [1, 0];
+  const up: [number, number] = rotate ? [-1, 0] : [0, -1];
+  let at: [number, number];
+  let tolAt: [number, number];
+  let tolAnchor: DimensionAnchor;
+  if (anchor === 'middle') {
+    at = [x - right[0] * total / 2, y - right[1] * total / 2];
+    tolAt = [at[0] + right[0] * (mainW + gap), at[1] + right[1] * (mainW + gap)];
+    tolAnchor = 'start';
+  } else if (anchor === 'start') {
+    at = [x, y];
+    tolAt = [x + right[0] * (mainW + gap), y + right[1] * (mainW + gap)];
+    tolAnchor = 'start';
+  } else {
+    at = [x, y];
+    tolAt = [x - right[0] * gap, y - right[1] * gap];
+    tolAnchor = 'end';
+  }
+  items.push({ t: 'text', s: main, x: at[0], y: at[1], size, anchor: anchor === 'middle' ? 'start' : anchor, rotate: rotate || undefined });
+  if (upperText) {
+    items.push({ t: 'text', s: upperText, x: tolAt[0] + up[0] * 2.3, y: tolAt[1] + up[1] * 2.3, size: tolSize, anchor: tolAnchor, rotate: rotate || undefined });
+  }
+  if (lowerText) {
+    items.push({ t: 'text', s: lowerText, x: tolAt[0] - up[0] * 2.4, y: tolAt[1] - up[1] * 2.4, size: tolSize, anchor: tolAnchor, rotate: rotate || undefined });
+  }
+}
+
 /** An aligned linear dimension with arrows, extension lines and its value. */
-function linearDimension(items: Item[], p1: [number, number], p2: [number, number], offset: number, text: string) {
+function linearDimension(
+  items: Item[],
+  p1: [number, number],
+  p2: [number, number],
+  offset: number,
+  text: string,
+  tol: DrawingTolerance | undefined,
+  formatValue: (mm: number) => string,
+) {
   const dx = p2[0] - p1[0];
   const dy = p2[1] - p1[1];
   const len = Math.hypot(dx, dy);
@@ -402,7 +482,7 @@ function linearDimension(items: Item[], p1: [number, number], p2: [number, numbe
   arrow(q2, -1);
   const mid: [number, number] = [(q1[0] + q2[0]) / 2, (q1[1] + q2[1]) / 2];
   const lift = offset >= 0 ? -1.6 : 1.6;
-  items.push({ t: 'text', s: text, x: mid[0] + nx * lift, y: mid[1] + ny * lift + 0.9, size: 2.6, anchor: 'middle' });
+  dimensionLabel(items, text, tol, formatValue, mid[0] + nx * lift, mid[1] + ny * lift + 0.9, 2.6, 'middle');
 }
 
 /**
@@ -416,6 +496,8 @@ function orthogonalDimension(
   axis: 'horizontal' | 'vertical',
   offset: number,
   text: string,
+  tol: DrawingTolerance | undefined,
+  formatValue: (mm: number) => string,
 ) {
   const w = 0.18, over = 1.5, back = 2.2, half = 0.7;
   const tip = (at: [number, number], inward: [number, number]) => {
@@ -432,7 +514,7 @@ function orthogonalDimension(
     const inward = x2 > x1 ? 1 : -1;
     tip([x1, y], [inward, 0]);
     tip([x2, y], [-inward, 0]);
-    items.push({ t: 'text', s: text, x: (x1 + x2) / 2, y: y - 1.1, size: 2.6, anchor: 'middle' });
+    dimensionLabel(items, text, tol, formatValue, (x1 + x2) / 2, y - 1.1, 2.6, 'middle');
   } else {
     const x = Math.min(p1[0], p2[0]) - offset;
     const y1 = p1[1], y2 = p2[1];
@@ -443,7 +525,7 @@ function orthogonalDimension(
     const inward = y2 > y1 ? 1 : -1;
     tip([x, y1], [0, inward]);
     tip([x, y2], [0, -inward]);
-    items.push({ t: 'text', s: text, x: x - 1.1, y: (y1 + y2) / 2, size: 2.6, anchor: 'middle', rotate: -90 });
+    dimensionLabel(items, text, tol, formatValue, x - 1.1, (y1 + y2) / 2, 2.6, 'middle', -90);
   }
 }
 
@@ -455,6 +537,8 @@ function radialDimension(
   kind: 'diameter' | 'radius',
   text: string,
   offset: number,
+  tol: DrawingTolerance | undefined,
+  formatValue: (mm: number) => string,
 ) {
   const dx = rim[0] - centre[0], dy = rim[1] - centre[1];
   const r = Math.hypot(dx, dy);
@@ -479,7 +563,7 @@ function radialDimension(
   const label: [number, number] = [near[0] + ux * reach, near[1] + uy * reach];
   items.push({ t: 'line', x1: near[0], y1: near[1], x2: label[0], y2: label[1], w });
   const anchor = ux >= 0 ? 'start' : 'end';
-  items.push({ t: 'text', s: text, x: label[0] + (ux >= 0 ? 0.8 : -0.8), y: label[1] - 0.8, size: 2.8, anchor });
+  dimensionLabel(items, text, tol, formatValue, label[0] + (ux >= 0 ? 0.8 : -0.8), label[1] - 0.8, 2.8, anchor);
 }
 
 const LABEL_SIZE = 2.6;
