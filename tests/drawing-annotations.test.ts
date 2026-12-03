@@ -236,6 +236,36 @@ describe('manual dimensions', () => {
     expect(items.filter((it) => it.t === 'circle')).toHaveLength(2);
     expect(items.filter((it) => it.t === 'text').map((it) => it.s)).toContain('Ra 125.98 µin');
   });
+
+  it('draws a GB datum triangle, leader and lettered box', () => {
+    const withDatum: DrawingDoc = {
+      ...doc(),
+      datums: [{ id: 'a1', view: 'v1', p: [0, 0], offset: 12, label: 'B' }],
+    };
+    const items = buildSheet(withDatum, new Map([['v1', projection]]), info()).items;
+    expect(items.some((it) => it.t === 'tri')).toBe(true);
+    expect(items.some((it) => it.t === 'rect' && it.w === 8 && it.h === 8)).toBe(true);
+    expect(items.filter((it) => it.t === 'text').map((it) => it.s)).toContain('B');
+  });
+
+  it('draws a feature-control frame with its symbol, tolerance and datums', () => {
+    const framed: DrawingDoc = {
+      ...doc(),
+      featureFrames: [{ id: 'f1', view: 'v1', p: [0, 0], offset: 14, symbol: 'position', tolerance: 0.2, diameter: true, datum: 'A|C' }],
+    };
+    const items = buildSheet(framed, new Map([['v1', projection]]), info()).items;
+    expect(items.some((it) => it.t === 'rect' && it.h === 8)).toBe(true);
+    expect(items.filter((it) => it.t === 'text').map((it) => it.s)).toEqual(expect.arrayContaining(['A', 'C']));
+    // The position icon is a circle crossed by two lines.
+    expect(items.filter((it) => it.t === 'circle').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('renders every supported geometric characteristic', () => {
+    const symbols: DrawingDoc['featureFrames'] = (['straightness', 'flatness', 'circularity', 'cylindricity', 'perpendicularity', 'parallelism', 'position', 'concentricity'] as const)
+      .map((symbol, i) => ({ id: `f${i}`, view: 'v1', p: [0, 0], offset: 14, symbol, tolerance: 0.1 }));
+    const items = buildSheet({ ...doc(), featureFrames: symbols }, new Map([['v1', projection]]), info()).items;
+    expect(items.filter((it) => it.t === 'rect' && it.h === 8)).toHaveLength(8);
+  });
 });
 
 describe('GB sheet frame', () => {

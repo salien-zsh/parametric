@@ -5,6 +5,7 @@ const frames = new Set(['gb', 'none']);
 const dimensionKinds = new Set(['aligned', 'horizontal', 'vertical', 'diameter', 'radius']);
 const roughnessSymbols = new Set(['basic', 'material', 'prohibited']);
 const roughnessParameters = new Set(['Ra', 'Rz']);
+const gdtSymbols = new Set(['straightness', 'flatness', 'circularity', 'cylindricity', 'perpendicularity', 'parallelism', 'position', 'concentricity']);
 const kinds = new Set(['front', 'back', 'left', 'right', 'top', 'bottom', 'isometric', 'section', 'detail', 'auxiliary']);
 const axes = new Set(['x', 'y', 'z']);
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -35,6 +36,25 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
       if (!Array.isArray(r.p) || r.p.length !== 2 || !r.p.every(finite)) return false;
       if (!finite(r.offset) || !roughnessSymbols.has(r.symbol as string) || !roughnessParameters.has(r.parameter as string)
         || !finite(r.value) || r.value <= 0) return false;
+    }
+  }
+  if (value.datums != null) {
+    if (!Array.isArray(value.datums)) return false;
+    for (const s of value.datums) {
+      if (!object(s) || typeof s.id !== 'string' || !s.id || typeof s.view !== 'string' || !s.view) return false;
+      if (!Array.isArray(s.p) || s.p.length !== 2 || !s.p.every(finite)) return false;
+      if (!finite(s.offset) || typeof s.label !== 'string' || !/^[A-Z0-9]{1,3}$/.test(s.label)) return false;
+    }
+  }
+  if (value.featureFrames != null) {
+    if (!Array.isArray(value.featureFrames)) return false;
+    for (const f of value.featureFrames) {
+      if (!object(f) || typeof f.id !== 'string' || !f.id || typeof f.view !== 'string' || !f.view) return false;
+      if (!Array.isArray(f.p) || f.p.length !== 2 || !f.p.every(finite)) return false;
+      if (!finite(f.offset) || !gdtSymbols.has(f.symbol as string) || !finite(f.tolerance) || f.tolerance <= 0) return false;
+      if (f.diameter != null && typeof f.diameter !== 'boolean') return false;
+      if (f.datum != null && (typeof f.datum !== 'string' || f.datum.length > 12
+        || f.datum.split('|').some((s) => !/^[A-Z0-9]{1,3}$/.test(s.trim())))) return false;
     }
   }
   if (value.dimensions != null) {

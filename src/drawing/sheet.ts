@@ -4,7 +4,7 @@
 
 import type { ProjectionResult } from '../kernel/protocol';
 import { type Vec3, cross, normalize } from '../math/vec';
-import type { DrawingDoc, DrawingRoughnessSymbol, DrawingTolerance, DrawingView, DrawingViewKind, SheetSize } from '../model/types';
+import type { DrawingDoc, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingTolerance, DrawingView, DrawingViewKind, SheetSize } from '../model/types';
 import { PdfPage, buildPdf, textWidth } from './pdf';
 import { tr } from '../i18n';
 
@@ -294,6 +294,15 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       if (r.view !== v.id) continue;
       surfaceFinish(items, [tx + r.p[0] * scale, ty + r.p[1] * scale], r.offset, r.symbol, r.parameter, r.value, info.units);
     }
+    // Datum feature symbols and feature-control frames on this view.
+    for (const s of d.datums ?? []) {
+      if (s.view !== v.id) continue;
+      datumSymbol(items, [tx + s.p[0] * scale, ty + s.p[1] * scale], s.offset, s.label);
+    }
+    for (const f of d.featureFrames ?? []) {
+      if (f.view !== v.id) continue;
+      featureFrame(items, [tx + f.p[0] * scale, ty + f.p[1] * scale], f.offset, f, info.formatLength);
+    }
     // Manual dimensions: true model lengths or radii, placed at their offset.
     for (const dim of d.dimensions ?? []) {
       if (dim.view !== v.id) continue;
@@ -388,6 +397,107 @@ function surfaceFinish(
   const number = String(Number(display.toFixed(2)));
   const label = `${parameter} ${number}${units === 'in' ? ' µin' : ''}`;
   items.push({ t: 'text', s: label, x: long[0] + 0.7, y: long[1] - 1.1, size: 2.3, anchor: 'start' });
+}
+
+/** A datum feature symbol: filled triangle on the surface, leader and lettered box. */
+function datumSymbol(items: Item[], at: [number, number], offset: number, label: string) {
+  const dist = Math.max(8, Math.abs(offset || 10));
+  const sign = offset < 0 ? -1 : 1;
+  const x = at[0] + sign * dist * 0.62;
+  const y = at[1] - sign * dist * 0.78;
+  const ux = (x - at[0]) / dist, uy = (y - at[1]) / dist;
+  const bx = at[0] + ux * 4, by = at[1] + uy * 4;
+  const nx = -uy, ny = ux;
+  items.push({ t: 'tri', a: at, b: [bx + nx * 1.6, by + ny * 1.6], c: [bx - nx * 1.6, by - ny * 1.6] });
+  items.push({ t: 'line', x1: bx, y1: by, x2: x - ux * 4, y2: y - uy * 4, w: 0.18 });
+  items.push({ t: 'rect', x: x - 4, y: y - 4, w: 8, h: 8, sw: 0.25 });
+  items.push({ t: 'text', s: label, x, y: y + 1.2, size: 3.4, bold: true, anchor: 'middle' });
+}
+
+interface FrameLike {
+  symbol: DrawingGdtSymbol;
+  tolerance: number;
+  diameter?: boolean;
+  datum?: string;
+}
+
+/** The geometrical-characteristic glyph inside the first cell of the frame. */
+function gdtIcon(items: Item[], kind: DrawingGdtSymbol, cx: number, cy: number) {
+  const w = 0.3;
+  const line = (x1: number, y1: number, x2: number, y2: number) => items.push({ t: 'line', x1, y1, x2, y2, w });
+  switch (kind) {
+    case 'straightness':
+      line(cx - 2.5, cy, cx + 2.5, cy);
+      break;
+    case 'flatness':
+      line(cx - 2.5, cy + 1.4, cx - 1.2, cy - 1.4);
+      line(cx - 1.2, cy - 1.4, cx + 2.5, cy - 1.4);
+      line(cx + 2.5, cy - 1.4, cx + 1.2, cy + 1.4);
+      line(cx + 1.2, cy + 1.4, cx - 2.5, cy + 1.4);
+      break;
+    case 'circularity':
+      items.push({ t: 'circle', x: cx, y: cy, r: 2.2, sw: w });
+      break;
+    case 'cylindricity':
+      items.push({ t: 'circle', x: cx, y: cy, r: 2.0, sw: w });
+      line(cx - 2.5, cy - 2.3, cx - 2.5, cy + 2.3);
+      line(cx + 2.5, cy - 2.3, cx + 2.5, cy + 2.3);
+      break;
+    case 'perpendicularity':
+      line(cx + 1.6, cy - 2.4, cx + 1.6, cy + 2.4);
+      line(cx - 2.4, cy + 1.6, cx + 2.4, cy + 1.6);
+      break;
+    case 'parallelism':
+      line(cx - 2.2, cy + 1.6, cx + 0.2, cy - 1.6);
+      line(cx + 0.2, cy + 1.6, cx + 2.6, cy - 1.6);
+      break;
+    case 'position':
+      items.push({ t: 'circle', x: cx, y: cy, r: 2.0, sw: w });
+      line(cx - 2.7, cy, cx + 2.7, cy);
+      line(cx, cy - 2.7, cx, cy + 2.7);
+      break;
+    case 'concentricity':
+      items.push({ t: 'circle', x: cx, y: cy, r: 2.2, sw: w });
+      items.push({ t: 'circle', x: cx, y: cy, r: 1.1, sw: w });
+      break;
+  }
+}
+
+/** A feature-control frame: characteristic, tolerance and up to three datum cells. */
+function featureFrame(
+  items: Item[],
+  at: [number, number],
+  offset: number,
+  f: FrameLike,
+  formatValue: (mm: number) => string,
+) {
+  const dist = Math.max(9, Math.abs(offset || 12));
+  const sign = offset < 0 ? -1 : 1;
+  const labelX = at[0] + sign * dist * 0.62;
+  const labelY = at[1] - sign * dist * 0.78;
+  const h = 8;
+  const tol = `${f.diameter ? 'Ø' : ''}${formatValue(f.tolerance)}`;
+  const w1 = 10;
+  const w2 = Math.max(16, textWidth(tol, 2.5) + 6);
+  const datums = (f.datum ?? '').split('|').map((s) => s.trim()).filter(Boolean).slice(0, 3);
+  const total = w1 + w2 + datums.length * 8;
+  const x = sign > 0 ? labelX : labelX - total;
+  const y = labelY - h / 2;
+  const edge: [number, number] = [sign > 0 ? x : x + total, labelY];
+  items.push({ t: 'line', x1: at[0], y1: at[1], x2: edge[0], y2: edge[1], w: 0.18 });
+  items.push({ t: 'circle', x: at[0], y: at[1], r: 0.35, sw: 0.18 });
+  items.push({ t: 'rect', x, y, w: total, h, sw: 0.25 });
+  items.push({ t: 'line', x1: x + w1, y1: y, x2: x + w1, y2: y + h, w: 0.25 });
+  items.push({ t: 'line', x1: x + w1 + w2, y1: y, x2: x + w1 + w2, y2: y + h, w: 0.25 });
+  for (let i = 1; i < datums.length; i++) {
+    const dx = x + w1 + w2 + i * 8;
+    items.push({ t: 'line', x1: dx, y1: y, x2: dx, y2: y + h, w: 0.25 });
+  }
+  gdtIcon(items, f.symbol, x + w1 / 2, y + h / 2);
+  items.push({ t: 'text', s: tol, x: x + w1 + w2 / 2, y: y + 5.4, size: 2.5, anchor: 'middle' });
+  datums.forEach((d, i) => {
+    items.push({ t: 'text', s: d, x: x + w1 + w2 + i * 8 + 4, y: y + 5.5, size: 3.0, bold: true, anchor: 'middle' });
+  });
 }
 
 /** Text after a dimension value: fit class and upper/lower deviations. */

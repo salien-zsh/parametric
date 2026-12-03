@@ -532,6 +532,11 @@ describe('drawing file validation', () => {
     { roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'wavy', parameter: 'Ra', value: 3.2 }] },
     { roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'material', parameter: 'Rq', value: 3.2 }] },
     { roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'basic', parameter: 'Ra', value: 0 }] },
+    { datums: [{ id: 'a1', view: 'v1', p: [0, 0], offset: 10, label: 'aa' }] },
+    { datums: [{ id: 'a1', view: 'v1', p: [0, 0], offset: 10, label: '' }] },
+    { featureFrames: [{ id: 'f1', view: 'v1', p: [0, 0], offset: 10, symbol: 'profile', tolerance: 0.2 }] },
+    { featureFrames: [{ id: 'f1', view: 'v1', p: [0, 0], offset: 10, symbol: 'flatness', tolerance: 0 }] },
+    { featureFrames: [{ id: 'f1', view: 'v1', p: [0, 0], offset: 10, symbol: 'position', tolerance: 0.2, datum: 'A|bbb' }] },
   ])('rejects damaged drawing data %j before opening', (broken) => {
     expect(() => parseDocument(JSON.stringify({ ...newDocument(), drawing: { ...drawing, ...broken } }))).toThrow(/damaged.*drawing/);
   });
@@ -548,6 +553,12 @@ describe('drawing file validation', () => {
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: toleranced })).drawing).toEqual(toleranced);
     const rough = { ...drawing, roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'prohibited', parameter: 'Rz', value: 6.3 }] };
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: rough })).drawing).toEqual(rough);
+    const gdt = {
+      ...drawing,
+      datums: [{ id: 'a1', view: 'v1', p: [0, 0], offset: 12, label: 'B' }],
+      featureFrames: [{ id: 'f1', view: 'v1', p: [10, 0], offset: 14, symbol: 'position', tolerance: 0.2, diameter: true, datum: 'A|C' }],
+    };
+    expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: gdt })).drawing).toEqual(gdt);
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: { ...drawing, views: [] } })).drawing?.views).toEqual([]);
   });
 });

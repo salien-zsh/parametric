@@ -3,7 +3,7 @@
 // added and removed; the sheet exports to PDF and SVG.
 
 import type { ProjectionResult } from '../kernel/protocol';
-import type { DrawingDoc, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
+import type { DrawingDoc, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
 import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, buildSheet, projectedSize, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
@@ -116,10 +116,18 @@ export class DrawingWorkspace {
   selectedDimension: string | null = null;
   /** Roughness symbol whose editor is open in the PropertyManager. */
   selectedRoughness: string | null = null;
+  /** Datum symbol whose editor is open in the PropertyManager. */
+  selectedDatum: string | null = null;
+  /** Feature-control frame whose editor is open in the PropertyManager. */
+  selectedFrame: string | null = null;
   /** Tolerance callout tool: one click adds a framed note with a leader. */
   private calloutTool = false;
   /** Surface-roughness tool: one click adds a GB/T 131 symbol. */
   private roughnessTool = false;
+  /** Datum feature-symbol tool. */
+  private datumTool = false;
+  /** Feature-control-frame tool. */
+  private frameTool = false;
   private pending = false;
   /** A refresh was asked for while views were being projected. */
   private refreshAgain = false;
@@ -295,7 +303,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.notes, d.number, d.revision, d.dimensions, d.callouts, d.roughness, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.notes, d.number, d.revision, d.dimensions, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -541,6 +549,18 @@ export class DrawingWorkspace {
     this.syncPanel();
   }
 
+  /** Opens or closes the editor for a datum symbol. */
+  selectDatum(id: string | null) {
+    this.selectedDatum = id;
+    this.syncPanel();
+  }
+
+  /** Opens or closes the editor for a feature-control frame. */
+  selectFrame(id: string | null) {
+    this.selectedFrame = id;
+    this.syncPanel();
+  }
+
   /** Rebuilds the PropertyManager even when its data key did not change. */
   refreshPanel() {
     this.panelKey = '';
@@ -561,6 +581,8 @@ export class DrawingWorkspace {
     this.dimMode = mode;
     this.calloutTool = false;
     this.roughnessTool = false;
+    this.datumTool = false;
+    this.frameTool = false;
     this.dimFirst = null;
     this.dimCircle = null;
     this.el.style.cursor = 'crosshair';
@@ -689,6 +711,8 @@ export class DrawingWorkspace {
     this.calloutTool = !this.calloutTool;
     this.dimTool = false;
     this.roughnessTool = false;
+    this.datumTool = false;
+    this.frameTool = false;
     this.dimFirst = null;
     this.dimCircle = null;
     this.el.style.cursor = this.calloutTool ? 'crosshair' : '';
@@ -737,6 +761,8 @@ export class DrawingWorkspace {
     this.roughnessTool = !this.roughnessTool;
     this.dimTool = false;
     this.calloutTool = false;
+    this.datumTool = false;
+    this.frameTool = false;
     this.dimFirst = null;
     this.dimCircle = null;
     this.el.style.cursor = this.roughnessTool ? 'crosshair' : '';
@@ -778,6 +804,110 @@ export class DrawingWorkspace {
       }];
     }, tr("Add surface roughness"));
     this.app.setStatus(tr("Surface roughness added. Edit its value in the panel."));
+  }
+
+  /** Starts or ends the datum feature-symbol tool. */
+  toggleDatumTool() {
+    this.datumTool = !this.datumTool;
+    this.dimTool = false;
+    this.calloutTool = false;
+    this.roughnessTool = false;
+    this.frameTool = false;
+    this.dimFirst = null;
+    this.dimCircle = null;
+    this.el.style.cursor = this.datumTool ? 'crosshair' : '';
+    this.app.setStatus(this.datumTool
+      ? tr("Datum: click a point on the projected geometry (Esc to finish).")
+      : this.defaultDrawingStatus());
+    this.el.focus({ preventScroll: true });
+  }
+
+  private get datumActive() {
+    return this.datumTool;
+  }
+
+  /** Adds a datum triangle and lettered box led from the picked edge. */
+  private pickDatumPoint(x: number, y: number) {
+    const target = this.pickProjectedPoint(x, y);
+    if (!target) return;
+    const d = this.doc!;
+    const existing = d.datums ?? [];
+    let n = existing.length + 1;
+    const used = new Set(existing.map((q) => q.id));
+    while (used.has(`datum${n}`)) n++;
+    const letters = new Set(existing.map((q) => q.label));
+    let label = '';
+    for (let code = 65; code <= 90; code++) {
+      if (!letters.has(String.fromCharCode(code))) { label = String.fromCharCode(code); break; }
+    }
+    if (!label) {
+      let i = 1;
+      while (letters.has(`A${i}`)) i++;
+      label = `A${i}`;
+    }
+    this.update((doc) => {
+      doc.datums = [...(doc.datums ?? []), {
+        id: `datum${n}`, view: target.id, p: [...target.point] as [number, number], offset: 12, label,
+      }];
+    }, tr("Add datum"));
+    this.app.setStatus(tr("Datum added. Edit its letter in the panel."));
+  }
+
+  /** Starts or ends the feature-control-frame tool. */
+  toggleFrameTool() {
+    this.frameTool = !this.frameTool;
+    this.dimTool = false;
+    this.calloutTool = false;
+    this.roughnessTool = false;
+    this.datumTool = false;
+    this.dimFirst = null;
+    this.dimCircle = null;
+    this.el.style.cursor = this.frameTool ? 'crosshair' : '';
+    this.app.setStatus(this.frameTool
+      ? tr("Feature control frame: click a point on the projected geometry (Esc to finish).")
+      : this.defaultDrawingStatus());
+    this.el.focus({ preventScroll: true });
+  }
+
+  private get frameActive() {
+    return this.frameTool;
+  }
+
+  /** Adds a geometric-tolerance frame led from the picked edge. */
+  private pickFramePoint(x: number, y: number) {
+    const target = this.pickProjectedPoint(x, y);
+    if (!target) return;
+    const d = this.doc!;
+    const existing = d.featureFrames ?? [];
+    let n = existing.length + 1;
+    const used = new Set(existing.map((q) => q.id));
+    while (used.has(`frame${n}`)) n++;
+    this.update((doc) => {
+      doc.featureFrames = [...(doc.featureFrames ?? []), {
+        id: `frame${n}`, view: target.id, p: [...target.point] as [number, number], offset: 14,
+        symbol: 'position', tolerance: 0.2, diameter: true, datum: 'A',
+      }];
+    }, tr("Add feature control frame"));
+    this.app.setStatus(tr("Feature control frame added. Edit it in the panel."));
+  }
+
+  /** The projected edge point under the cursor, or null after reporting why. */
+  private pickProjectedPoint(x: number, y: number): { id: string; point: [number, number] } | null {
+    const d = this.doc;
+    const id = d ? this.viewAt(x, y) : null;
+    if (!d || !id) { this.app.setStatus(tr("Pick a point inside a view.")); return null; }
+    const view = d.views.find((q) => q.id === id)!;
+    const pr = this.cache.get(id)?.result;
+    if (!pr?.bounds) { this.app.setStatus(tr("This view has not been projected yet.")); return null; }
+    const s = this.effectiveScale(view);
+    const [bx0, by0, bx1, by1] = pr.bounds;
+    const local: [number, number] = [(x - view.x) / s + (bx0 + bx1) / 2, (y - view.y) / s + (by0 + by1) / 2];
+    const best = projectionNearest(pr, local);
+    if (!best || Math.hypot((best[0] - local[0]) * s, (best[1] - local[1]) * s) > 7) {
+      this.app.setStatus(tr("Pick a point on the projected geometry."));
+      return null;
+    }
+    return { id, point: best as [number, number] };
   }
 
   private defaultDrawingStatus(): string {
@@ -848,6 +978,18 @@ export class DrawingWorkspace {
       if (this.roughnessActive && e.button === 0) {
         this.el.setPointerCapture(e.pointerId);
         this.pickRoughnessPoint(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
+      if (this.datumActive && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickDatumPoint(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
+      if (this.frameActive && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickFramePoint(x, y);
         this.el.focus({ preventScroll: true });
         return;
       }
@@ -937,6 +1079,16 @@ export class DrawingWorkspace {
       if (e.key === 'Escape' && this.roughnessActive) {
         e.preventDefault();
         this.toggleRoughnessTool();
+        return;
+      }
+      if (e.key === 'Escape' && this.datumActive) {
+        e.preventDefault();
+        this.toggleDatumTool();
+        return;
+      }
+      if (e.key === 'Escape' && this.frameActive) {
+        e.preventDefault();
+        this.toggleFrameTool();
         return;
       }
       if (e.key === 'ArrowLeft') move(-step, 0);
@@ -1170,6 +1322,8 @@ export class DrawingPanel extends PropertyPanel {
       section(tr("Views"), [views, h('div', { class: 'row' }, h('div', { class: 'grow' }, addSel), add)]),
       this.dimensionsSection(d),
       this.roughnessSection(d),
+      this.datumSection(d),
+      this.featureFrameSection(d),
       this.calloutsSection(d),
       section(tr("Title Block"), [
         field(tr("Title"), d.title || this.app.store.doc.name, (v) => ws.updateFromPanel((x) => { x.title = v; }, tr("Title"))),
@@ -1435,6 +1589,142 @@ export class DrawingPanel extends PropertyPanel {
     return section(tr("Surface Finish"), [add, list, ...(editor ? [editor] : [])]);
   }
 
+
+  /** Datum feature symbols, with an editor for the selected one. */
+  private datumSection(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement {
+    const ws = this.ws;
+    const app = this.app;
+    const add = h('button', { class: 'btn small', type: 'button' }, icon('smartDimension', 14), tr("Datum symbol"));
+    add.addEventListener('click', () => ws.toggleDatumTool());
+    const list = h('div', { class: 'dimension-list' });
+    const items = d.datums ?? [];
+    const selected = items.find((q) => q.id === ws.selectedDatum) ?? null;
+    if (!items.length) list.append(h('div', { class: 'field-label' }, tr("Place a datum feature symbol on a projected edge.")));
+    for (const s of items) {
+      const view = d.views.find((q) => q.id === s.view);
+      const edit = h('button', {
+        class: `icon-btn${selected?.id === s.id ? ' primary' : ''}`, type: 'button',
+        'aria-label': tr("Edit datum"), title: tr("Datum"),
+      }, icon('settings', 14));
+      edit.addEventListener('click', () => ws.selectDatum(ws.selectedDatum === s.id ? null : s.id));
+      const del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Delete datum") }, icon('trash', 14));
+      del.addEventListener('click', () => {
+        if (ws.selectedDatum === s.id) ws.selectedDatum = null;
+        ws.updateFromPanel((doc) => { doc.datums = (doc.datums ?? []).filter((q) => q.id !== s.id); }, tr("Delete datum"));
+      });
+      list.append(h('div', { class: 'rel-btn', style: { cursor: 'default' } },
+        icon('smartDimension', 14),
+        h('span', { class: 'grow' }, `${view ? VIEW_LABELS[view.kind] : tr("View")} · ${s.label}`),
+        edit,
+        del));
+    }
+    let editor: HTMLElement | null = null;
+    if (selected) {
+      const label = h('input', { class: 'input', maxlength: '3', value: selected.label, 'aria-label': tr("Datum letter") }) as HTMLInputElement;
+      const offset = h('input', { class: 'input', type: 'number', step: '1', value: String(selected.offset), 'aria-label': tr("Leader length") }) as HTMLInputElement;
+      const commit = () => {
+        const text = label.value.trim().toUpperCase();
+        if (!/^[A-Z0-9]{1,3}$/.test(text)) { app.setStatus(tr("Enter a datum letter (A-Z or 0-9, up to 3 characters).")); return; }
+        const leader = Number(offset.value);
+        if (!Number.isFinite(leader) || leader === 0) { app.setStatus(tr("Enter a non-zero leader length.")); return; }
+        label.value = text;
+        ws.updateFromPanel((doc) => {
+          const target = (doc.datums ?? []).find((q) => q.id === selected.id);
+          if (target) { target.label = text; target.offset = leader; }
+        }, tr("Edit datum"));
+      };
+      label.addEventListener('change', commit);
+      offset.addEventListener('change', commit);
+      editor = h('div', { class: 'dimension-tolerance' },
+        h('div', { class: 'field-label' }, tr("Datum")),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Datum letter")), label),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Leader length")), offset));
+    }
+    return section(tr("Datums"), [add, list, ...(editor ? [editor] : [])]);
+  }
+
+  /** Feature-control frames, with an editor for the selected one. */
+  private featureFrameSection(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement {
+    const ws = this.ws;
+    const app = this.app;
+    const u = UNIT_SYSTEMS[app.store.doc.units];
+    const labels: [DrawingGdtSymbol, string][] = [
+      ['straightness', tr("Straightness")], ['flatness', tr("Flatness")], ['circularity', tr("Circularity")],
+      ['cylindricity', tr("Cylindricity")], ['perpendicularity', tr("Perpendicularity")], ['parallelism', tr("Parallelism")],
+      ['position', tr("Position tolerance")], ['concentricity', tr("Concentricity")],
+    ];
+    const add = h('button', { class: 'btn small', type: 'button' }, icon('smartDimension', 14), tr("Feature control frame"));
+    add.addEventListener('click', () => ws.toggleFrameTool());
+    const list = h('div', { class: 'dimension-list' });
+    const items = d.featureFrames ?? [];
+    const selected = items.find((q) => q.id === ws.selectedFrame) ?? null;
+    if (!items.length) list.append(h('div', { class: 'field-label' }, tr("Place a feature-control frame on a projected edge.")));
+    for (const f of items) {
+      const view = d.views.find((q) => q.id === f.view);
+      const name = labels.find(([key]) => key === f.symbol)?.[1] ?? f.symbol;
+      const tol = `${f.diameter ? 'Ø' : ''}${formatNumber(f.tolerance / u.scale, app.store.doc.decimals)}`;
+      const edit = h('button', {
+        class: `icon-btn${selected?.id === f.id ? ' primary' : ''}`, type: 'button',
+        'aria-label': tr("Edit feature control frame"), title: tr("Feature control frame"),
+      }, icon('settings', 14));
+      edit.addEventListener('click', () => ws.selectFrame(ws.selectedFrame === f.id ? null : f.id));
+      const del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Delete feature control frame") }, icon('trash', 14));
+      del.addEventListener('click', () => {
+        if (ws.selectedFrame === f.id) ws.selectedFrame = null;
+        ws.updateFromPanel((doc) => { doc.featureFrames = (doc.featureFrames ?? []).filter((q) => q.id !== f.id); }, tr("Delete feature control frame"));
+      });
+      list.append(h('div', { class: 'rel-btn', style: { cursor: 'default' } },
+        icon('smartDimension', 14),
+        h('span', { class: 'grow' }, `${view ? VIEW_LABELS[view.kind] : tr("View")} · ${name} ${tol} ${u.length}`),
+        edit,
+        del));
+    }
+    let editor: HTMLElement | null = null;
+    if (selected) {
+      const symbol = h('select', { class: 'input', 'aria-label': tr("Geometric characteristic") }) as HTMLSelectElement;
+      for (const [key, label] of labels) symbol.append(h('option', { value: key }, label));
+      symbol.value = selected.symbol;
+      const tolerance = h('input', {
+        class: 'input', type: 'number', step: '0.01', min: '0.001',
+        value: formatNumber(selected.tolerance / u.scale, Math.max(app.store.doc.decimals, 2)),
+        'aria-label': tr("Tolerance value"),
+      }) as HTMLInputElement;
+      const diameter = h('input', { type: 'checkbox' }) as HTMLInputElement;
+      diameter.checked = !!selected.diameter;
+      const datum = h('input', { class: 'input', maxlength: '11', value: selected.datum ?? '', 'aria-label': tr("Datum references") }) as HTMLInputElement;
+      const offset = h('input', { class: 'input', type: 'number', step: '1', value: String(selected.offset), 'aria-label': tr("Leader length") }) as HTMLInputElement;
+      const commit = () => {
+        const value = Number(tolerance.value) * u.scale;
+        if (!Number.isFinite(value) || value <= 0) { app.setStatus(tr("Enter a tolerance value greater than zero.")); return; }
+        const leader = Number(offset.value);
+        if (!Number.isFinite(leader) || leader === 0) { app.setStatus(tr("Enter a non-zero leader length.")); return; }
+        const refs = datum.value.split('|').map((s) => s.trim().toUpperCase()).filter(Boolean);
+        if (refs.some((s) => !/^[A-Z0-9]{1,3}$/.test(s))) { app.setStatus(tr("Use datum letters separated by |, e.g. A|B.")); return; }
+        ws.updateFromPanel((doc) => {
+          const target = (doc.featureFrames ?? []).find((q) => q.id === selected.id);
+          if (!target) return;
+          target.symbol = symbol.value as DrawingGdtSymbol;
+          target.tolerance = value;
+          target.diameter = diameter.checked;
+          target.datum = refs.join('|') || undefined;
+          target.offset = leader;
+        }, tr("Edit feature control frame"));
+      };
+      symbol.addEventListener('change', commit);
+      tolerance.addEventListener('change', commit);
+      diameter.addEventListener('change', commit);
+      datum.addEventListener('change', commit);
+      offset.addEventListener('change', commit);
+      editor = h('div', { class: 'dimension-tolerance' },
+        h('div', { class: 'field-label' }, tr("Feature control frame")),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Geometric characteristic")), symbol),
+        h('div', {}, h('div', { class: 'field-label' }, `${tr("Tolerance value")} (${u.length})`), tolerance),
+        h('label', { class: 'check' }, diameter, h('span', {}, tr("Cylindrical tolerance zone"))),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Datum references")), datum),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Leader length")), offset));
+    }
+    return section(tr("Feature Control Frame"), [add, list, ...(editor ? [editor] : [])]);
+  }
 
   private calloutsSection(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement {
     const ws = this.ws;

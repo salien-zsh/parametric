@@ -1007,6 +1007,40 @@ export interface DrawingRoughness {
   value: number;
 }
 
+/** Geometric characteristics supported by the feature-control frame. */
+export type DrawingGdtSymbol =
+  | 'straightness' | 'flatness' | 'circularity' | 'cylindricity'
+  | 'perpendicularity' | 'parallelism' | 'position' | 'concentricity';
+
+/** A datum feature symbol: a filled triangle and a lettered box on a leader. */
+export interface DrawingDatum {
+  id: Id;
+  view: Id;
+  /** The point the triangle touches, in the view's projection coordinates. */
+  p: [number, number];
+  /** Leader length in sheet millimetres; negative puts the box below-left. */
+  offset: number;
+  /** Datum letter, e.g. "A". */
+  label: string;
+}
+
+/** A GB/T 1182 feature-control frame led from a projected feature. */
+export interface DrawingFeatureControl {
+  id: Id;
+  view: Id;
+  /** The point the leader points at, in the view's projection coordinates. */
+  p: [number, number];
+  /** Leader length in sheet millimetres; negative puts the frame below-left. */
+  offset: number;
+  symbol: DrawingGdtSymbol;
+  /** Tolerance zone size in model millimetres. */
+  tolerance: number;
+  /** Prefix the tolerance with Ø for a cylindrical zone. */
+  diameter?: boolean;
+  /** Datum references separated by "|", e.g. "A|B". */
+  datum?: string;
+}
+
 export interface DrawingView {
   id: Id;
   kind: DrawingViewKind;
@@ -1052,6 +1086,10 @@ export interface DrawingDoc {
   callouts?: DrawingCallout[];
   /** GB/T 131 surface-roughness symbols placed on this sheet. */
   roughness?: DrawingRoughness[];
+  /** Datum feature symbols placed on this sheet. */
+  datums?: DrawingDatum[];
+  /** Feature-control frames (geometric tolerances) placed on this sheet. */
+  featureFrames?: DrawingFeatureControl[];
   /** Further sheets of the same drawing (the fields above are sheet 1). */
   sheets?: DrawingDoc[];
   title: string;

@@ -597,6 +597,8 @@ export function registerCommands(app: App, files: FileOps) {
     })),
     { id: 'drawing:callout', label: tr("Tolerance Callout"), icon: 'smartDimension', keywords: tr("gdt tolerance feature control frame datum callout"), description: tr("Click a point in a view to attach a tolerance frame; edit its text in the panel."), enabled: () => app.inDrawing, run: () => app.drawing.toggleCalloutTool() },
     { id: 'drawing:roughness', label: tr("Surface Roughness"), icon: 'smartDimension', keywords: tr("surface finish roughness texture symbol gb"), description: tr("Click a point on a projected edge to attach a GB/T 131 surface-roughness symbol."), enabled: () => app.inDrawing, run: () => app.drawing.toggleRoughnessTool() },
+    { id: 'drawing:datum', label: tr("Datum Symbol"), icon: 'smartDimension', keywords: tr("datum feature symbol gdt gb"), description: tr("Click a point on a projected edge to attach a datum feature symbol."), enabled: () => app.inDrawing, run: () => app.drawing.toggleDatumTool() },
+    { id: 'drawing:frame', label: tr("Feature Control Frame"), icon: 'smartDimension', keywords: tr("feature control frame geometric tolerance gdt gb"), description: tr("Click a point on a projected edge to attach a geometric-tolerance frame."), enabled: () => app.inDrawing, run: () => app.drawing.toggleFrameTool() },
     { id: 'drawing:dimension', label: tr("Dimension"), icon: 'smartDimension', keywords: tr("manual linear aligned dimension measure drawing"), description: tr("Click two points on the geometry to place an aligned dimension; Esc finishes."), enabled: () => app.inDrawing, run: () => app.drawing.toggleDimensionTool() },
     { id: 'drawing:hdimension', label: tr("Horizontal Dimension"), icon: 'smartDimension', keywords: tr("horizontal dimension measure drawing"), enabled: () => app.inDrawing, run: () => app.drawing.toggleDimensionTool('horizontal') },
     { id: 'drawing:vdimension', label: tr("Vertical Dimension"), icon: 'smartDimension', keywords: tr("vertical dimension measure drawing"), enabled: () => app.inDrawing, run: () => app.drawing.toggleDimensionTool('vertical') },
@@ -785,7 +787,7 @@ export const RIBBON: RibbonTab[] = [
     id: 'drawing', label: tr("Drawing"),
     groups: [
       [{ cmd: 'drawing:arrange' }, { stack: [{ cmd: 'drawing:add:front' }, { cmd: 'drawing:add:top' }, { cmd: 'drawing:add:right' }] }, { stack: [{ cmd: 'drawing:add:isometric' }, { cmd: 'drawing:add:left' }, { cmd: 'drawing:add:back' }] }],
-      [{ cmd: 'drawing:dimension' }, { stack: [{ cmd: 'drawing:hdimension' }, { cmd: 'drawing:vdimension' }] }, { stack: [{ cmd: 'drawing:diameter' }, { cmd: 'drawing:radius' }] }, { cmd: 'drawing:roughness' }, { cmd: 'drawing:callout' }, { cmd: 'drawing:centers' }, { cmd: 'drawing:balloons' }],
+      [{ cmd: 'drawing:dimension' }, { stack: [{ cmd: 'drawing:hdimension' }, { cmd: 'drawing:vdimension' }] }, { stack: [{ cmd: 'drawing:diameter' }, { cmd: 'drawing:radius' }] }, { cmd: 'drawing:roughness' }, { stack: [{ cmd: 'drawing:datum' }, { cmd: 'drawing:frame' }] }, { cmd: 'drawing:callout' }, { cmd: 'drawing:centers' }, { cmd: 'drawing:balloons' }],
       [{ cmd: 'drawing:pdf' }, { cmd: 'drawing:svg' }],
       [{ cmd: 'zoomFit' }, { cmd: 'backToModel' }],
     ],
