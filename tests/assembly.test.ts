@@ -214,8 +214,16 @@ describe('assembly regeneration', () => {
       ],
     });
     expect(builder.componentMassProperties()).toEqual([
-      { id: 'c1', volume: expect.closeTo(1000, 4), area: expect.closeTo(600, 4), center: [expect.closeTo(5, 4), expect.closeTo(5, 4), expect.closeTo(5, 4)] },
-      { id: 'c2', volume: expect.closeTo(1000, 4), area: expect.closeTo(600, 4), center: [expect.closeTo(25, 4), expect.closeTo(5, 4), expect.closeTo(5, 4)] },
+      {
+        id: 'c1', volume: expect.closeTo(1000, 4), area: expect.closeTo(600, 4),
+        center: [expect.closeTo(5, 4), expect.closeTo(5, 4), expect.closeTo(5, 4)],
+        inertia: [expect.closeTo(16666.6667, 3), expect.closeTo(0, 4), expect.closeTo(0, 4), expect.closeTo(0, 4), expect.closeTo(16666.6667, 3), expect.closeTo(0, 4), expect.closeTo(0, 4), expect.closeTo(0, 4), expect.closeTo(16666.6667, 3)],
+      },
+      {
+        id: 'c2', volume: expect.closeTo(1000, 4), area: expect.closeTo(600, 4),
+        center: [expect.closeTo(25, 4), expect.closeTo(5, 4), expect.closeTo(5, 4)],
+        inertia: [expect.closeTo(16666.6667, 3), expect.closeTo(0, 4), expect.closeTo(0, 4), expect.closeTo(0, 4), expect.closeTo(16666.6667, 3), expect.closeTo(0, 4), expect.closeTo(0, 4), expect.closeTo(0, 4), expect.closeTo(16666.6667, 3)],
+      },
     ]);
   });
 

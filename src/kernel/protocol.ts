@@ -139,6 +139,8 @@ export interface ComponentMass {
   volume: number;
   area: number;
   center: Vec3;
+  /** Inertia about the component centroid at unit density, row-major 3x3, mm^5. */
+  inertia: number[];
 }
 
 export interface InterferenceHit {

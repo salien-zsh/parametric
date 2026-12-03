@@ -79,8 +79,10 @@ test('assembly mass properties list each component and weight mixed materials', 
   await expect(dialog).toContainText('3.00 g');
   await expect(dialog).toContainText('2000.00 mm³');
   await expect(dialog).toContainText('11.67');
+  await expect(dialog).toContainText('Ixx = 50.000');
+  await expect(dialog).toContainText('Izz = 316.667');
   await expect(dialog.getByRole('columnheader', { name: 'Component' })).toBeVisible();
-  const rows = dialog.locator('table.table').last().locator('tbody tr');
+  const rows = dialog.locator('table.table').nth(1).locator('tbody tr');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('A');
   await expect(rows.nth(0)).toContainText('2.00 g');

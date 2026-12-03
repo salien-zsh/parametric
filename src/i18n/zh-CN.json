@@ -2573,5 +2573,8 @@
   "Mass": "质量",
   "Visible components only; quantities include each occurrence's configuration.": "仅统计可见零部件；数量包含各实例所选配置。",
   "No visible solid components.": "没有可见实体零部件。",
-  "Visible components:": "可见零部件："
+  "Visible components:": "可见零部件：",
+  "Moments of inertia about the center of mass, aligned with the model axes ({0})": "绕质心、与模型轴对齐的惯性矩（{0}）",
+  "Principal moments: {0}": "主惯性矩：{0}",
+  "Each component's own inertia is shifted to the assembly centre of mass with the parallel-axis theorem.": "各零件自身的惯性矩通过平行轴定理平移到装配体质心。"
 }

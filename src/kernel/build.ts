@@ -14,6 +14,7 @@
 import * as R from 'replicad';
 import type { Frame, Vec2, Vec3 } from '../math/vec';
 import { add, cross, dist, dot, frameFrom, len, normalize, perpendicular, qAxisAngle, qRotate, scale, sub, toLocal, toWorld } from '../math/vec';
+import { eigenSym3 } from '../model/tensor';
 import type {
   AxisFeature, AxisRef, BaseFlangeFeature, BevelGearFeature, ChamferFeature, CircularPatternFeature, CoilFeature, DraftFeature, EdgeFlangeFeature, EdgeRef, ExtrudeFeature, FlatPatternFeature, FaceRef, Feature, MoveBodyFeature, OffsetFaceFeature, RibFeature, ScaleBodyFeature, SplitBodyFeature, ThreadFeature,
   FilletFeature, HoleFeature, Id, ImportFeature, SphereFeature, LinearPatternFeature, LoftFeature, MirrorFeature, PatternDir, PlaneFeature,
@@ -2490,7 +2491,25 @@ export class ModelBuilder {
         const c = props.CentreOfMass();
         const center = xyz(c);
         c.delete();
-        out.push({ id, volume: Math.abs(volume), area: sprops.Mass(), center });
+        const moment = (d: Vec3) => {
+          const gp = pnt(center), gd = gdir(d);
+          const ax = new oc.gp_Ax1(gp, gd);
+          const v = props.MomentOfInertia(ax);
+          ax.delete(); gp.delete(); gd.delete();
+          return v;
+        };
+        const ixx = moment([1, 0, 0]), iyy = moment([0, 1, 0]), izz = moment([0, 0, 1]);
+        const sq = Math.SQRT1_2;
+        const ixy = moment([sq, sq, 0]) - (ixx + iyy) / 2;
+        const iyz = moment([0, sq, sq]) - (iyy + izz) / 2;
+        const ixz = moment([sq, 0, sq]) - (ixx + izz) / 2;
+        out.push({
+          id,
+          volume: Math.abs(volume),
+          area: sprops.Mass(),
+          center,
+          inertia: [ixx, ixy, ixz, ixy, iyy, iyz, ixz, iyz, izz],
+        });
       } finally {
         props.delete();
         sprops.delete();
@@ -2861,40 +2880,4 @@ function cmpVec(a: Vec3, b: Vec3): number {
 }
 
 /** Eigen decomposition of a symmetric 3x3 matrix (Jacobi rotations). */
-export function eigenSym3(m: number[]): { moments: Vec3; axes: [Vec3, Vec3, Vec3] } {
-  const a = [[m[0], m[1], m[2]], [m[3], m[4], m[5]], [m[6], m[7], m[8]]];
-  const v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  for (let sweep = 0; sweep < 50; sweep++) {
-    let off = 0;
-    for (let p = 0; p < 3; p++) for (let q = p + 1; q < 3; q++) off += a[p][q] * a[p][q];
-    if (off < 1e-24) break;
-    for (let p = 0; p < 3; p++) {
-      for (let q = p + 1; q < 3; q++) {
-        if (Math.abs(a[p][q]) < 1e-30) continue;
-        const theta = (a[q][q] - a[p][p]) / (2 * a[p][q]);
-        const t = Math.sign(theta || 1) / (Math.abs(theta) + Math.sqrt(theta * theta + 1));
-        const c = 1 / Math.sqrt(t * t + 1), s = t * c;
-        for (let k = 0; k < 3; k++) {
-          const akp = a[k][p], akq = a[k][q];
-          a[k][p] = c * akp - s * akq;
-          a[k][q] = s * akp + c * akq;
-        }
-        for (let k = 0; k < 3; k++) {
-          const apk = a[p][k], aqk = a[q][k];
-          a[p][k] = c * apk - s * aqk;
-          a[q][k] = s * apk + c * aqk;
-        }
-        for (let k = 0; k < 3; k++) {
-          const vkp = v[k][p], vkq = v[k][q];
-          v[k][p] = c * vkp - s * vkq;
-          v[k][q] = s * vkp + c * vkq;
-        }
-      }
-    }
-  }
-  const order = [0, 1, 2].sort((i, j) => a[i][i] - a[j][j]);
-  const moments = order.map((i) => a[i][i]) as Vec3;
-  const axes = order.map((i) => normalize([v[0][i], v[1][i], v[2][i]])) as [Vec3, Vec3, Vec3];
-  return { moments, axes };
-}
 
