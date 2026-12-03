@@ -525,7 +525,9 @@ describe('drawing file validation', () => {
     { views: [{ ...view, y: '20' }] }, { views: [{ ...view, hidden: 'yes' }] },
     { views: [{ ...view, dims: null }] }, { views: [{ ...view, id: '' }] },
     { views: [view, view] }, { title: {} }, { drawnBy: 5 }, { notes: [] },
-    { frame: 'iso' }, { frame: 1 }, { company: 5 },
+    { frame: 'iso' }, { frame: 1 }, { company: 5 }, { checkedBy: 5 }, { stage: {} },
+    { weight: [] }, { changeRows: {} }, { changeRows: [{}, {}, {}] }, { changeRows: [{ mark: 5 }] },
+    { changeRows: [{ count: 'x'.repeat(121) }] },
     { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, kind: 'angular' }] },
     { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, tolerance: { upper: '0.1' } }] },
     { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, tolerance: { fit: 7 } }] },
@@ -552,7 +554,7 @@ describe('drawing file validation', () => {
       const raw = { ...newDocument(), drawing: { ...drawing, sheet, landscape: false, scale: 0.037, views, title: 'Bracket', drawnBy: 'Designer', notes: 'First issue' } };
       expect(parseDocument(JSON.stringify(raw))).toEqual(raw);
     }
-    const gb = { ...drawing, frame: 'gb', company: 'Works', dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, kind: 'horizontal' }] };
+    const gb = { ...drawing, frame: 'gb', company: 'Works', checkedBy: 'Chen', processedBy: 'Li', standardizedBy: 'Zhao', approvedBy: 'Sun', stage: 'A', weight: '2.5', changeRows: [{ mark: 'R2', count: '1', zone: 'B3', fileNo: 'ECN-7', sign: 'Wang', date: '2026-02-03' }], dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, kind: 'horizontal' }] };
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: gb })).drawing).toEqual(gb);
     const toleranced = { ...drawing, dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, tolerance: { upper: 0.02, lower: -0.01, fit: 'H7/g6' } }] };
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: toleranced })).drawing).toEqual(toleranced);

@@ -317,6 +317,18 @@ describe('GB sheet frame', () => {
     expect(texts).toContain('Li');
   });
 
+  it('fills the signature roles and the extra change-table rows', () => {
+    const sheet = buildSheet({
+      ...doc(), frame: 'gb', checkedBy: 'Chen', processedBy: 'Li', standardizedBy: 'Zhao',
+      approvedBy: 'Sun', stage: 'A1', weight: '2.53',
+      changeRows: [{ mark: 'R3', count: '2', zone: 'B3', fileNo: 'ECN-7', sign: 'Wang', date: '2026-05-06' }],
+    }, new Map([['v1', projection]]), info());
+    const texts = sheet.items.flatMap((it) => (it.t === 'text' ? [it.s] : []));
+    for (const value of ['Chen', 'Li', 'Zhao', 'Sun', 'A1', '2.53', 'R3', '2', 'B3', 'ECN-7', 'Wang', '2026-05-06']) {
+      expect(texts).toContain(value);
+    }
+  });
+
   it('numbers the border zones and letters both sides', () => {
     const sheet = buildSheet({ ...doc(), frame: 'gb' }, new Map([['v1', projection]]), info());
     const textItems = sheet.items.flatMap((it) => (it.t === 'text' ? [it] : []));

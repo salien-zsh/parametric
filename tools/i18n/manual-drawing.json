@@ -85,5 +85,12 @@
   "SIGN": "签字",
   "PROCESS": "工艺",
   "STANDARD": "标准化",
-  "WEIGHT (kg)": "重量（kg）"
+  "WEIGHT (kg)": "重量（kg）",
+  "Change records": "更改记录",
+  "Change record": "更改记录",
+  "Row {0}": "第 {0} 行",
+  "Checked by": "审核",
+  "Processed by": "工艺",
+  "Standardized by": "标准化",
+  "Approved by": "批准"
 }

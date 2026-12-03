@@ -1094,10 +1094,16 @@ function gbTitleBlock(items: Item[], frame: SheetFrame, d: DrawingDoc, info: She
     items.push({ t: 'line', x1: x, y1: y + headerH + i * rowH, x2: x + changeW, y2: y + headerH + i * rowH, w: 0.2 });
   }
   headers.forEach((key, i) => {
-    items.push({ t: 'text', s: tr(key), x: x + cols[i] + 1.2, y: y + 3.7, size: 1.55 });
+    items.push({ t: 'text', s: key, x: x + cols[i] + 1.2, y: y + 3.7, size: 1.55 });
   });
-  titleValue(items, d.revision || '', x, y + headerH, cols[1], rowH, 2.4);
-  titleValue(items, info.date, x + 64, y + headerH, 16, rowH, 1.7);
+  const changeRows = [{ mark: d.revision || '', date: info.date }, ...(d.changeRows ?? [])].slice(0, 3);
+  for (let r = 0; r < 3; r++) {
+    const row = changeRows[r] ?? {};
+    const values = [row.mark || '', row.count || '', row.zone || '', row.fileNo || '', row.sign || '', row.date || ''];
+    for (let c = 0; c < values.length; c++) {
+      titleValue(items, values[c], x + cols[c], y + headerH + r * rowH, cols[c + 1] - cols[c], rowH, c === 3 ? 1.8 : 2.0);
+    }
+  }
 
   // Material designation and mass cell.
   items.push({ t: 'line', x1: x, y1: changeBottom, x2: split, y2: changeBottom, w: 0.5 });
@@ -1110,10 +1116,10 @@ function gbTitleBlock(items: Item[], frame: SheetFrame, d: DrawingDoc, info: She
   const sigW = 80;
   const roles: [string, string, string][] = [
     [tr("DESIGN"), d.drawnBy || '', info.date],
-    [tr("CHECK"), '', ''],
-    [tr("PROCESS"), '', ''],
-    [tr("STANDARD"), '', ''],
-    [tr("APPROVE"), '', ''],
+    [tr("CHECK"), d.checkedBy || '', d.checkedBy ? info.date : ''],
+    [tr("PROCESS"), d.processedBy || '', d.processedBy ? info.date : ''],
+    [tr("STANDARD"), d.standardizedBy || '', d.standardizedBy ? info.date : ''],
+    [tr("APPROVE"), d.approvedBy || '', d.approvedBy ? info.date : ''],
   ];
   const sigRow = (bottom - sigTop) / roles.length;
   const sigCols = [18, 56];
@@ -1132,6 +1138,8 @@ function gbTitleBlock(items: Item[], frame: SheetFrame, d: DrawingDoc, info: She
   items.push({ t: 'line', x1: x + changeW, y1: y + 42, x2: split, y2: y + 42, w: 0.2 });
   titleLabel(items, tr("STAGE"), x + changeW, changeBottom, 1.7);
   titleLabel(items, tr("WEIGHT (kg)"), mid, changeBottom, 1.6);
+  titleValue(items, d.stage || '', x + changeW, y + 33, 39, 8, 2.2);
+  titleValue(items, d.weight || '', mid, y + 33, 19, 8, 2.2);
   titleLabel(items, tr("SCALE"), x + changeW, y + 42, 1.7);
   titleValue(items, scaleLabel(d.scale), x + changeW, y + 42, 20, 14, 2.8);
   titleLabel(items, tr("SHEET"), mid, y + 42, 1.7);

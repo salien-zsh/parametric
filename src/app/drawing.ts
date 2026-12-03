@@ -3,7 +3,7 @@
 // added and removed; the sheet exports to PDF and SVG.
 
 import type { ProjectionResult } from '../kernel/protocol';
-import type { DrawingDatumModifier, DrawingDoc, DrawingFeatureRow, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
+import type { DrawingChangeRow, DrawingDatumModifier, DrawingDoc, DrawingFeatureRow, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
 import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, buildSheet, projectedSize, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
@@ -303,7 +303,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.notes, d.number, d.revision, d.dimensions, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.notes, d.number, d.revision, d.dimensions, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -1332,7 +1332,33 @@ export class DrawingPanel extends PropertyPanel {
         field(tr("DWG NO"), d.number ?? '', (v) => ws.updateFromPanel((x) => { x.number = v; }, tr("DWG NO"))),
         field(tr("REV"), d.revision ?? '', (v) => ws.updateFromPanel((x) => { x.revision = v; }, tr("REV"))),
         field(tr("Company"), d.company ?? '', (v) => ws.updateFromPanel((x) => { x.company = v; }, tr("Company"))),
+        field(tr("Checked by"), d.checkedBy ?? '', (v) => ws.updateFromPanel((x) => { x.checkedBy = v; }, tr("Checked by"))),
+        field(tr("Processed by"), d.processedBy ?? '', (v) => ws.updateFromPanel((x) => { x.processedBy = v; }, tr("Processed by"))),
+        field(tr("Standardized by"), d.standardizedBy ?? '', (v) => ws.updateFromPanel((x) => { x.standardizedBy = v; }, tr("Standardized by"))),
+        field(tr("Approved by"), d.approvedBy ?? '', (v) => ws.updateFromPanel((x) => { x.approvedBy = v; }, tr("Approved by"))),
+        field(tr("STAGE"), d.stage ?? '', (v) => ws.updateFromPanel((x) => { x.stage = v; }, tr("STAGE"))),
+        field(tr("WEIGHT (kg)"), d.weight ?? '', (v) => ws.updateFromPanel((x) => { x.weight = v; }, tr("WEIGHT (kg)"))),
       ]),
+      section(tr("Change records"), [0, 1].map((i) => {
+        const row = d.changeRows?.[i] ?? {};
+        const set = (key: keyof DrawingChangeRow, value: string) => ws.updateFromPanel((x) => {
+          const rows = [...(x.changeRows ?? [])];
+          while (rows.length <= i) rows.push({});
+          rows[i] = { ...(rows[i] ?? {}), [key]: value };
+          x.changeRows = rows;
+        }, tr("Change record"));
+        const cells = [
+          field(`${tr("MARK")} ${i + 2}`, row.mark ?? '', (v) => set('mark', v)),
+          field(`${tr("COUNT")} ${i + 2}`, row.count ?? '', (v) => set('count', v)),
+          field(`${tr("ZONE")} ${i + 2}`, row.zone ?? '', (v) => set('zone', v)),
+          field(`${tr("CHANGE NO")} ${i + 2}`, row.fileNo ?? '', (v) => set('fileNo', v)),
+          field(`${tr("SIGN")} ${i + 2}`, row.sign ?? '', (v) => set('sign', v)),
+          field(`${tr("DATE")} ${i + 2}`, row.date ?? '', (v) => set('date', v)),
+        ];
+        return h('div', { style: { marginBottom: '8px' } },
+          h('div', { class: 'field-label' }, tr("Row {0}", [String(i + 2)])),
+          h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 8px' } }, ...cells));
+      })),
       section(tr("Export"), [
         h('div', { class: 'row' },
           h('button', { class: 'btn small', type: 'button', onclick: () => void ws.exportPdf() }, icon('download', 14), 'PDF'),

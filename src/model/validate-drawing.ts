@@ -12,6 +12,12 @@ const kinds = new Set(['front', 'back', 'left', 'right', 'top', 'bottom', 'isome
 const axes = new Set(['x', 'y', 'z']);
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const optionalText = (v: unknown): boolean => v == null || (typeof v === 'string' && v.length <= 120);
+
+/** One extra GB change-table row holds only short text fields. */
+function validChangeRow(row: Record<string, unknown>): boolean {
+  return ['mark', 'count', 'zone', 'fileNo', 'sign', 'date'].every((k) => optionalText(row[k]));
+}
 
 /** One toleranced row: size, optional Ø, modifiers and valid datum references. */
 function validFeatureRow(row: Record<string, unknown>): boolean {
@@ -32,6 +38,11 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
     || (value.number != null && typeof value.number !== 'string')
     || (value.revision != null && typeof value.revision !== 'string')
     || (value.company != null && typeof value.company !== 'string')
+    || !optionalText(value.checkedBy) || !optionalText(value.processedBy)
+    || !optionalText(value.standardizedBy) || !optionalText(value.approvedBy)
+    || !optionalText(value.stage) || !optionalText(value.weight)
+    || (value.changeRows != null && (!Array.isArray(value.changeRows) || value.changeRows.length > 2
+      || !value.changeRows.every((row) => object(row) && validChangeRow(row))))
     || (value.frame != null && (!frames.has(value.frame as string)))
     || !Array.isArray(value.views)) return false;
   if (value.callouts != null) {

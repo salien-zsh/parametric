@@ -1082,6 +1082,16 @@ export interface DrawingView {
   auxiliary?: { face: FaceRef };
 }
 
+/** One extra row of the GB change table (rows 2 and 3; row 1 is revision + date). */
+export interface DrawingChangeRow {
+  mark?: string;
+  count?: string;
+  zone?: string;
+  fileNo?: string;
+  sign?: string;
+  date?: string;
+}
+
 export interface DrawingDoc {
   /** Drawing (document) number shown in the title block. */
   number?: string;
@@ -1089,6 +1099,20 @@ export interface DrawingDoc {
   revision?: string;
   /** Drawing company or department shown in the GB title block. */
   company?: string;
+  /** Name in the CHECK cell of the GB signature table. */
+  checkedBy?: string;
+  /** Name in the PROCESS cell of the GB signature table. */
+  processedBy?: string;
+  /** Name in the STANDARD cell of the GB signature table. */
+  standardizedBy?: string;
+  /** Name in the APPROVE cell of the GB signature table. */
+  approvedBy?: string;
+  /** Stage mark (阶段标记), e.g. A, B or S. */
+  stage?: string;
+  /** Mass in kilograms shown in the GB title block. */
+  weight?: string;
+  /** Rows 2 and 3 of the GB change table, in order. */
+  changeRows?: DrawingChangeRow[];
   /** Sheet border: GB/T 14689 binding-edge frame, or the plain 10 mm border. */
   frame?: 'gb' | 'none';
   sheet: SheetSize;
