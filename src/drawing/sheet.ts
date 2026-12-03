@@ -913,6 +913,17 @@ function radialDimension(
   dimensionLabel(items, text, tol, formatValue, label[0] + (ux >= 0 ? 0.8 : -0.8), label[1] - style.textHeight * 0.3, style.textHeight * 1.08, anchor, 0, style.lineGap);
 }
 
+/** Geometry for the live dimension preview while the user places its line. */
+export function dimensionPreviewItems(
+  p1: [number, number], p2: [number, number], kind: 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius', offset: number, text: string, style: ResolvedDrawingStyle,
+): Item[] {
+  const items: Item[] = [];
+  if (kind === 'diameter' || kind === 'radius') radialDimension(items, p1, p2, kind, text, offset, undefined, String, style);
+  else if (kind === 'horizontal' || kind === 'vertical') orthogonalDimension(items, p1, p2, kind, offset, text, undefined, String, style);
+  else linearDimension(items, p1, p2, offset, text, undefined, String, style);
+  return items;
+}
+
 /** A centreline between two paper points, or a centre mark across a circle. */
 function centreline(
   items: Item[],

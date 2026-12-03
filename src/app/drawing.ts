@@ -3,10 +3,10 @@
 // added and removed; the sheet exports to PDF and SVG.
 
 import type { ProjectionResult } from '../kernel/protocol';
-import type { DrawingChangeRow, DrawingDatumModifier, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
+import type { DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
-import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, buildSheet, drawingFontFamily, projectedSize, resolveDrawingStyle, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
+import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, buildSheet, dimensionPreviewItems, drawingFontFamily, projectedSize, resolveDrawingStyle, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
 import { cross, dot, normalize, toWorld } from '../math/vec';
 import { THREAD_PRESETS } from '../model/features';
 import { componentInstanceCount } from '../model/assembly';
@@ -51,6 +51,64 @@ function projectionNearest(proj: ProjectionResult, p: [number, number]): [number
     const parts = [...path.matchAll(/([MLAZ])|(-?\d+(?:\.\d+)?)/g)];
     let i = 0, prev: [number, number] | null = null, first: [number, number] | null = null;
     const num = (at: number): [number, number] => [Number(parts[at][2]), Number(parts[at + 1][2])];
+    while (i < parts.length) {
+      const cmd = parts[i][1];
+      if (!cmd) { i++; continue; }
+      i++;
+      if (cmd === 'Z') {
+        if (first && prev) consider(prev, first);
+        continue;
+      }
+      while (i < parts.length && !parts[i][1]) {
+        const end = cmd === 'A' ? num(i + 5) : num(i);
+        if (Number.isNaN(end[0]) || Number.isNaN(end[1])) break;
+        if (prev) consider(prev, end);
+        else first = end;
+        prev = end;
+        i += cmd === 'A' ? 7 : 2;
+      }
+      if (!first) first = prev;
+    }
+  }
+  return best;
+}
+
+/** Every real segment start and end, so endpoint snaps do not land on arc flags. */
+function projectionEndpoints(proj: ProjectionResult): [number, number][] {
+  const out: [number, number][] = [];
+  for (const path of [...proj.visible, ...proj.hidden]) {
+    const parts = [...path.matchAll(/([MLAZ])|(-?\d+(?:\.\d+)?)/g)];
+    let i = 0;
+    while (i < parts.length) {
+      const cmd = parts[i][1];
+      if (!cmd) { i++; continue; }
+      i++;
+      if (cmd === 'Z') continue;
+      while (i < parts.length && !parts[i][1]) {
+        const end: [number, number] = [Number(parts[i][2]), Number(parts[i + 1][2])];
+        if (!Number.isNaN(end[0]) && !Number.isNaN(end[1])) out.push(end);
+        i += cmd === 'A' ? 7 : 2;
+      }
+    }
+  }
+  return out;
+}
+
+/** Nearest whole edge, with both ends, for Fusion-style edge highlighting. */
+function projectionEdgeNearest(proj: ProjectionResult, p: [number, number]): { a: [number, number]; b: [number, number]; hit: [number, number]; d: number } | null {
+  let best: { a: [number, number]; b: [number, number]; hit: [number, number]; d: number } | null = null;
+  const consider = (a: [number, number], b: [number, number]) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)) : 0;
+    const hit: [number, number] = [a[0] + dx * t, a[1] + dy * t];
+    const d = Math.hypot(hit[0] - p[0], hit[1] - p[1]);
+    if (!best || d < best.d) best = { a, b, hit, d };
+  };
+  for (const path of [...proj.visible, ...proj.hidden]) {
+    const parts = [...path.matchAll(/([MLAZ])|(-?\d+(?:\.\d+)?)/g)];
+    let i = 0, prev: [number, number] | null = null, first: [number, number] | null = null;
+    const num = (at: number): [number, number] => [Number(parts[at]?.[2]), Number(parts[at + 1]?.[2])];
     while (i < parts.length) {
       const cmd = parts[i][1];
       if (!cmd) { i++; continue; }
@@ -170,11 +228,18 @@ export class DrawingWorkspace {
   private layoutPending = false;
   private sheetW = 297;
   private sheetH = 210;
+  /** Live snap/preview overlay drawn above the sheet while a dimension is placed. */
+  private hintLayer!: HTMLElement;
+  private hoverHit: { kind: 'endpoint' | 'edge' | 'circle'; view: string; p?: [number, number]; a?: [number, number]; b?: [number, number]; center?: [number, number]; radius?: number } | null = null;
+  private hoverAt: [number, number] | null = null;
+  /** A placed dimension under the pointer, ready to drag its line. */
+  private hoverDim: string | null = null;
 
   constructor(private app: App) {
     this.paper = h('div', { class: 'paper', role: 'img', 'aria-label': tr("Drawing sheet") });
     this.selBox = h('div', { class: 'view-sel', hidden: true });
-    this.host = h('div', { class: 'sheet-host' }, this.paper, this.selBox);
+    this.hintLayer = h('div', { class: 'drawing-hints' });
+    this.host = h('div', { class: 'sheet-host' }, this.paper, this.selBox, this.hintLayer);
     this.el = h('div', { class: 'drawing-ws', hidden: true, tabindex: '0', 'aria-label': tr("Drawing. Drag views to move them, use the wheel to zoom. Arrow keys move the selected view and Delete removes it.") }, this.host,
       h('div', { class: 'drawing-empty', hidden: true }, tr("There is no solid to draw yet. Build the part in the Model tab first.")));
     app.shell.viewport.append(this.el);
@@ -564,6 +629,7 @@ export class DrawingWorkspace {
 
   private applyTransform() {
     this.host.style.transform = `translate(${this.pan.x}px, ${this.pan.y}px) scale(${this.zoom})`;
+    this.drawHints();
   }
 
   private drawSelection() {
@@ -572,6 +638,243 @@ export class DrawingWorkspace {
     if (!f) return;
     const pad = 3;
     Object.assign(this.selBox.style, { left: `${f.x0 - pad}px`, top: `${f.y0 - pad}px`, width: `${f.x1 - f.x0 + 2 * pad}px`, height: `${f.y1 - f.y0 + 2 * pad}px` });
+  }
+
+  /** Projects a point from a view's local coordinates onto the sheet in millimetres. */
+  private sheetPoint(view: DrawingView, p: [number, number]): [number, number] | null {
+    const pr = this.cache.get(view.id)?.result;
+    if (!pr?.bounds) return null;
+    const [bx0, by0, bx1, by1] = pr.bounds;
+    const s = this.effectiveScale(view);
+    return [view.x + (p[0] - (bx0 + bx1) / 2) * s, view.y + (p[1] - (by0 + by1) / 2) * s];
+  }
+
+  /** The dimension line of a placed dimension, in sheet millimetres. */
+  private dimensionLine(dim: DrawingDimension): { p1: [number, number]; p2: [number, number]; q1: [number, number]; q2: [number, number]; kind: string } | null {
+    const d = this.doc;
+    const view = d?.views.find((v) => v.id === dim.view);
+    if (!view || dim.kind === 'diameter' || dim.kind === 'radius') return null;
+    const p1 = this.sheetPoint(view, dim.a);
+    const p2 = this.sheetPoint(view, dim.b);
+    if (!p1 || !p2) return null;
+    const kind = dim.kind ?? 'aligned';
+    if (kind === 'horizontal') {
+      const y = Math.max(p1[1], p2[1]) + dim.offset;
+      return { p1, p2, q1: [p1[0], y], q2: [p2[0], y], kind };
+    }
+    if (kind === 'vertical') {
+      const x = Math.min(p1[0], p2[0]) - dim.offset;
+      return { p1, p2, q1: [x, p1[1]], q2: [x, p2[1]], kind };
+    }
+    const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-6) return null;
+    const nx = -dy / len, ny = dx / len;
+    return {
+      p1, p2,
+      q1: [p1[0] + nx * dim.offset, p1[1] + ny * dim.offset],
+      q2: [p2[0] + nx * dim.offset, p2[1] + ny * dim.offset],
+      kind: 'aligned',
+    };
+  }
+
+  /** The placed dimension whose line is under the pointer. */
+  private dimensionAt(x: number, y: number): DrawingDimension | null {
+    const d = this.doc;
+    if (!d) return null;
+    let best: DrawingDimension | null = null;
+    let bestD = Infinity;
+    for (const dim of d.dimensions ?? []) {
+      const line = this.dimensionLine(dim);
+      if (!line) continue;
+      const dx = line.q2[0] - line.q1[0], dy = line.q2[1] - line.q1[1];
+      const len2 = dx * dx + dy * dy;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - line.q1[0]) * dx + (y - line.q1[1]) * dy) / len2)) : 0;
+      const hx = line.q1[0] + dx * t, hy = line.q1[1] + dy * t;
+      const dist = Math.hypot(hx - x, hy - y) * this.zoom;
+      if (dist < bestD) { bestD = dist; best = dim; }
+    }
+    return best && bestD <= 8 ? best : null;
+  }
+
+  /** Dims the placed dimension line and switches the pointer to a drag cursor. */
+  private updateDimensionLineHover(clientX: number, clientY: number) {
+    const d = this.doc;
+    if (!d) return;
+    const [x, y] = this.toSheet(clientX, clientY);
+    this.hoverAt = [x, y];
+    const hit = this.dimensionAt(x, y);
+    const id = hit?.id ?? null;
+    if (id !== this.hoverDim) {
+      this.hoverDim = id;
+      this.el.style.cursor = id ? 'move' : '';
+      this.drawHints();
+    }
+  }
+
+  /** What sits under the pointer for a dimension pick, in the order Fusion prefers. */
+  private dimensionHitAt(x: number, y: number): {
+    kind: 'endpoint' | 'edge' | 'circle'; view: string; p?: [number, number]; a?: [number, number]; b?: [number, number]; center?: [number, number]; radius?: number;
+  } | null {
+    const d = this.doc;
+    if (!d) return null;
+    const id = this.viewAt(x, y);
+    if (!id) return null;
+    const view = d.views.find((q) => q.id === id);
+    const pr = this.cache.get(id)?.result;
+    if (!view || !pr?.bounds) return null;
+    const s = this.effectiveScale(view);
+    const [bx0, by0, bx1, by1] = pr.bounds;
+    const local: [number, number] = [(x - view.x) / s + (bx0 + bx1) / 2, (y - view.y) / s + (by0 + by1) / 2];
+    const screenGap = (localPoint: [number, number]) => Math.hypot((localPoint[0] - local[0]) * s, (localPoint[1] - local[1]) * s) * this.zoom;
+    if (this.dimMode === 'diameter' || this.dimMode === 'radius') {
+      let best: { center: [number, number]; radius: number; d: number } | null = null;
+      for (const c of this.projectedCircles(view)) {
+        const d2 = Math.abs(Math.hypot(local[0] - c.x, local[1] - c.y) - c.r) * s * this.zoom;
+        if (!best || d2 < best.d) best = { center: [c.x, c.y], radius: c.r, d: d2 };
+      }
+      return best && best.d <= 8 ? { kind: 'circle', view: id, center: best.center, radius: best.radius } : null;
+    }
+    // Endpoints win over the edge itself, as in Inventor and Fusion.
+    let endpoint: [number, number] | null = null;
+    let endpointD = Infinity;
+    for (const p of projectionEndpoints(pr)) {
+      const d2 = screenGap(p);
+      if (d2 < endpointD) { endpointD = d2; endpoint = p; }
+    }
+    if (endpoint && endpointD <= 8) return { kind: 'endpoint', view: id, p: endpoint };
+    const edge = projectionEdgeNearest(pr, local);
+    if (edge && edge.d * s * this.zoom <= 6) return { kind: 'edge', view: id, a: edge.a, b: edge.b, p: edge.hit };
+    return null;
+  }
+
+  /** Updates the snap highlight and the dimension rubber band on pointer motion. */
+  private updateDimensionHover(clientX: number, clientY: number) {
+    const [x, y] = this.toSheet(clientX, clientY);
+    this.hoverAt = [x, y];
+    this.hoverHit = this.dimensionHitAt(x, y);
+    this.drawHints();
+  }
+
+  /** Screen-constant marker size, converted into sheet millimetres. */
+  private px(): number {
+    return 1 / Math.max(this.zoom, 0.01);
+  }
+
+  /** Draws snap markers, the chosen point and the live dimension the click will place. */
+  private drawHints() {
+    const d = this.doc;
+    if (!d || !this.hintLayer) return;
+    if (!this.dimActive) {
+      if (this.calloutActive || this.roughnessActive || this.datumActive || this.frameActive || this.centerActive || this.pendingView || this.detailPick) {
+        this.hintLayer.innerHTML = '';
+        return;
+      }
+      const dim = this.hoverDim ? (d.dimensions ?? []).find((q) => q.id === this.hoverDim) : null;
+      const line = dim ? this.dimensionLine(dim) : null;
+      if (!line) { this.hintLayer.innerHTML = ''; return; }
+      const style = resolveDrawingStyle(d.style);
+      const px = this.px();
+      this.paintHints([
+        { t: 'line', x1: line.q1[0], y1: line.q1[1], x2: line.q2[0], y2: line.q2[1], w: 2.4 * px },
+      ], style);
+      return;
+    }
+    const items: Item[] = [];
+    const px = this.px();
+    const marker = (p: [number, number], square = false) => {
+      if (square) items.push({ t: 'rect', x: p[0] - 2.4 * px, y: p[1] - 2.4 * px, w: 4.8 * px, h: 4.8 * px, sw: 1.4 * px });
+      else items.push({ t: 'circle', x: p[0], y: p[1], r: 2.2 * px, sw: 1.4 * px });
+      items.push({ t: 'line', x1: p[0] - 4 * px, y1: p[1], x2: p[0] + 4 * px, y2: p[1], w: 1 * px });
+      items.push({ t: 'line', x1: p[0], y1: p[1] - 4 * px, x2: p[0], y2: p[1] + 4 * px, w: 1 * px });
+    };
+    const label = (p: [number, number], text: string) => {
+      items.push({ t: 'text', s: text, x: p[0] + 9 * px, y: p[1] - 8 * px, size: 10 * px });
+    };
+    // The first picked point stays visible until the dimension is placed.
+    if (this.dimFirst) {
+      const view = d.views.find((v) => v.id === this.dimFirst!.view);
+      const at = view && this.sheetPoint(view, this.dimFirst.p);
+      if (at) marker(at, true);
+    }
+    const hover = this.hoverHit;
+    const hoverView = hover ? d.views.find((v) => v.id === hover.view) : null;
+    if (hover && hoverView) {
+      if (hover.kind === 'endpoint' && hover.p) {
+        const at = this.sheetPoint(hoverView, hover.p);
+        if (at) { marker(at, true); label(at, tr("Endpoint")); }
+      } else if (hover.kind === 'edge' && hover.a && hover.b) {
+        const a = this.sheetPoint(hoverView, hover.a);
+        const b = this.sheetPoint(hoverView, hover.b);
+        if (a && b) {
+          items.push({ t: 'line', x1: a[0], y1: a[1], x2: b[0], y2: b[1], w: 2.2 * px });
+          label(a, tr("Edge"));
+        }
+      } else if (hover.kind === 'circle' && hover.center && hover.radius) {
+        const c = this.sheetPoint(hoverView, hover.center);
+        if (c) {
+          items.push({ t: 'circle', x: c[0], y: c[1], r: hover.radius * this.effectiveScale(hoverView), sw: 2.2 * px });
+          label(c, tr("Circular edge"));
+        }
+      }
+      // Rubber band from the first point to the geometry under the pointer.
+      if (this.dimFirst && this.dimFirst.view === hover.view && hover.p) {
+        const a = this.sheetPoint(hoverView, this.dimFirst.p);
+        const b = this.sheetPoint(hoverView, hover.p);
+        if (a && b) items.push({ t: 'line', x1: a[0], y1: a[1], x2: b[0], y2: b[1], w: 1 * px, dash: [4 * px, 2 * px] });
+      }
+    }
+
+    const style = resolveDrawingStyle(d.style);
+    const f = (n: number) => formatNumber(n / UNIT_SYSTEMS[this.app.store.doc.units].scale, this.app.store.doc.decimals);
+    // After two points, the line follows the pointer so its offset is obvious before the click.
+    if (this.dimPending) {
+      const view = d.views.find((v) => v.id === this.dimPending!.view);
+      if (view) {
+        const p1 = this.sheetPoint(view, this.dimPending.a);
+        const p2 = this.sheetPoint(view, this.dimPending.b);
+        const at = this.hoverAt;
+        if (p1 && p2) {
+          let offset = 0;
+          if (this.dimMode === 'horizontal' && at) offset = at[1] - Math.max(p1[1], p2[1]);
+          else if (this.dimMode === 'vertical' && at) offset = Math.min(p1[0], p2[0]) - at[0];
+          else if (at) {
+            const ux = p2[0] - p1[0], uy = p2[1] - p1[1];
+            const len = Math.hypot(ux, uy);
+            if (len > 1e-6) offset = ((at[0] - (p1[0] + p2[0]) / 2) * -uy + (at[1] - (p1[1] + p2[1]) / 2) * ux) / len;
+          }
+          const len = this.dimMode === 'horizontal' ? Math.abs(this.dimPending.b[0] - this.dimPending.a[0])
+            : this.dimMode === 'vertical' ? Math.abs(this.dimPending.b[1] - this.dimPending.a[1])
+              : Math.hypot(this.dimPending.b[0] - this.dimPending.a[0], this.dimPending.b[1] - this.dimPending.a[1]);
+          items.push(...dimensionPreviewItems(p1, p2, this.dimMode, offset, f(len), style));
+        }
+      }
+    } else if (this.dimCircle) {
+      const c = this.dimCircle;
+      const view = d.views.find((v) => v.id === c.view);
+      const centre = view ? this.sheetPoint(view, c.center) : null;
+      if (view && centre) {
+        const at = this.hoverAt;
+        const dx = at ? at[0] - centre[0] : 1, dy = at ? at[1] - centre[1] : -1;
+        const len = Math.hypot(dx, dy);
+        const ux = len > c.radius * c.scale ? dx / len : Math.SQRT1_2;
+        const uy = len > c.radius * c.scale ? dy / len : -Math.SQRT1_2;
+        const rim: [number, number] = [centre[0] + ux * c.radius * c.scale, centre[1] + uy * c.radius * c.scale];
+        const gap = Math.max(6, Math.min(30, len - c.radius * c.scale));
+        const value = this.dimMode === 'diameter' ? 2 * c.radius : c.radius;
+        items.push(...dimensionPreviewItems(centre, rim, this.dimMode, gap, `${this.dimMode === 'diameter' ? 'Ø' : 'R'}${f(value)}`, style));
+        marker(rim, true);
+      }
+    }
+    this.paintHints(items, style);
+  }
+
+  /** Paints the hint overlay with the accent ink, keeping markers screen-sized. */
+  private paintHints(items: Item[], style: ReturnType<typeof resolveDrawingStyle>) {
+    const ink = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#0a84ff';
+    this.hintLayer.innerHTML = toSvg(items, this.sheetW, this.sheetH, { background: 'transparent', ink, font: drawingFontFamily(style.font) });
+    this.hintLayer.style.width = `${this.sheetW}px`;
+    this.hintLayer.style.height = `${this.sheetH}px`;
   }
 
   /** Opens or closes the tolerance editor for a manual dimension. */
@@ -614,6 +917,9 @@ export class DrawingWorkspace {
       this.dimFirst = null;
       this.dimCircle = null;
       this.el.style.cursor = '';
+      this.hoverHit = null;
+      this.hoverAt = null;
+      this.drawHints();
       this.app.setStatus(this.defaultDrawingStatus());
       return;
     }
@@ -633,7 +939,10 @@ export class DrawingWorkspace {
     this.dimFirst = null;
     this.dimCircle = null;
     this.dimPending = null;
+    this.hoverHit = null;
+    this.hoverAt = null;
     this.el.style.cursor = 'crosshair';
+    this.drawHints();
     const auto = this.doc?.autoPlaceDimensions === true;
     this.app.setStatus(mode === 'diameter' || mode === 'radius'
       ? (auto
@@ -801,14 +1110,28 @@ export class DrawingWorkspace {
       return;
     }
 
-    const best = projectionNearest(pr, local);
+    const hit = this.dimensionHitAt(x, y);
+    const best = hit?.p ?? projectionNearest(pr, local);
     if (!best || Math.hypot((best[0] - local[0]) * s, (best[1] - local[1]) * s) > 7) {
       this.app.setStatus(tr("Pick a point on the projected geometry."));
       return;
     }
+    // Clicking an edge dimensions that edge as a whole, the way Fusion does;
+    // clicking near a vertex starts a dimension between two picked points.
+    if (!this.dimFirst && hit?.kind === 'edge' && hit.a && hit.b) {
+      if (Math.hypot(hit.b[0] - hit.a[0], hit.b[1] - hit.a[1]) * s < 2) {
+        this.app.setStatus(tr("Pick a longer edge."));
+        return;
+      }
+      this.dimPending = { view: id, a: [...hit.a] as [number, number], b: [...hit.b] as [number, number] };
+      this.app.setStatus(tr("Move the pointer to place the dimension line, then click."));
+      this.drawHints();
+      return;
+    }
     if (!this.dimFirst) {
       this.dimFirst = { view: id, p: best };
-      this.app.setStatus(tr("Pick the second point."));
+      this.app.setStatus(tr("Second point: click a vertex or another edge (Esc to cancel)."));
+      this.drawHints();
       return;
     }
     if (this.dimFirst.view !== id) {
@@ -828,7 +1151,8 @@ export class DrawingWorkspace {
       return;
     }
     this.dimPending = { view: id, a: [...a] as [number, number], b: [...best] as [number, number] };
-    this.app.setStatus(tr("Click where the dimension line should go (Esc to cancel)."));
+    this.app.setStatus(tr("Move the pointer to place the dimension line, then click."));
+    this.drawHints();
   }
 
   /** Writes a dimension with a fresh id. */
@@ -1361,8 +1685,9 @@ export class DrawingWorkspace {
 
   private bind() {
     let drag: {
-      kind: 'pan' | 'view' | 'section'; sx: number; sy: number; ox: number; oy: number;
+      kind: 'pan' | 'view' | 'section' | 'dimension'; sx: number; sy: number; ox: number; oy: number;
       id?: string; axis?: 'x' | 'y'; scale?: number; offset?: number; moved: boolean;
+      dimKind?: string; ux?: number; uy?: number;
       align?: { id: string; x: number; y: number; mx: boolean; my: boolean }[];
     } | null = null;
     // Two fingers pinch to zoom and pan (touch screens have no wheel).
@@ -1413,6 +1738,7 @@ export class DrawingWorkspace {
       if (this.dimActive && e.button === 0) {
         this.el.setPointerCapture(e.pointerId);
         this.pickDimensionPoint(x, y);
+        this.updateDimensionHover(e.clientX, e.clientY);
         this.el.focus({ preventScroll: true });
         return;
       }
@@ -1439,6 +1765,33 @@ export class DrawingWorkspace {
         this.pickFramePoint(x, y);
         this.el.focus({ preventScroll: true });
         return;
+      }
+      if (e.button === 0 && !this.dimActive) {
+        const dim = this.dimensionAt(x, y);
+        if (dim) {
+          const view = this.doc!.views.find((v) => v.id === dim.view);
+          const p1 = view ? this.sheetPoint(view, dim.a) : null;
+          const p2 = view ? this.sheetPoint(view, dim.b) : null;
+          let ux = 0, uy = 0;
+          if (p1 && p2) {
+            const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+            if (len > 1e-6) {
+              if (dim.kind === 'diameter' || dim.kind === 'radius') { ux = (p2[0] - p1[0]) / len; uy = (p2[1] - p1[1]) / len; }
+              else { ux = -(p2[1] - p1[1]) / len; uy = (p2[0] - p1[0]) / len; }
+            }
+          }
+          this.el.setPointerCapture(e.pointerId);
+          this.selectedDimension = dim.id;
+          this.syncPanel();
+          drag = {
+            kind: 'dimension', sx: e.clientX, sy: e.clientY, ox: 0, oy: 0, id: dim.id, moved: false,
+            offset: dim.offset, dimKind: dim.kind ?? 'aligned', ux, uy,
+          };
+          this.hoverDim = dim.id;
+          this.el.style.cursor = 'move';
+          this.drawHints();
+          return;
+        }
       }
       const cut = e.button === 0 ? this.sectionCutAt(x, y) : null;
       if (cut) {
@@ -1473,15 +1826,28 @@ export class DrawingWorkspace {
         this.applyTransform();
         return;
       }
+      if (!drag && this.dimActive) { this.updateDimensionHover(e.clientX, e.clientY); return; }
+      if (!drag && !this.dimActive) { this.updateDimensionLineHover(e.clientX, e.clientY); return; }
       if (!drag) return;
       const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
       if (!drag.moved && Math.hypot(dx, dy) < 3) return;
       if (!drag.moved && drag.kind === 'view') this.app.store.beginBatch('Move view', () => { drag = null; });
       if (!drag.moved && drag.kind === 'section') this.app.store.beginBatch(tr("Move cutting line"), () => { drag = null; });
+      if (!drag.moved && drag.kind === 'dimension') this.app.store.beginBatch(tr("Move dimension line"), () => { drag = null; });
       drag.moved = true;
       if (drag.kind === 'pan') {
         this.pan = { x: drag.ox + dx, y: drag.oy + dy };
         this.applyTransform();
+      } else if (drag.kind === 'dimension') {
+        const px = dx / this.zoom, py = dy / this.zoom;
+        let offset = drag.offset ?? 0;
+        if (drag.dimKind === 'horizontal') offset += py;
+        else if (drag.dimKind === 'vertical') offset -= px;
+        else offset += px * (drag.ux ?? 0) + py * (drag.uy ?? 0);
+        this.update((d) => {
+          const dim = d.dimensions?.find((q) => q.id === drag!.id);
+          if (dim) dim.offset = offset;
+        }, tr("Move dimension line"));
       } else if (drag.kind === 'section') {
         const id = drag.id!, axis = drag.axis!, s = drag.scale ?? 1;
         const offset = drag.offset! + (axis === 'x' ? dx / this.zoom / s : -dy / this.zoom / s);
@@ -1506,10 +1872,17 @@ export class DrawingWorkspace {
         this.update((d) => { const v = d.views.find((q) => q.id === id); if (v) { v.x = nx; v.y = ny; } }, tr("Move view"));
       }
     });
+    this.el.addEventListener('pointerleave', () => {
+      this.hoverHit = null;
+      this.hoverAt = null;
+      this.hoverDim = null;
+      this.el.style.cursor = this.dimActive ? 'crosshair' : '';
+      this.drawHints();
+    });
     const end = (e: PointerEvent) => {
       pointers.delete(e.pointerId);
       if (pinch) { if (pointers.size < 2) pinch = null; return; }
-      if ((drag?.kind === 'view' || drag?.kind === 'section') && drag.moved) this.app.store.endBatch();
+      if ((drag?.kind === 'view' || drag?.kind === 'section' || drag?.kind === 'dimension') && drag.moved) this.app.store.endBatch();
       drag = null;
     };
     this.el.addEventListener('pointerup', end);

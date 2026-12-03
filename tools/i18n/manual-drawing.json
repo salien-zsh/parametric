@@ -231,5 +231,11 @@
   "Add dimensions and symbols from the Annotate tab; nothing is added automatically with a view.": "在“标注”选项卡中添加尺寸和符号；添加视图时不会自动生成任何标注。",
   "Blank sheet. Pick an orientation in Model Views, then click where the view belongs.": "空白图纸。请在“模型视图”中选择方位，然后在图纸上单击视图位置。",
   "Waiting for the model to finish building, then standard views are placed.": "正在等待模型构建完成，完成后将放置标准视图。",
-  "Drawing Resources": "工程图资源"
+  "Drawing Resources": "工程图资源",
+  "Endpoint": "端点",
+  "Circular edge": "圆边",
+  "Move the pointer to place the dimension line, then click.": "移动指针确定尺寸线位置，然后单击放置。",
+  "Second point: click a vertex or another edge (Esc to cancel).": "第二点：单击端点或另一条边（Esc 取消）。",
+  "Pick a longer edge.": "请选择更长的边。",
+  "Move dimension line": "移动尺寸线"
 }
