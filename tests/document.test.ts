@@ -529,6 +529,9 @@ describe('drawing file validation', () => {
     { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, kind: 'angular' }] },
     { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, tolerance: { upper: '0.1' } }] },
     { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, tolerance: { fit: 7 } }] },
+    { roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'wavy', parameter: 'Ra', value: 3.2 }] },
+    { roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'material', parameter: 'Rq', value: 3.2 }] },
+    { roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'basic', parameter: 'Ra', value: 0 }] },
   ])('rejects damaged drawing data %j before opening', (broken) => {
     expect(() => parseDocument(JSON.stringify({ ...newDocument(), drawing: { ...drawing, ...broken } }))).toThrow(/damaged.*drawing/);
   });
@@ -543,6 +546,8 @@ describe('drawing file validation', () => {
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: gb })).drawing).toEqual(gb);
     const toleranced = { ...drawing, dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, tolerance: { upper: 0.02, lower: -0.01, fit: 'H7/g6' } }] };
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: toleranced })).drawing).toEqual(toleranced);
+    const rough = { ...drawing, roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'prohibited', parameter: 'Rz', value: 6.3 }] };
+    expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: rough })).drawing).toEqual(rough);
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: { ...drawing, views: [] } })).drawing?.views).toEqual([]);
   });
 });

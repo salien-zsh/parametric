@@ -3,6 +3,8 @@ import type { DrawingDoc } from './types';
 const sheets = new Set(['A4', 'A3', 'A2', 'A1', 'Letter', 'Tabloid']);
 const frames = new Set(['gb', 'none']);
 const dimensionKinds = new Set(['aligned', 'horizontal', 'vertical', 'diameter', 'radius']);
+const roughnessSymbols = new Set(['basic', 'material', 'prohibited']);
+const roughnessParameters = new Set(['Ra', 'Rz']);
 const kinds = new Set(['front', 'back', 'left', 'right', 'top', 'bottom', 'isometric', 'section', 'detail', 'auxiliary']);
 const axes = new Set(['x', 'y', 'z']);
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -26,9 +28,17 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
       if (!Array.isArray(c.p) || c.p.length !== 2 || !c.p.every(finite)) return false;
     }
   }
+  if (value.roughness != null) {
+    if (!Array.isArray(value.roughness)) return false;
+    for (const r of value.roughness) {
+      if (!object(r) || typeof r.id !== 'string' || !r.id || typeof r.view !== 'string' || !r.view) return false;
+      if (!Array.isArray(r.p) || r.p.length !== 2 || !r.p.every(finite)) return false;
+      if (!finite(r.offset) || !roughnessSymbols.has(r.symbol as string) || !roughnessParameters.has(r.parameter as string)
+        || !finite(r.value) || r.value <= 0) return false;
+    }
+  }
   if (value.dimensions != null) {
-    if (!Array.isArray(value.dimensions)) return false;
-    for (const d of value.dimensions) {
+    if (!Array.isArray(value.dimensions)) return false;    for (const d of value.dimensions) {
       if (!d || typeof d !== 'object') return false;
       const dim = d as Record<string, unknown>;
       if (typeof dim.id !== 'string' || !dim.id || typeof dim.view !== 'string' || !dim.view) return false;

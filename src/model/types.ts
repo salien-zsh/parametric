@@ -988,6 +988,25 @@ export interface DrawingCallout {
   text: string;
 }
 
+/** The three GB/T 131 surface-texture symbols. */
+export type DrawingRoughnessSymbol = 'basic' | 'material' | 'prohibited';
+
+/**
+ * A surface-roughness symbol attached to a projected edge. The value is in
+ * micrometres, independent of the drawing's length unit.
+ */
+export interface DrawingRoughness {
+  id: Id;
+  view: Id;
+  /** The point the leader points at, in the view's projection coordinates. */
+  p: [number, number];
+  /** Leader length in sheet millimetres; negative puts the symbol below-left. */
+  offset: number;
+  symbol: DrawingRoughnessSymbol;
+  parameter: 'Ra' | 'Rz';
+  value: number;
+}
+
 export interface DrawingView {
   id: Id;
   kind: DrawingViewKind;
@@ -1031,6 +1050,8 @@ export interface DrawingDoc {
   dimensions?: DrawingDimension[];
   /** Tolerance callouts (feature-control frames) placed on this sheet. */
   callouts?: DrawingCallout[];
+  /** GB/T 131 surface-roughness symbols placed on this sheet. */
+  roughness?: DrawingRoughness[];
   /** Further sheets of the same drawing (the fields above are sheet 1). */
   sheets?: DrawingDoc[];
   title: string;

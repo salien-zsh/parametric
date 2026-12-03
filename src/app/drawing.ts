@@ -3,7 +3,7 @@
 // added and removed; the sheet exports to PDF and SVG.
 
 import type { ProjectionResult } from '../kernel/protocol';
-import type { DrawingDoc, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
+import type { DrawingDoc, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
 import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, buildSheet, projectedSize, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
@@ -114,8 +114,12 @@ export class DrawingWorkspace {
   private dimCircle: { view: string; center: [number, number]; radius: number; scale: number } | null = null;
   /** Dimension whose tolerance editor is open in the PropertyManager. */
   selectedDimension: string | null = null;
+  /** Roughness symbol whose editor is open in the PropertyManager. */
+  selectedRoughness: string | null = null;
   /** Tolerance callout tool: one click adds a framed note with a leader. */
   private calloutTool = false;
+  /** Surface-roughness tool: one click adds a GB/T 131 symbol. */
+  private roughnessTool = false;
   private pending = false;
   /** A refresh was asked for while views were being projected. */
   private refreshAgain = false;
@@ -291,7 +295,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.notes, d.number, d.revision, d.dimensions, d.callouts, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.notes, d.number, d.revision, d.dimensions, d.callouts, d.roughness, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -531,6 +535,12 @@ export class DrawingWorkspace {
     this.syncPanel();
   }
 
+  /** Opens or closes the editor for a surface-roughness symbol. */
+  selectRoughness(id: string | null) {
+    this.selectedRoughness = id;
+    this.syncPanel();
+  }
+
   /** Rebuilds the PropertyManager even when its data key did not change. */
   refreshPanel() {
     this.panelKey = '';
@@ -550,6 +560,7 @@ export class DrawingWorkspace {
     this.dimTool = true;
     this.dimMode = mode;
     this.calloutTool = false;
+    this.roughnessTool = false;
     this.dimFirst = null;
     this.dimCircle = null;
     this.el.style.cursor = 'crosshair';
@@ -677,6 +688,7 @@ export class DrawingWorkspace {
   toggleCalloutTool() {
     this.calloutTool = !this.calloutTool;
     this.dimTool = false;
+    this.roughnessTool = false;
     this.dimFirst = null;
     this.dimCircle = null;
     this.el.style.cursor = this.calloutTool ? 'crosshair' : '';
@@ -718,6 +730,54 @@ export class DrawingWorkspace {
       doc.callouts = [...(doc.callouts ?? []), { id: calloutId, view: id, p: [...best] as [number, number], text }];
     }, tr("Add callout"));
     this.app.setStatus(tr("Callout added. Edit its text in the panel."));
+  }
+
+  /** Starts or ends the surface-roughness symbol tool. */
+  toggleRoughnessTool() {
+    this.roughnessTool = !this.roughnessTool;
+    this.dimTool = false;
+    this.calloutTool = false;
+    this.dimFirst = null;
+    this.dimCircle = null;
+    this.el.style.cursor = this.roughnessTool ? 'crosshair' : '';
+    this.app.setStatus(this.roughnessTool
+      ? tr("Surface roughness: click a point on the projected geometry (Esc to finish).")
+      : this.defaultDrawingStatus());
+    this.el.focus({ preventScroll: true });
+  }
+
+  private get roughnessActive() {
+    return this.roughnessTool;
+  }
+
+  /** Adds a GB/T 131 symbol whose leader points at the picked projected edge. */
+  private pickRoughnessPoint(x: number, y: number) {
+    const d = this.doc;
+    const id = d ? this.viewAt(x, y) : null;
+    if (!d || !id) { this.app.setStatus(tr("Pick a point inside a view.")); return; }
+    const view = d.views.find((q) => q.id === id)!;
+    const pr = this.cache.get(id)?.result;
+    if (!pr?.bounds) { this.app.setStatus(tr("This view has not been projected yet.")); return; }
+    const s = this.effectiveScale(view);
+    const [bx0, by0, bx1, by1] = pr.bounds;
+    const local: [number, number] = [(x - view.x) / s + (bx0 + bx1) / 2, (y - view.y) / s + (by0 + by1) / 2];
+    const best = projectionNearest(pr, local);
+    if (!best || Math.hypot((best[0] - local[0]) * s, (best[1] - local[1]) * s) > 7) {
+      this.app.setStatus(tr("Pick a point on the projected geometry."));
+      return;
+    }
+    const existing = d.roughness ?? [];
+    let n = existing.length + 1;
+    const used = new Set(existing.map((q) => q.id));
+    while (used.has(`rough${n}`)) n++;
+    const roughnessId = `rough${n}`;
+    this.update((doc) => {
+      doc.roughness = [...(doc.roughness ?? []), {
+        id: roughnessId, view: id, p: [...best] as [number, number],
+        offset: 10, symbol: 'material', parameter: 'Ra', value: 3.2,
+      }];
+    }, tr("Add surface roughness"));
+    this.app.setStatus(tr("Surface roughness added. Edit its value in the panel."));
   }
 
   private defaultDrawingStatus(): string {
@@ -782,6 +842,12 @@ export class DrawingWorkspace {
       if (this.calloutActive && e.button === 0) {
         this.el.setPointerCapture(e.pointerId);
         this.pickCalloutPoint(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
+      if (this.roughnessActive && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickRoughnessPoint(x, y);
         this.el.focus({ preventScroll: true });
         return;
       }
@@ -866,6 +932,11 @@ export class DrawingWorkspace {
       if (e.key === 'Escape' && this.calloutActive) {
         e.preventDefault();
         this.toggleCalloutTool();
+        return;
+      }
+      if (e.key === 'Escape' && this.roughnessActive) {
+        e.preventDefault();
+        this.toggleRoughnessTool();
         return;
       }
       if (e.key === 'ArrowLeft') move(-step, 0);
@@ -1098,6 +1169,7 @@ export class DrawingPanel extends PropertyPanel {
       ]),
       section(tr("Views"), [views, h('div', { class: 'row' }, h('div', { class: 'grow' }, addSel), add)]),
       this.dimensionsSection(d),
+      this.roughnessSection(d),
       this.calloutsSection(d),
       section(tr("Title Block"), [
         field(tr("Title"), d.title || this.app.store.doc.name, (v) => ws.updateFromPanel((x) => { x.title = v; }, tr("Title"))),
@@ -1277,7 +1349,93 @@ export class DrawingPanel extends PropertyPanel {
     return section(tr("Dimensions"), [tools, list, ...(editor ? [editor] : [])]);
   }
 
-  /** Tolerance callouts on the sheet, with an editable frame text. */
+  /** GB/T 131 surface-roughness symbols, with an editor for the selected one. */
+  private roughnessSection(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement {
+    const ws = this.ws;
+    const app = this.app;
+    const u = UNIT_SYSTEMS[app.store.doc.units];
+    const inch = u.length === 'in';
+    const display = (um: number) => String(Number((um / (inch ? 0.0254 : 1)).toFixed(2)));
+    const unit = inch ? 'µin' : 'µm';
+    const add = h('button', { class: 'btn small', type: 'button' }, icon('smartDimension', 14), tr("Surface roughness"));
+    add.addEventListener('click', () => ws.toggleRoughnessTool());
+    const list = h('div', { class: 'dimension-list' });
+    const items = d.roughness ?? [];
+    const selected = items.find((q) => q.id === ws.selectedRoughness) ?? null;
+    if (!items.length) list.append(h('div', { class: 'field-label' }, tr("Place a GB/T 131 surface-roughness symbol on a projected edge.")));
+    for (const r of items) {
+      const view = d.views.find((q) => q.id === r.view);
+      const edit = h('button', {
+        class: `icon-btn${selected?.id === r.id ? ' primary' : ''}`, type: 'button',
+        'aria-label': tr("Edit surface roughness"), title: tr("Surface roughness"),
+      }, icon('settings', 14));
+      edit.addEventListener('click', () => ws.selectRoughness(ws.selectedRoughness === r.id ? null : r.id));
+      const del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Delete surface roughness") }, icon('trash', 14));
+      del.addEventListener('click', () => {
+        if (ws.selectedRoughness === r.id) ws.selectedRoughness = null;
+        ws.updateFromPanel((doc) => {
+          doc.roughness = (doc.roughness ?? []).filter((q) => q.id !== r.id);
+        }, tr("Delete surface roughness"));
+      });
+      list.append(h('div', { class: 'rel-btn', style: { cursor: 'default' } },
+        icon('smartDimension', 14),
+        h('span', { class: 'grow' }, `${view ? VIEW_LABELS[view.kind] : tr("View")} · ${r.parameter} ${display(r.value)} ${unit}`),
+        edit,
+        del));
+    }
+    let editor: HTMLElement | null = null;
+    if (selected) {
+      const parameter = h('select', { class: 'input', 'aria-label': tr("Roughness parameter") }) as HTMLSelectElement;
+      for (const p of ['Ra', 'Rz'] as const) parameter.append(h('option', { value: p }, p));
+      parameter.value = selected.parameter;
+      const value = h('input', {
+        class: 'input', type: 'number', step: '0.1', min: '0.001', value: display(selected.value),
+        'aria-label': tr("Roughness value"),
+      }) as HTMLInputElement;
+      const symbol = h('select', { class: 'input', 'aria-label': tr("Surface symbol") }) as HTMLSelectElement;
+      for (const [key, label] of [['basic', tr("Basic symbol")], ['material', tr("Removal required")], ['prohibited', tr("Removal prohibited")]] as [DrawingRoughnessSymbol, string][]) {
+        symbol.append(h('option', { value: key }, label));
+      }
+      symbol.value = selected.symbol;
+      const offset = h('input', {
+        class: 'input', type: 'number', step: '1', value: String(selected.offset),
+        'aria-label': tr("Leader length"),
+      }) as HTMLInputElement;
+      const commit = () => {
+        const v = Number(value.value) * (inch ? 0.0254 : 1);
+        if (!Number.isFinite(v) || v <= 0) {
+          app.setStatus(tr("Enter a roughness value greater than zero."));
+          return;
+        }
+        const leader = Number(offset.value);
+        if (!Number.isFinite(leader) || leader === 0) {
+          app.setStatus(tr("Enter a non-zero leader length."));
+          return;
+        }
+        ws.updateFromPanel((doc) => {
+          const target = (doc.roughness ?? []).find((q) => q.id === selected.id);
+          if (!target) return;
+          target.parameter = parameter.value === 'Rz' ? 'Rz' : 'Ra';
+          target.symbol = symbol.value as DrawingRoughnessSymbol;
+          target.value = v;
+          target.offset = leader;
+        }, tr("Edit surface roughness"));
+      };
+      parameter.addEventListener('change', commit);
+      value.addEventListener('change', commit);
+      symbol.addEventListener('change', commit);
+      offset.addEventListener('change', commit);
+      editor = h('div', { class: 'dimension-tolerance' },
+        h('div', { class: 'field-label' }, tr("Surface roughness")),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Roughness parameter")), parameter),
+        h('div', {}, h('div', { class: 'field-label' }, `${tr("Roughness value")} (${unit})`), value),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Surface symbol")), symbol),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Leader length")), offset));
+    }
+    return section(tr("Surface Finish"), [add, list, ...(editor ? [editor] : [])]);
+  }
+
+
   private calloutsSection(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement {
     const ws = this.ws;
     const add = h('button', { class: 'btn small', type: 'button' }, icon('smartDimension', 14), tr("Callout"));

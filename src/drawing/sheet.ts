@@ -4,7 +4,7 @@
 
 import type { ProjectionResult } from '../kernel/protocol';
 import { type Vec3, cross, normalize } from '../math/vec';
-import type { DrawingDoc, DrawingTolerance, DrawingView, DrawingViewKind, SheetSize } from '../model/types';
+import type { DrawingDoc, DrawingRoughnessSymbol, DrawingTolerance, DrawingView, DrawingViewKind, SheetSize } from '../model/types';
 import { PdfPage, buildPdf, textWidth } from './pdf';
 import { tr } from '../i18n';
 
@@ -289,6 +289,11 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       if (c.view !== v.id) continue;
       calloutBox(items, [tx + c.p[0] * scale, ty + c.p[1] * scale], c.text);
     }
+    // GB/T 131 surface-roughness symbols on this view.
+    for (const r of d.roughness ?? []) {
+      if (r.view !== v.id) continue;
+      surfaceFinish(items, [tx + r.p[0] * scale, ty + r.p[1] * scale], r.offset, r.symbol, r.parameter, r.value, info.units);
+    }
     // Manual dimensions: true model lengths or radii, placed at their offset.
     for (const dim of d.dimensions ?? []) {
       if (dim.view !== v.id) continue;
@@ -351,6 +356,38 @@ function calloutBox(items: Item[], at: [number, number], text: string) {
   items.push({ t: 'circle', x: at[0], y: at[1], r: 0.5, sw: 0.18 });
   items.push({ t: 'rect', x, y, w: wid, h, sw: 0.25 });
   items.push({ t: 'text', s: text, x: x + wid / 2, y: y + 4.2, size, anchor: 'middle' });
+}
+
+/**
+ * A GB/T 131 surface-texture symbol: a 60° check mark at the end of a leader,
+ * with the parameter above it. A bar marks required material removal, a
+ * circle marks removal prohibited. Values are micrometres on metric sheets.
+ */
+function surfaceFinish(
+  items: Item[],
+  at: [number, number],
+  offset: number,
+  symbol: DrawingRoughnessSymbol,
+  parameter: 'Ra' | 'Rz',
+  value: number,
+  units: string,
+) {
+  const dist = Math.max(8, Math.abs(offset || 10));
+  const sign = offset < 0 ? -1 : 1;
+  const x = at[0] + sign * dist * 0.62;
+  const y = at[1] - sign * dist * 0.78;
+  items.push({ t: 'line', x1: at[0], y1: at[1], x2: x, y2: y, w: 0.18 });
+  items.push({ t: 'circle', x: at[0], y: at[1], r: 0.35, sw: 0.18 });
+  // The long leg carries the value; the short leg closes the 60° V.
+  const long: [number, number] = [x + 2.6, y - 4.5];
+  items.push({ t: 'line', x1: x, y1: y, x2: x - 1.25, y2: y - 2.2, w: 0.3 });
+  items.push({ t: 'line', x1: x, y1: y, x2: long[0], y2: long[1], w: 0.3 });
+  if (symbol === 'material') items.push({ t: 'line', x1: long[0], y1: long[1], x2: long[0] - 2.8, y2: long[1], w: 0.3 });
+  if (symbol === 'prohibited') items.push({ t: 'circle', x: x + 0.25, y: y - 1.15, r: 0.85, sw: 0.25 });
+  const display = units === 'in' ? value / 0.0254 : value;
+  const number = String(Number(display.toFixed(2)));
+  const label = `${parameter} ${number}${units === 'in' ? ' µin' : ''}`;
+  items.push({ t: 'text', s: label, x: long[0] + 0.7, y: long[1] - 1.1, size: 2.3, anchor: 'start' });
 }
 
 /** Text after a dimension value: fit class and upper/lower deviations. */

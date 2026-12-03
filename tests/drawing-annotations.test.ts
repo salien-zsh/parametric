@@ -215,6 +215,27 @@ describe('manual dimensions', () => {
     expect(upper.x).toBeLessThan(lower.x);
     expect(upper.size).toBeLessThan(texts.find((it) => it.s === '60')!.size);
   });
+
+  it('draws a GB/T 131 surface-roughness symbol with its value', () => {
+    const withRoughness: DrawingDoc = {
+      ...doc(),
+      roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'material', parameter: 'Ra', value: 3.2 }],
+    };
+    const items = buildSheet(withRoughness, new Map([['v1', projection]]), info()).items;
+    const texts = items.filter((it) => it.t === 'text').map((it) => it.s);
+    expect(texts).toContain('Ra 3.2');
+    expect(items.filter((it) => it.t === 'line').length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('draws the prohibition circle and converts roughness values for inch sheets', () => {
+    const withRoughness: DrawingDoc = {
+      ...doc(),
+      roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'prohibited', parameter: 'Ra', value: 3.2 }],
+    };
+    const items = buildSheet(withRoughness, new Map([['v1', projection]]), info({ units: 'in' })).items;
+    expect(items.filter((it) => it.t === 'circle')).toHaveLength(2);
+    expect(items.filter((it) => it.t === 'text').map((it) => it.s)).toContain('Ra 125.98 µin');
+  });
 });
 
 describe('GB sheet frame', () => {
