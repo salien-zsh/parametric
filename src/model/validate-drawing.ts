@@ -57,6 +57,7 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
     || (value.autoPlaceViews != null && typeof value.autoPlaceViews !== 'boolean')
     || (value.autoPlaceDimensions != null && typeof value.autoPlaceDimensions !== 'boolean')
     || (value.showBom != null && typeof value.showBom !== 'boolean')
+    || (value.alignViews != null && typeof value.alignViews !== 'boolean')
     || (value.frame != null && (!frames.has(value.frame as string)))
     || !Array.isArray(value.views)) return false;
   if (value.centerlines != null) {

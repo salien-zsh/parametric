@@ -38,21 +38,36 @@ function projectionVertices(proj: ProjectionResult): [number, number][] {
 function projectionNearest(proj: ProjectionResult, p: [number, number]): [number, number] | null {
   let best: [number, number] | null = null;
   let bestD = Infinity;
+  const consider = (a: [number, number], b: [number, number]) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)) : 0;
+    const hit: [number, number] = [a[0] + dx * t, a[1] + dy * t];
+    const d = Math.hypot(hit[0] - p[0], hit[1] - p[1]);
+    if (d < bestD) { bestD = d; best = hit; }
+  };
   for (const path of [...proj.visible, ...proj.hidden]) {
-    const numbers = path.match(/-?\d+(?:\.\d+)?/g);
-    if (!numbers || numbers.length < 4) continue;
-    let prev: [number, number] | null = null;
-    for (let i = 0; i + 1 < numbers.length; i += 2) {
-      const q: [number, number] = [Number(numbers[i]), Number(numbers[i + 1])];
-      if (prev) {
-        const dx = q[0] - prev[0], dy = q[1] - prev[1];
-        const len2 = dx * dx + dy * dy;
-        const t = len2 > 0 ? Math.max(0, Math.min(1, ((p[0] - prev[0]) * dx + (p[1] - prev[1]) * dy) / len2)) : 0;
-        const hit: [number, number] = [prev[0] + dx * t, prev[1] + dy * t];
-        const d = Math.hypot(hit[0] - p[0], hit[1] - p[1]);
-        if (d < bestD) { bestD = d; best = hit; }
+    // Walk the path commands rather than every number: arc radius and flags are not points.
+    const parts = [...path.matchAll(/([MLAZ])|(-?\d+(?:\.\d+)?)/g)];
+    let i = 0, prev: [number, number] | null = null, first: [number, number] | null = null;
+    const num = (at: number): [number, number] => [Number(parts[at][2]), Number(parts[at + 1][2])];
+    while (i < parts.length) {
+      const cmd = parts[i][1];
+      if (!cmd) { i++; continue; }
+      i++;
+      if (cmd === 'Z') {
+        if (first && prev) consider(prev, first);
+        continue;
       }
-      prev = q;
+      while (i < parts.length && !parts[i][1]) {
+        const end = cmd === 'A' ? num(i + 5) : num(i);
+        if (Number.isNaN(end[0]) || Number.isNaN(end[1])) break;
+        if (prev) consider(prev, end);
+        else first = end;
+        prev = end;
+        i += cmd === 'A' ? 7 : 2;
+      }
+      if (!first) first = prev;
     }
   }
   return best;
@@ -109,6 +124,10 @@ export class DrawingWorkspace {
   /** Manual dimension tool: picks projected geometry, then places the dimension. */
   private dimTool = false;
   private dimMode: DimensionMode = 'aligned';
+  private dimSeries: 'chain' | 'baseline' | null = null;
+  private seriesFirst: { view: string; p: [number, number] } | null = null;
+  private seriesPrev: { view: string; p: [number, number] } | null = null;
+  private seriesRow = 0;
   private dimFirst: { view: string; p: [number, number] } | null = null;
   /** Diameter/radius tool: the circle picked by the first click. */
   private dimCircle: { view: string; center: [number, number]; radius: number; scale: number } | null = null;
@@ -313,7 +332,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.showBom, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -582,6 +601,9 @@ export class DrawingWorkspace {
   toggleDimensionTool(mode: DimensionMode = 'aligned') {
     if (this.dimTool && this.dimMode === mode) {
       this.dimTool = false;
+      this.dimSeries = null;
+      this.seriesFirst = null;
+      this.seriesPrev = null;
       this.dimFirst = null;
       this.dimCircle = null;
       this.el.style.cursor = '';
@@ -590,6 +612,9 @@ export class DrawingWorkspace {
     }
     this.dimTool = true;
     this.dimMode = mode;
+    this.dimSeries = null;
+    this.seriesFirst = null;
+    this.seriesPrev = null;
     this.calloutTool = false;
     this.roughnessTool = false;
     this.datumTool = false;
@@ -615,6 +640,79 @@ export class DrawingWorkspace {
 
   private get dimActive() {
     return this.dimTool;
+  }
+
+  /** Chain or baseline dimensions: click a datum, then each feature point in turn. */
+  toggleDimensionSeries(mode: 'chain' | 'baseline') {
+    if (this.dimTool && this.dimSeries === mode) {
+      this.dimTool = false;
+      this.dimSeries = null;
+      this.seriesFirst = null;
+      this.seriesPrev = null;
+      this.el.style.cursor = '';
+      this.app.setStatus(this.defaultDrawingStatus());
+      return;
+    }
+    this.dimTool = true;
+    this.dimMode = 'aligned';
+    this.dimSeries = mode;
+    this.seriesFirst = null;
+    this.seriesPrev = null;
+    this.seriesRow = 0;
+    this.dimFirst = null;
+    this.dimCircle = null;
+    this.dimPending = null;
+    this.calloutTool = false;
+    this.roughnessTool = false;
+    this.datumTool = false;
+    this.frameTool = false;
+    this.centerTool = null;
+    this.centerFirst = null;
+    this.pendingView = null;
+    this.detailPick = null;
+    this.el.style.cursor = 'crosshair';
+    this.app.setStatus(mode === 'chain'
+      ? tr("Chain dimension: click the first point, then each segment end (Esc to finish).")
+      : tr("Baseline dimension: click the datum, then each feature point (Esc to finish)."));
+    this.el.focus({ preventScroll: true });
+  }
+
+  /** Resolves one click for the active chain or baseline run. */
+  private pickSeriesPoint(x: number, y: number) {
+    const d = this.doc;
+    if (!d) return;
+    const id = this.viewAt(x, y);
+    if (!id) { this.app.setStatus(tr("Pick a point inside a view.")); return; }
+    const view = d.views.find((q) => q.id === id)!;
+    const pr = this.cache.get(id)?.result;
+    if (!pr?.bounds) { this.app.setStatus(tr("This view has not been projected yet.")); return; }
+    const s = this.effectiveScale(view);
+    const [bx0, by0, bx1, by1] = pr.bounds;
+    const local: [number, number] = [(x - view.x) / s + (bx0 + bx1) / 2, (y - view.y) / s + (by0 + by1) / 2];
+    const best = projectionNearest(pr, local);
+    if (!best || Math.hypot((best[0] - local[0]) * s, (best[1] - local[1]) * s) > 7) {
+      this.app.setStatus(tr("Pick a point on the projected geometry."));
+      return;
+    }
+    if (!this.seriesFirst) {
+      this.seriesFirst = { view: id, p: [...best] as [number, number] };
+      this.seriesPrev = this.seriesFirst;
+      this.app.setStatus(this.dimSeries === 'chain' ? tr("Chain dimension: click the next point.") : tr("Baseline dimension: click each feature point in turn."));
+      return;
+    }
+    if (this.seriesFirst.view !== id) { this.app.setStatus(tr("Keep the points inside the same view.")); return; }
+    const from = this.dimSeries === 'chain' ? this.seriesPrev! : this.seriesFirst;
+    if (Math.hypot(best[0] - from.p[0], best[1] - from.p[1]) * s < 2) {
+      this.app.setStatus(tr("Pick a different point."));
+      return;
+    }
+    const offset = this.dimSeries === 'chain' ? 10 : 10 + this.seriesRow * 8;
+    this.addDimension(id, [...from.p] as [number, number], [...best] as [number, number], offset);
+    if (this.dimSeries === 'chain') this.seriesPrev = { view: id, p: [...best] as [number, number] };
+    else this.seriesRow++;
+    this.app.setStatus(this.dimSeries === 'chain'
+      ? tr("Chain dimension: click the next point, or press Esc to finish.")
+      : tr("Baseline dimension: click another feature point, or press Esc to finish."));
   }
 
   /** The view's paper scale, matching the sheet renderer's rule. */
@@ -648,6 +746,7 @@ export class DrawingWorkspace {
   private pickDimensionPoint(x: number, y: number) {
     const d = this.doc;
     if (!d) return;
+    if (this.dimSeries) { this.pickSeriesPoint(x, y); return; }
     if (this.dimPending) {
       this.placePendingDimension(x, y);
       return;
@@ -1176,6 +1275,35 @@ export class DrawingWorkspace {
     return null;
   }
 
+  /** Standard views that must follow this one along their shared projection axes. */
+  private viewAlignTargets(kind: DrawingViewKind) {
+    const xKinds = new Set<DrawingViewKind>(['front', 'top', 'bottom']);
+    const yKinds = new Set<DrawingViewKind>(['front', 'left', 'right', 'back']);
+    if (!xKinds.has(kind) && !yKinds.has(kind)) return undefined;
+    return this.doc?.views
+      .filter((v) => !v.hidden && (xKinds.has(v.kind) || yKinds.has(v.kind)))
+      .map((v) => ({ id: v.id, x: v.x, y: v.y, mx: xKinds.has(kind) && xKinds.has(v.kind), my: yKinds.has(kind) && yKinds.has(v.kind) }));
+  }
+
+  /** Lines the standard orthographic views back up on the front view. */
+  alignStandardViews() {
+    const d = this.doc;
+    if (!d) return;
+    const ref = d.views.find((v) => v.kind === 'front') ?? d.views.find((v) => ['top', 'bottom', 'left', 'right', 'back'].includes(v.kind));
+    if (!ref) {
+      this.app.setStatus(tr("Add a standard view before aligning views."));
+      return;
+    }
+    this.update((doc) => {
+      for (const v of doc.views) {
+        if (v.kind === 'top' || v.kind === 'bottom') v.x = ref.x;
+        if (v.kind === 'left' || v.kind === 'right' || v.kind === 'back') v.y = ref.y;
+        if (v.kind === 'front') { v.x = ref.x; v.y = ref.y; }
+      }
+    }, tr("Align views"));
+    this.app.setStatus(tr("Standard views aligned to the front view."));
+  }
+
   /** The selected section's cutting line under the pointer, for dragging it on its source view. */
   private sectionCutAt(x: number, y: number): { id: string; axis: 'x' | 'y'; scale: number; offset: number } | null {
     const d = this.doc;
@@ -1205,6 +1333,7 @@ export class DrawingWorkspace {
     let drag: {
       kind: 'pan' | 'view' | 'section'; sx: number; sy: number; ox: number; oy: number;
       id?: string; axis?: 'x' | 'y'; scale?: number; offset?: number; moved: boolean;
+      align?: { id: string; x: number; y: number; mx: boolean; my: boolean }[];
     } | null = null;
     // Two fingers pinch to zoom and pan (touch screens have no wheel).
     const pointers = new Map<number, { x: number; y: number }>();
@@ -1294,7 +1423,10 @@ export class DrawingWorkspace {
         this.selected = id;
         this.drawSelection();
         this.syncPanel();
-        drag = { kind: 'view', sx: e.clientX, sy: e.clientY, ox: v.x, oy: v.y, id, moved: false };
+        drag = {
+          kind: 'view', sx: e.clientX, sy: e.clientY, ox: v.x, oy: v.y, id, moved: false,
+          align: this.doc?.alignViews === false ? undefined : this.viewAlignTargets(v.kind),
+        };
       } else {
         if (e.button === 0 && this.selected) { this.selected = null; this.drawSelection(); this.syncPanel(); }
         drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, ox: this.pan.x, oy: this.pan.y, moved: false };
@@ -1327,10 +1459,21 @@ export class DrawingWorkspace {
           const q = d.views.find((r) => r.id === id);
           if (q?.section) q.section.offset = offset;
         }, tr("Move cutting line"));
+      } else if (drag.align?.length) {
+        const align = drag.align;
+        const px = dx / this.zoom, py = dy / this.zoom;
+        this.update((d) => {
+          for (const a of align) {
+            const q = d.views.find((r) => r.id === a.id);
+            if (!q) continue;
+            if (a.mx) q.x = a.x + px;
+            if (a.my) q.y = a.y + py;
+          }
+        }, tr("Move view"));
       } else {
         const id = drag.id!, nx = drag.ox + dx / this.zoom, ny = drag.oy + dy / this.zoom;
         // The change re-renders the sheet (App refreshes the drawing on every document change).
-        this.update((d) => { const v = d.views.find((q) => q.id === id); if (v) { v.x = nx; v.y = ny; } }, 'Move view');
+        this.update((d) => { const v = d.views.find((q) => q.id === id); if (v) { v.x = nx; v.y = ny; } }, tr("Move view"));
       }
     });
     const end = (e: PointerEvent) => {
@@ -1723,6 +1866,9 @@ export class DrawingPanel extends PropertyPanel {
     const add = h('button', { class: 'btn small', type: 'button' }, icon('plus', 14), tr("Add view"));
     add.addEventListener('click', () => ws.startView(addSel.value as DrawingViewKind));
     const autoViews = checkbox(tr("Place views automatically"), d.autoPlaceViews === true, (v) => ws.updateFromPanel((x) => { x.autoPlaceViews = v; }, tr("Auto place views")));
+    const alignViews = checkbox(tr("Keep projection alignment"), d.alignViews !== false, (v) => ws.updateFromPanel((x) => { x.alignViews = v; }, tr("Align views")));
+    const alignButton = h('button', { class: 'btn small', type: 'button' }, icon('axis', 14), tr("Align views"));
+    alignButton.addEventListener('click', () => ws.alignStandardViews());
     const field = (label: string, value: string, set: (v: string) => void) => {
       const input = h('input', { class: 'input', value, 'aria-label': label }) as HTMLInputElement;
       input.addEventListener('change', () => set(input.value));
@@ -1741,7 +1887,7 @@ export class DrawingPanel extends PropertyPanel {
         h('button', { class: 'btn small', type: 'button', onclick: () => ws.relayout() }, icon('reset', 14), tr("Arrange standard views")),
       ]),
       this.styleSection(d),
-      section(tr("Views"), [autoViews, views, h('div', { class: 'row' }, h('div', { class: 'grow' }, addSel), add)]),
+      section(tr("Views"), [autoViews, alignViews, h('div', { class: 'row' }, alignButton), views, h('div', { class: 'row' }, h('div', { class: 'grow' }, addSel), add)]),
       this.dimensionsSection(d),
       this.centerlinesSection(d),
       this.roughnessSection(d),

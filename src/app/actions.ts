@@ -593,6 +593,7 @@ export function registerCommands(app: App, files: FileOps) {
     { id: 'openDrawing', label: tr("Make Drawing"), icon: 'file', keywords: tr("drawing sheet 2d views print pdf"), description: tr("Open the 2D drawing of this part with standard views."), enabled: () => hasBody() || !!app.store.doc.drawing, run: () => app.openDrawing() },
     { id: 'backToModel', label: tr("Back to Model"), icon: 'part', enabled: () => app.inDrawing, run: () => app.closeDrawing() },
     { id: 'drawing:arrange', label: tr("Standard Views"), icon: 'viewOrientation', description: tr("Arrange front, top, right and isometric views at a fitting scale."), enabled: () => app.inDrawing && hasBody(), run: () => app.drawing.relayout() },
+    { id: 'drawing:align', label: tr("Align views"), icon: 'axis', keywords: tr("align views projection front top right"), description: tr("Line the standard views back up on the front view; dragging then moves the aligned views together."), enabled: () => app.inDrawing && (app.store.doc.drawing?.views.length ?? 0) > 0, run: () => app.drawing.alignStandardViews() },
     ...(['front', 'top', 'right', 'left', 'back', 'bottom', 'isometric'] as const).map((k): Command => ({
       id: `drawing:add:${k}`, label: VIEW_LABELS[k], icon: k === 'isometric' ? 'viewIso' : `view${k[0].toUpperCase()}${k.slice(1)}`, enabled: () => app.inDrawing && hasBody(), run: () => app.drawing.startView(k),
     })),
@@ -608,6 +609,8 @@ export function registerCommands(app: App, files: FileOps) {
     { id: 'drawing:vdimension', label: tr("Vertical Dimension"), icon: 'smartDimension', keywords: tr("vertical dimension measure drawing"), enabled: () => app.inDrawing, run: () => app.drawing.toggleDimensionTool('vertical') },
     { id: 'drawing:diameter', label: tr("Diameter Dimension"), icon: 'circle', keywords: tr("diameter dimension circle hole"), description: tr("Click a circular edge, then the label position."), enabled: () => app.inDrawing, run: () => app.drawing.toggleDimensionTool('diameter') },
     { id: 'drawing:radius', label: tr("Radius Dimension"), icon: 'circle', keywords: tr("radius dimension arc circle"), description: tr("Click a circular edge, then the label position."), enabled: () => app.inDrawing, run: () => app.drawing.toggleDimensionTool('radius') },
+    { id: 'drawing:chain', label: tr("Chain Dimension"), icon: 'smartDimension', keywords: tr("chain continuous dimension series"), description: tr("Click the first point, then each segment end; dimensions share one line."), enabled: () => app.inDrawing, run: () => app.drawing.toggleDimensionSeries('chain') },
+    { id: 'drawing:baseline', label: tr("Baseline Dimension"), icon: 'smartDimension', keywords: tr("baseline ordinate dimension datum"), description: tr("Click the datum, then each feature point; each dimension steps further out."), enabled: () => app.inDrawing, run: () => app.drawing.toggleDimensionSeries('baseline') },
     { id: 'drawing:centerline', label: tr("Centreline"), icon: 'centerline', keywords: tr("centre line axis symmetry drawing"), description: tr("Click two points on a projected view to add a centreline."), enabled: () => app.inDrawing, run: () => app.drawing.toggleCenterTool('line') },
     { id: 'drawing:centersym', label: tr("Symmetry Centreline"), icon: 'centerline', keywords: tr("symmetry centre line bisector midpoint drawing"), description: tr("Click two points on one edge, then a point on the parallel opposite edge to run a centreline halfway between them."), enabled: () => app.inDrawing, run: () => app.drawing.toggleCenterTool('symmetry') },
     { id: 'drawing:circlecenter', label: tr("Circular Centreline"), icon: 'circle', keywords: tr("circular centre line hole axis drawing"), description: tr("Click a circular edge to run a centreline past both sides of the hole."), enabled: () => app.inDrawing, run: () => app.drawing.toggleCenterTool('circular') },
@@ -803,7 +806,7 @@ export const RIBBON: RibbonTab[] = [
         { stack: [{ cmd: 'drawing:add:right' }, { cmd: 'drawing:add:back' }, { cmd: 'drawing:add:isometric' }] },
       ],
       [{ cmd: 'drawing:add:section' }, { stack: [{ cmd: 'drawing:add:detail' }, { cmd: 'drawing:add:auxiliary' }] }],
-      [{ cmd: 'drawing:arrange' }, { cmd: 'zoomFit' }],
+      [{ cmd: 'drawing:arrange' }, { cmd: 'drawing:align' }, { cmd: 'zoomFit' }],
     ],
     labels: [tr("Views"), tr("Derived views"), tr("Arrange")],
   },
@@ -814,6 +817,7 @@ export const RIBBON: RibbonTab[] = [
         { cmd: 'drawing:dimension' },
         { stack: [{ cmd: 'drawing:hdimension' }, { cmd: 'drawing:vdimension' }] },
         { stack: [{ cmd: 'drawing:diameter' }, { cmd: 'drawing:radius' }] },
+        { stack: [{ cmd: 'drawing:chain' }, { cmd: 'drawing:baseline' }] },
       ],
       [
         { cmd: 'drawing:centerline' },

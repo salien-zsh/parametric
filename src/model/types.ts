@@ -1165,6 +1165,8 @@ export interface DrawingDoc {
   dimensions?: DrawingDimension[];
   /** Manually placed centrelines and centre marks. */
   centerlines?: DrawingCenterline[];
+  /** Standard views keep their projection axes linked while dragged; missing means linked. */
+  alignViews?: boolean;
   /** Draw the assembly parts list on the sheet; missing means shown. */
   showBom?: boolean;
   /** Place new views immediately at the first free spot instead of by clicking. */
