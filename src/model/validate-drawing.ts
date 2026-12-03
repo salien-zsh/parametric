@@ -9,6 +9,7 @@ const gdtSymbols = new Set(['straightness', 'flatness', 'circularity', 'cylindri
 const gdtModifiers = new Set(['maximum', 'minimum', 'protrusion']);
 const datumModifiers = new Set(['maximum', 'minimum']);
 const fonts = new Set(['gb', 'sans']);
+const centerlineKinds = new Set(['line', 'mark']);
 const kinds = new Set(['front', 'back', 'left', 'right', 'top', 'bottom', 'isometric', 'section', 'detail', 'auxiliary']);
 const axes = new Set(['x', 'y', 'z']);
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -53,8 +54,19 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
     || (value.changeRows != null && (!Array.isArray(value.changeRows) || value.changeRows.length > 2
       || !value.changeRows.every((row) => object(row) && validChangeRow(row))))
     || (value.style != null && (!object(value.style) || !validStyle(value.style)))
+    || (value.autoPlaceViews != null && typeof value.autoPlaceViews !== 'boolean')
+    || (value.autoPlaceDimensions != null && typeof value.autoPlaceDimensions !== 'boolean')
     || (value.frame != null && (!frames.has(value.frame as string)))
     || !Array.isArray(value.views)) return false;
+  if (value.centerlines != null) {
+    if (!Array.isArray(value.centerlines)) return false;
+    for (const c of value.centerlines) {
+      if (!object(c) || typeof c.id !== 'string' || !c.id || typeof c.view !== 'string' || !c.view) return false;
+      if (!Array.isArray(c.a) || c.a.length !== 2 || !c.a.every(finite)) return false;
+      if (!Array.isArray(c.b) || c.b.length !== 2 || !c.b.every(finite)) return false;
+      if (c.kind != null && !centerlineKinds.has(c.kind as string)) return false;
+    }
+  }
   if (value.callouts != null) {
     if (!Array.isArray(value.callouts)) return false;
     for (const c of value.callouts) {
@@ -125,7 +137,8 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
     if (v.holes != null && typeof v.holes !== 'boolean') return false;
     if (v.balloons != null && typeof v.balloons !== 'boolean') return false;
     if (v.section != null && (!object(v.section) || typeof v.section.axis !== 'string' || !axes.has(v.section.axis)
-      || !finite(v.section.offset) || (v.section.flip != null && typeof v.section.flip !== 'boolean'))) return false;
+      || !finite(v.section.offset) || (v.section.flip != null && typeof v.section.flip !== 'boolean')
+      || (v.section.source != null && (typeof v.section.source !== 'string' || !v.section.source)))) return false;
     if (v.auxiliary != null && (!object(v.auxiliary) || !object(v.auxiliary.face) || typeof v.auxiliary.face.name !== 'string' || !v.auxiliary.face.name)) return false;
     if (v.detail != null && (!object(v.detail) || typeof v.detail.source !== 'string' || !v.detail.source
       || !finite(v.detail.x) || !finite(v.detail.y) || !finite(v.detail.radius) || v.detail.radius <= 0

@@ -434,11 +434,12 @@ test('adds a section view, hatches the cut and labels it', async ({ page }) => {
   expect(stats.strokeWidths).toContain('0.13');
   // The section is a real view of the document, with its cut settings.
   const view = await page.evaluate(() => {
-    type AppT = { store: { doc: { drawing?: { views: { kind: string; section?: unknown }[] } } } };
+    type AppT = { store: { doc: { drawing?: { views: { kind: string; section?: { source?: string } }[] } } } };
     const app = (window as unknown as { __parametric: AppT }).__parametric;
     return app.store.doc.drawing!.views.find((v) => v.kind === 'section');
   });
-  expect(view?.section).toEqual({ axis: 'z', offset: 0, flip: false });
+  expect(view?.section).toMatchObject({ axis: 'x', offset: 0, flip: false });
+  expect(typeof view?.section?.source).toBe('string');
   expect(errors).toEqual([]);
 });
 

@@ -75,7 +75,7 @@ function viewRequest(
     return { dir, x };
   }
   if (v.kind !== 'section') return VIEW_DIRS[v.kind];
-  const s = v.section ?? { axis: 'z' as SectionAxis, offset: 0, flip: false };
+  const s = v.section ?? { axis: 'x' as SectionAxis, offset: 0, flip: false };
   const axis: Vec3 = s.axis === 'x' ? [1, 0, 0] : s.axis === 'y' ? [0, 1, 0] : [0, 0, 1];
   const sign = s.flip ? -1 : 1;
   const dir: Vec3 = [axis[0] * sign, axis[1] * sign, axis[2] * sign];
@@ -86,7 +86,7 @@ function viewRequest(
 
 /** What a view's projection depends on, besides the model version. */
 const viewSig = (v: DrawingView) => v.kind === 'section'
-  ? JSON.stringify(v.section ?? { axis: 'z', offset: 0, flip: false })
+  ? JSON.stringify(v.section ?? { axis: 'x', offset: 0, flip: false })
   : v.kind === 'auxiliary' ? JSON.stringify(v.auxiliary ?? null) : '';
 
 /** YYYY-MM-DD in the user's time zone (toISOString gives the UTC day, a day off in the evening or morning). */
@@ -112,6 +112,13 @@ export class DrawingWorkspace {
   private dimFirst: { view: string; p: [number, number] } | null = null;
   /** Diameter/radius tool: the circle picked by the first click. */
   private dimCircle: { view: string; center: [number, number]; radius: number; scale: number } | null = null;
+  /** Linear dimension waiting for its third click: the dimension-line position. */
+  private dimPending: { view: string; a: [number, number]; b: [number, number] } | null = null;
+  /** A view command waiting for the user to click where it should sit. */
+  private pendingView: DrawingViewKind | null = null;
+  /** Centreline tool: two points, or one circular edge for a centre mark. */
+  private centerTool: 'line' | 'mark' | null = null;
+  private centerFirst: { view: string; p: [number, number] } | null = null;
   /** Dimension whose tolerance editor is open in the PropertyManager. */
   selectedDimension: string | null = null;
   /** Roughness symbol whose editor is open in the PropertyManager. */
@@ -303,7 +310,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.dimensions, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -584,12 +591,21 @@ export class DrawingWorkspace {
     this.roughnessTool = false;
     this.datumTool = false;
     this.frameTool = false;
+    this.centerTool = null;
+    this.centerFirst = null;
+    this.pendingView = null;
     this.dimFirst = null;
     this.dimCircle = null;
+    this.dimPending = null;
     this.el.style.cursor = 'crosshair';
+    const auto = this.doc?.autoPlaceDimensions === true;
     this.app.setStatus(mode === 'diameter' || mode === 'radius'
-      ? tr("Dimension: click a circular edge, then click where the label should go (Esc to finish).")
-      : tr("Dimension: click two points on the geometry, then the value is placed (Esc to finish)."));
+      ? (auto
+        ? tr("Dimension: click a circular edge and the label is placed automatically (Esc to finish).")
+        : tr("Dimension: click a circular edge, then click where the label should go (Esc to finish)."))
+      : (auto
+        ? tr("Dimension: click two points on the geometry and the dimension is placed automatically (Esc to finish).")
+        : tr("Dimension: click two points, then click where the dimension line should go (Esc to finish).")));
     this.el.focus({ preventScroll: true });
   }
 
@@ -624,11 +640,16 @@ export class DrawingWorkspace {
     return out;
   }
 
-  /** Picks geometry for a dimension; diameter/radius needs a circle plus a label point. */
+  /** Picks geometry for a dimension; the last click places its line. */
   private pickDimensionPoint(x: number, y: number) {
     const d = this.doc;
-    const id = d ? this.viewAt(x, y) : null;
-    if (!d || !id) { this.app.setStatus(tr("Pick a point inside a view.")); return; }
+    if (!d) return;
+    if (this.dimPending) {
+      this.placePendingDimension(x, y);
+      return;
+    }
+    const id = this.viewAt(x, y);
+    if (!id) { this.app.setStatus(tr("Pick a point inside a view.")); return; }
     const view = d.views.find((q) => q.id === id)!;
     const pr = this.cache.get(id)?.result;
     if (!pr?.bounds) { this.app.setStatus(tr("This view has not been projected yet.")); return; }
@@ -646,6 +667,13 @@ export class DrawingWorkspace {
         }
         if (!hit || hitD > 8) { this.app.setStatus(tr("Pick a circular edge of the view.")); return; }
         this.dimCircle = { view: id, center: [hit.x, hit.y], radius: hit.r, scale: s };
+        if (this.doc.autoPlaceDimensions === true) {
+          const ux = Math.SQRT1_2, uy = -Math.SQRT1_2;
+          this.addDimension(id, [hit.x, hit.y], [hit.x + ux * hit.r, hit.y + uy * hit.r], 10);
+          this.dimCircle = null;
+          this.app.setStatus(tr("Dimension added. Pick another circle, or press Esc to finish."));
+          return;
+        }
         this.app.setStatus(tr("Click where the dimension should point."));
         return;
       }
@@ -658,16 +686,7 @@ export class DrawingWorkspace {
       const rim: [number, number] = [c.center[0] + ux * c.radius, c.center[1] + uy * c.radius];
       const gap = Math.max(6, Math.min(30, (len - c.radius) * c.scale));
       this.dimCircle = null;
-      const existing = d.dimensions ?? [];
-      let n = existing.length + 1;
-      const used = new Set(existing.map((q) => q.id));
-      while (used.has(`dim${n}`)) n++;
-      this.update((doc) => {
-        doc.dimensions = [...(doc.dimensions ?? []), {
-          id: `dim${n}`, view: id, a: [...c.center] as [number, number], b: rim,
-          offset: gap, kind: this.dimMode,
-        }];
-      }, tr("Add dimension"));
+      this.addDimension(id, [...c.center] as [number, number], rim, gap);
       this.app.setStatus(tr("Dimension added. Pick another circle, or press Esc to finish."));
       return;
     }
@@ -693,17 +712,50 @@ export class DrawingWorkspace {
       this.app.setStatus(tr("Pick two different points."));
       return;
     }
-    const existing = d.dimensions ?? [];
+    if (this.doc.autoPlaceDimensions === true) {
+      this.addDimension(id, [...a] as [number, number], [...best] as [number, number], 9);
+      this.app.setStatus(tr("Dimension added. Pick two more points, or press Esc to finish."));
+      return;
+    }
+    this.dimPending = { view: id, a: [...a] as [number, number], b: [...best] as [number, number] };
+    this.app.setStatus(tr("Click where the dimension line should go (Esc to cancel)."));
+  }
+
+  /** Writes a dimension with a fresh id. */
+  private addDimension(view: string, a: [number, number], b: [number, number], offset: number) {
+    const existing = this.doc?.dimensions ?? [];
     let n = existing.length + 1;
     const used = new Set(existing.map((q) => q.id));
     while (used.has(`dim${n}`)) n++;
-    const id2 = `dim${n}`;
+    const kind = this.dimMode;
     this.update((doc) => {
-      doc.dimensions = [...(doc.dimensions ?? []), {
-        id: id2, view: id, a: [...a] as [number, number], b: [...best] as [number, number],
-        offset: 9, kind: this.dimMode,
-      }];
+      doc.dimensions = [...(doc.dimensions ?? []), { id: `dim${n}`, view, a, b, offset, kind }];
     }, tr("Add dimension"));
+  }
+
+  /** Third click of a linear dimension: converts the click to the line offset. */
+  private placePendingDimension(x: number, y: number) {
+    const pending = this.dimPending;
+    const d = this.doc;
+    if (!pending || !d) return;
+    const view = d.views.find((q) => q.id === pending.view);
+    const pr = view ? this.cache.get(view.id)?.result : null;
+    if (!view || !pr?.bounds) { this.dimPending = null; this.app.setStatus(tr("This view has not been projected yet.")); return; }
+    const s = this.effectiveScale(view);
+    const [bx0, by0, bx1, by1] = pr.bounds;
+    const p1: [number, number] = [view.x + (pending.a[0] - (bx0 + bx1) / 2) * s, view.y + (pending.a[1] - (by0 + by1) / 2) * s];
+    const p2: [number, number] = [view.x + (pending.b[0] - (bx0 + bx1) / 2) * s, view.y + (pending.b[1] - (by0 + by1) / 2) * s];
+    // `x`/`y` are sheet millimetres; the click is already the desired line.
+    let offset = 0;
+    if (this.dimMode === 'horizontal') offset = y - Math.max(p1[1], p2[1]);
+    else if (this.dimMode === 'vertical') offset = Math.min(p1[0], p2[0]) - x;
+    else {
+      const ux = p2[0] - p1[0], uy = p2[1] - p1[1];
+      const len = Math.hypot(ux, uy);
+      if (len > 1e-6) offset = ((x - (p1[0] + p2[0]) / 2) * -uy + (y - (p1[1] + p2[1]) / 2) * ux) / len;
+    }
+    this.dimPending = null;
+    this.addDimension(pending.view, pending.a, pending.b, offset);
     this.app.setStatus(tr("Dimension added. Pick two more points, or press Esc to finish."));
   }
 
@@ -716,6 +768,10 @@ export class DrawingWorkspace {
     this.frameTool = false;
     this.dimFirst = null;
     this.dimCircle = null;
+    this.dimPending = null;
+    this.centerTool = null;
+    this.centerFirst = null;
+    this.pendingView = null;
     this.el.style.cursor = this.calloutTool ? 'crosshair' : '';
     this.app.setStatus(this.calloutTool
       ? tr("Callout: click a point in a view to attach a tolerance frame (Esc to finish).")
@@ -766,6 +822,10 @@ export class DrawingWorkspace {
     this.frameTool = false;
     this.dimFirst = null;
     this.dimCircle = null;
+    this.dimPending = null;
+    this.centerTool = null;
+    this.centerFirst = null;
+    this.pendingView = null;
     this.el.style.cursor = this.roughnessTool ? 'crosshair' : '';
     this.app.setStatus(this.roughnessTool
       ? tr("Surface roughness: click a point on the projected geometry (Esc to finish).")
@@ -816,6 +876,10 @@ export class DrawingWorkspace {
     this.frameTool = false;
     this.dimFirst = null;
     this.dimCircle = null;
+    this.dimPending = null;
+    this.centerTool = null;
+    this.centerFirst = null;
+    this.pendingView = null;
     this.el.style.cursor = this.datumTool ? 'crosshair' : '';
     this.app.setStatus(this.datumTool
       ? tr("Datum: click a point on the projected geometry (Esc to finish).")
@@ -863,6 +927,10 @@ export class DrawingWorkspace {
     this.datumTool = false;
     this.dimFirst = null;
     this.dimCircle = null;
+    this.dimPending = null;
+    this.centerTool = null;
+    this.centerFirst = null;
+    this.pendingView = null;
     this.el.style.cursor = this.frameTool ? 'crosshair' : '';
     this.app.setStatus(this.frameTool
       ? tr("Feature control frame: click a point on the projected geometry (Esc to finish).")
@@ -910,6 +978,97 @@ export class DrawingWorkspace {
     }
     return { id, point: best as [number, number] };
   }
+
+  /** Starts or ends the centreline (two points) or centre mark (circular edge) tool. */
+  toggleCenterTool(kind: 'line' | 'mark') {
+    if (this.centerTool === kind) {
+      this.centerTool = null;
+      this.centerFirst = null;
+      this.el.style.cursor = '';
+      this.app.setStatus(this.defaultDrawingStatus());
+      return;
+    }
+    this.centerTool = kind;
+    this.centerFirst = null;
+    this.dimTool = false;
+    this.calloutTool = false;
+    this.roughnessTool = false;
+    this.datumTool = false;
+    this.frameTool = false;
+    this.dimFirst = null;
+    this.dimCircle = null;
+    this.dimPending = null;
+    this.pendingView = null;
+    this.el.style.cursor = 'crosshair';
+    this.app.setStatus(kind === 'mark'
+      ? tr("Centre mark: click a circular edge (Esc to finish).")
+      : tr("Centreline: click two points on the geometry (Esc to finish)."));
+    this.el.focus({ preventScroll: true });
+  }
+
+  private get centerActive() {
+    return this.centerTool != null;
+  }
+
+  /** Picks a circle for a centre mark, or two points for a centreline. */
+  private pickCenterPoint(x: number, y: number) {
+    const d = this.doc;
+    const id = d ? this.viewAt(x, y) : null;
+    if (!d || !id) { this.app.setStatus(tr("Pick a point inside a view.")); return; }
+    const view = d.views.find((q) => q.id === id)!;
+    const pr = this.cache.get(id)?.result;
+    if (!pr?.bounds) { this.app.setStatus(tr("This view has not been projected yet.")); return; }
+    const s = this.effectiveScale(view);
+    const [bx0, by0, bx1, by1] = pr.bounds;
+    const local: [number, number] = [(x - view.x) / s + (bx0 + bx1) / 2, (y - view.y) / s + (by0 + by1) / 2];
+    if (this.centerTool === 'mark') {
+      let hit: { x: number; y: number; r: number } | null = null;
+      let hitD = Infinity;
+      for (const c of this.projectedCircles(view)) {
+        const dd = Math.abs(Math.hypot(local[0] - c.x, local[1] - c.y) - c.r) * s;
+        if (dd < hitD) { hitD = dd; hit = c; }
+      }
+      if (!hit || hitD > 8) { this.app.setStatus(tr("Pick a circular edge of the view.")); return; }
+      this.addCenterline(id, [hit.x, hit.y], [hit.x + hit.r, hit.y], 'mark');
+      this.app.setStatus(tr("Centre mark added. Pick another circle, or press Esc to finish."));
+      return;
+    }
+    const best = projectionNearest(pr, local);
+    if (!best || Math.hypot((best[0] - local[0]) * s, (best[1] - local[1]) * s) > 7) {
+      this.app.setStatus(tr("Pick a point on the projected geometry."));
+      return;
+    }
+    if (!this.centerFirst) {
+      this.centerFirst = { view: id, p: best as [number, number] };
+      this.app.setStatus(tr("Pick the second point."));
+      return;
+    }
+    if (this.centerFirst.view !== id) {
+      this.centerFirst = { view: id, p: best as [number, number] };
+      this.app.setStatus(tr("Pick the second point in the same view."));
+      return;
+    }
+    const a = this.centerFirst.p;
+    this.centerFirst = null;
+    if (Math.hypot(best[0] - a[0], best[1] - a[1]) * s < 2) {
+      this.app.setStatus(tr("Pick two different points."));
+      return;
+    }
+    this.addCenterline(id, a, best as [number, number], 'line');
+    this.app.setStatus(tr("Centreline added. Pick two more points, or press Esc to finish."));
+  }
+
+  private addCenterline(view: string, a: [number, number], b: [number, number], kind: 'line' | 'mark') {
+    const existing = this.doc?.centerlines ?? [];
+    let n = existing.length + 1;
+    const used = new Set(existing.map((q) => q.id));
+    while (used.has(`cl${n}`)) n++;
+    this.update((doc) => {
+      doc.centerlines = [...(doc.centerlines ?? []), { id: `cl${n}`, view, a, b, kind }];
+    }, tr("Add centreline"));
+  }
+
+
 
   private defaultDrawingStatus(): string {
     return tr("Drag a view to move it, or select one and use the arrow keys.");
@@ -964,6 +1123,21 @@ export class DrawingWorkspace {
       }
       this.el.focus({ preventScroll: true });
       const [x, y] = this.toSheet(e.clientX, e.clientY);
+      if (this.pendingView && e.button === 0) {
+        const kind = this.pendingView;
+        this.pendingView = null;
+        this.el.style.cursor = '';
+        this.el.setPointerCapture(e.pointerId);
+        this.addView(kind, [x, y]);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
+      if (this.centerActive && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickCenterPoint(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
       if (this.dimActive && e.button === 0) {
         this.el.setPointerCapture(e.pointerId);
         this.pickDimensionPoint(x, y);
@@ -1067,6 +1241,18 @@ export class DrawingWorkspace {
         if (join) store.squash(mark, 'Move view');
         nudge = { id, mark, last: store.undoMark };
       };
+      if (e.key === 'Escape' && this.pendingView) {
+        e.preventDefault();
+        this.pendingView = null;
+        this.el.style.cursor = '';
+        this.app.setStatus(this.defaultDrawingStatus());
+        return;
+      }
+      if (e.key === 'Escape' && this.centerActive) {
+        e.preventDefault();
+        this.toggleCenterTool(this.centerTool!);
+        return;
+      }
       if (e.key === 'Escape' && this.dimActive) {
         e.preventDefault();
         this.toggleDimensionTool();
@@ -1116,12 +1302,42 @@ export class DrawingWorkspace {
     return true;
   }
 
-  addView(kind: DrawingViewKind) {
+  /** Ribbon command entry: auto-place, or wait for a click on the sheet. */
+  startView(kind: DrawingViewKind) {
+    const d = this.doc;
+    if (!d) return;
+    if (d.autoPlaceViews === true) { this.addView(kind); return; }
+    if (kind === 'detail' && !d.views.some((v) => v.kind !== 'detail')) {
+      toast({ kind: 'warning', message: tr("Add a view before a detail view.") });
+      return;
+    }
+    if (kind === 'auxiliary' && !this.app.faces.some((f) => f.type === 'plane' && f.normal && f.frame)) {
+      toast({ kind: 'warning', message: tr("Build a planar face before adding an auxiliary view.") });
+      return;
+    }
+    this.pendingView = kind;
+    this.dimTool = false;
+    this.calloutTool = false;
+    this.roughnessTool = false;
+    this.datumTool = false;
+    this.frameTool = false;
+    this.centerTool = null;
+    this.centerFirst = null;
+    this.dimPending = null;
+    this.dimFirst = null;
+    this.dimCircle = null;
+    this.el.style.cursor = 'crosshair';
+    this.app.setStatus(tr("Click on the sheet where the view should sit (Esc to cancel)."));
+    this.el.focus({ preventScroll: true });
+  }
+
+  /** Adds a view; `at` places it where the user clicked, otherwise it is auto-placed. */
+  addView(kind: DrawingViewKind, at?: [number, number]) {
     const d = this.doc;
     const b = this.app.bbox;
     if (!d || !b) return;
     if (kind === 'detail') {
-      this.addDetailView();
+      this.addDetailView(at);
       return;
     }
     if (kind === 'auxiliary') {
@@ -1136,18 +1352,28 @@ export class DrawingWorkspace {
       const ref: FaceRef = { name: face.name, sig: { type: face.type, c: face.center, n: face.normal, area: face.area } };
       this.selected = id;
       this.update((dd) => {
-        dd.views.push({ id, kind: 'auxiliary', x: Math.min(sheet.w - 40, 120), y: Math.max(70, sheet.h * 0.6), hidden: false, dims: false, auxiliary: { face: ref } });
+        dd.views.push({
+          id, kind: 'auxiliary',
+          x: at ? at[0] : Math.min(sheet.w - 40, 120),
+          y: at ? at[1] : Math.max(70, sheet.h * 0.6),
+          hidden: false, dims: false, auxiliary: { face: ref },
+        });
       }, tr("Add auxiliary view"));
       return;
     }
-    // A new section cuts across Z through the middle until it is moved.
-    const section = kind === 'section' ? { axis: 'z' as SectionAxis, offset: 0, flip: false } : undefined;
+    // A new section cuts across X through the middle until it is moved; the
+    // front view carries its cutting line and arrows.
+    const front = d.views.find((v) => v.kind === 'front');
+    const section = kind === 'section'
+      ? { axis: 'x' as SectionAxis, offset: 0, flip: false, ...(front ? { source: front.id } : {}) }
+      : undefined;
     const sized = kind === 'section' ? 'front' : kind;
     const [w, hh] = projectedSize(sized, b.min, b.max);
     const sheet = sheetDims(d);
     // Place it in the first free spot along the top row.
-    let x = 40 + (w * d.scale) / 2, y = 30 + (hh * d.scale) / 2;
-    for (let tries = 0; tries < 20 && this.frames.some((f) => x + (w * d.scale) / 2 > f.x0 && x - (w * d.scale) / 2 < f.x1 && y + (hh * d.scale) / 2 > f.y0 && y - (hh * d.scale) / 2 < f.y1); tries++) {
+    let x = at ? at[0] : 40 + (w * d.scale) / 2;
+    let y = at ? at[1] : 30 + (hh * d.scale) / 2;
+    if (!at) for (let tries = 0; tries < 20 && this.frames.some((f) => x + (w * d.scale) / 2 > f.x0 && x - (w * d.scale) / 2 < f.x1 && y + (hh * d.scale) / 2 > f.y0 && y - (hh * d.scale) / 2 < f.y1); tries++) {
       x += 30;
       if (x > sheet.w - 30) { x = 40; y += 30; }
     }
@@ -1172,8 +1398,8 @@ export class DrawingWorkspace {
     }, flag === 'centers' ? tr("Center marks") : tr("Balloons"));
   }
 
-  /** A magnified circular window onto another view, placed beside it. */
-  addDetailView() {
+  /** A magnified circular window onto another view, placed beside it or at a click. */
+  addDetailView(at?: [number, number]) {
     const d = this.doc;
     const b = this.app.bbox;
     if (!d || !b) return;
@@ -1202,8 +1428,8 @@ export class DrawingWorkspace {
     const size = radius * 2 * (source.scale ?? d.scale) * magnification;
     const frame = this.frames.find((f) => f.id === source.id);
     const sheet = sheetDims(d);
-    const x = frame ? Math.min(sheet.w - 25 - size / 2, frame.x1 + 14 + size / 2) : 40 + size / 2;
-    const y = frame ? Math.max(25 + size / 2, frame.y0 + size / 2) : 40 + size / 2;
+    const x = at ? at[0] : frame ? Math.min(sheet.w - 25 - size / 2, frame.x1 + 14 + size / 2) : 40 + size / 2;
+    const y = at ? at[1] : frame ? Math.max(25 + size / 2, frame.y0 + size / 2) : 40 + size / 2;
     const id = this.nextViewId();
     this.selected = id;
     this.update((dd) => {
@@ -1306,7 +1532,8 @@ export class DrawingPanel extends PropertyPanel {
     const addSel = h('select', { class: 'input', 'aria-label': tr("View to add") }) as HTMLSelectElement;
     for (const k of Object.keys(VIEW_LABELS) as DrawingViewKind[]) addSel.append(h('option', { value: k }, VIEW_LABELS[k]));
     const add = h('button', { class: 'btn small', type: 'button' }, icon('plus', 14), tr("Add view"));
-    add.addEventListener('click', () => ws.addView(addSel.value as DrawingViewKind));
+    add.addEventListener('click', () => ws.startView(addSel.value as DrawingViewKind));
+    const autoViews = checkbox(tr("Place views automatically"), d.autoPlaceViews === true, (v) => ws.updateFromPanel((x) => { x.autoPlaceViews = v; }, tr("Auto place views")));
     const field = (label: string, value: string, set: (v: string) => void) => {
       const input = h('input', { class: 'input', value, 'aria-label': label }) as HTMLInputElement;
       input.addEventListener('change', () => set(input.value));
@@ -1322,8 +1549,9 @@ export class DrawingPanel extends PropertyPanel {
         h('button', { class: 'btn small', type: 'button', onclick: () => ws.relayout() }, icon('reset', 14), tr("Arrange standard views")),
       ]),
       this.styleSection(d),
-      section(tr("Views"), [views, h('div', { class: 'row' }, h('div', { class: 'grow' }, addSel), add)]),
+      section(tr("Views"), [autoViews, views, h('div', { class: 'row' }, h('div', { class: 'grow' }, addSel), add)]),
       this.dimensionsSection(d),
+      this.centerlinesSection(d),
       this.roughnessSection(d),
       this.datumSection(d),
       this.featureFrameSection(d),
@@ -1438,6 +1666,7 @@ export class DrawingPanel extends PropertyPanel {
     const ws = this.ws;
     const app = this.app;
     const u = UNIT_SYSTEMS[app.store.doc.units];
+    const auto = checkbox(tr("Place dimensions automatically"), d.autoPlaceDimensions === true, (v) => ws.updateFromPanel((x) => { x.autoPlaceDimensions = v; }, tr("Auto place dimensions")));
     const tools = h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '4px' } });
     const tool = (label: string, mode: DimensionMode) => {
       const b = h('button', { class: 'btn small', type: 'button' }, icon('smartDimension', 14), label);
@@ -1574,10 +1803,33 @@ export class DrawingPanel extends PropertyPanel {
         h('div', {}, h('div', { class: 'field-label' }, tr("Lower deviation")), lower),
         clear);
     }
-    return section(tr("Dimensions"), [tools, list, ...(editor ? [editor] : [])]);
+    return section(tr("Dimensions"), [auto, tools, list, ...(editor ? [editor] : [])]);
   }
 
   /** GB/T 131 surface-roughness symbols, with an editor for the selected one. */
+  /** Manually placed centrelines and centre marks, with their two tools. */
+  private centerlinesSection(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement {
+    const ws = this.ws;
+    const line = h('button', { class: 'btn small', type: 'button' }, icon('centerline', 14), tr("Centreline"));
+    line.addEventListener('click', () => ws.toggleCenterTool('line'));
+    const mark = h('button', { class: 'btn small', type: 'button' }, icon('origin', 14), tr("Centre mark"));
+    mark.addEventListener('click', () => ws.toggleCenterTool('mark'));
+    const list = h('div', { class: 'relations-list' });
+    const lines = d.centerlines ?? [];
+    if (!lines.length) list.append(h('div', { class: 'field-label' }, tr("Use Centreline between two points, or Centre mark on a circular edge.")));
+    for (const c of lines) {
+      const view = d.views.find((q) => q.id === c.view);
+      const kind = c.kind === 'mark' ? tr("Centre mark") : tr("Centreline");
+      const del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Delete centreline") }, icon('trash', 14));
+      del.addEventListener('click', () => ws.updateFromPanel((x) => {
+        x.centerlines = (x.centerlines ?? []).filter((q) => q.id !== c.id);
+      }, tr("Delete centreline")));
+      list.append(h('div', { class: 'rel-btn', style: { cursor: 'default' } },
+        h('div', { class: 'grow' }, `${kind} · ${view ? VIEW_LABELS[view.kind] : c.view}`), del));
+    }
+    return section(tr("Centrelines"), [h('div', { class: 'row' }, line, mark), list]);
+  }
+
   private roughnessSection(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement {
     const ws = this.ws;
     const app = this.app;
@@ -1946,7 +2198,17 @@ export class DrawingPanel extends PropertyPanel {
       extra.append(source, centerX, centerY, radius, magnification);
     }
     if (extra && v.kind === 'section') {
-      const sec = v.section ?? { axis: 'z' as SectionAxis, offset: 0, flip: false };
+      const sec = v.section ?? { axis: 'x' as SectionAxis, offset: 0, flip: false };
+      const sources = ws.doc?.views.filter((q) => q.kind !== 'section' && q.kind !== 'detail') ?? [];
+      const source = selectField<string>(tr("Section source"), sec.source ?? '', [
+        { value: '', label: tr("None") },
+        ...sources.map((q) => ({ value: q.id, label: VIEW_LABELS[q.kind] })),
+      ], (value) => ws.updateFromPanel((x) => {
+        const q = x.views.find((r) => r.id === v.id);
+        if (!q?.section) return;
+        if (value) q.section.source = value;
+        else delete q.section.source;
+      }, tr("Section source")));
       const axis = selectField<SectionAxis>(tr("Cut along"), sec.axis, [
         { value: 'x', label: 'X' }, { value: 'y', label: 'Y' }, { value: 'z', label: 'Z' },
       ], (value) => ws.updateFromPanel((x) => { const q = x.views.find((r) => r.id === v.id); if (q) q.section = { ...sec, axis: value }; }, tr("Section axis")));
@@ -1959,7 +2221,7 @@ export class DrawingPanel extends PropertyPanel {
       const offsetRow = h('div', { class: 'rel-field' },
         h('div', { class: 'field-label' }, tr("Section offset")), offsetInput);
       const flip = checkbox(tr("Look from the other side"), !!sec.flip, (value) => ws.updateFromPanel((x) => { const q = x.views.find((r) => r.id === v.id); if (q?.section) q.section.flip = value; }, tr("Section side")));
-      extra.append(axis, offsetRow, flip);
+      extra.append(source, axis, offsetRow, flip);
     }
     if (extra) {
       const scaleSel = h('select', { class: 'input', 'aria-label': tr("View scale") }) as HTMLSelectElement;

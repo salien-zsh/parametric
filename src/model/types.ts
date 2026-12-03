@@ -942,6 +942,8 @@ export interface DrawingViewSection {
   offset: number;
   /** Look from the other side of the cut plane. */
   flip?: boolean;
+  /** View whose outline carries the cutting line and A-A arrows. */
+  source?: Id;
 }
 
 /** How a manually placed dimension measures its geometry. */
@@ -981,6 +983,18 @@ export interface DrawingDimension {
    * non-scaling note. Empty or missing keeps the measured value.
    */
   text?: string;
+}
+
+/** A manually placed centreline or centre mark on a projected view. */
+export interface DrawingCenterline {
+  id: Id;
+  view: Id;
+  /** Two points in the view's projection coordinates. For a mark `a` is the
+   * circle centre and `b` a point on its rim; for a line they are its ends. */
+  a: [number, number];
+  b: [number, number];
+  /** Missing on older files, which are centrelines between two points. */
+  kind?: 'line' | 'mark';
 }
 
 /** A tolerance callout: a framed note with a leader to a point of a view. */
@@ -1149,6 +1163,12 @@ export interface DrawingDoc {
   views: DrawingView[];
   /** Manual linear dimensions placed on this sheet. */
   dimensions?: DrawingDimension[];
+  /** Manually placed centrelines and centre marks. */
+  centerlines?: DrawingCenterline[];
+  /** Place new views immediately at the first free spot instead of by clicking. */
+  autoPlaceViews?: boolean;
+  /** Place dimensions at a default offset instead of clicking their line position. */
+  autoPlaceDimensions?: boolean;
   /** Tolerance callouts (feature-control frames) placed on this sheet. */
   callouts?: DrawingCallout[];
   /** GB/T 131 surface-roughness symbols placed on this sheet. */

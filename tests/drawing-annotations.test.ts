@@ -37,6 +37,41 @@ describe('centre marks and balloons', () => {
   });
 });
 
+describe('manual annotations and derived-view marks', () => {
+  it('draws a manual centreline and a centre mark', () => {
+    const d = doc();
+    d.centerlines = [
+      { id: 'cl1', view: 'v1', a: [10, -20], b: [50, -20], kind: 'line' },
+      { id: 'cl2', view: 'v1', a: [20, -20], b: [25, -20], kind: 'mark' },
+    ];
+    const sheet = buildSheet(d, new Map([['v1', projection]]), info());
+    const dashed = sheet.items.filter((it) => it.t === 'line' && it.dash);
+    expect(dashed).toHaveLength(3);
+    // The line runs past both picked ends; the mark spans the circle.
+    expect(dashed.some((it) => it.t === 'line' && it.x1 < 80)).toBe(true);
+  });
+
+  it('marks the cutting line and letters on the section source view', () => {
+    const d = doc();
+    d.views.push({ id: 'v2', kind: 'section', x: 160, y: 60, hidden: false, dims: false, section: { axis: 'x', offset: 0, flip: false, source: 'v1' } });
+    const sheet = buildSheet(d, new Map([['v1', projection], ['v2', projection]]), info());
+    const labels = sheet.items.filter((it) => it.t === 'text' && it.s === 'A');
+    expect(labels).toHaveLength(2);
+    const cut = sheet.items.find((it) => it.t === 'line' && it.x1 === 100 && it.y1 < 80 && it.y2 > 80);
+    expect(cut).toBeTruthy();
+  });
+
+  it('circles the detail window on its source view', () => {
+    const d = doc();
+    d.views.push({ id: 'v2', kind: 'detail', x: 170, y: 60, hidden: false, dims: false, detail: { source: 'v1', x: 20, y: -20, radius: 5, scale: 2 } });
+    const detailProjection = { ...projection, id: 'v2', bounds: [0, -10, 10, 0] as [number, number, number, number] };
+    const sheet = buildSheet(d, new Map([['v1', projection], ['v2', detailProjection]]), info());
+    const marks = sheet.items.filter((it) => it.t === 'circle' && Math.abs(it.x - 90) < 0.01 && Math.abs(it.y - 80) < 0.01 && it.r === 5);
+    expect(marks).toHaveLength(1);
+    expect(sheet.items.some((it) => it.t === 'text' && it.s === 'A')).toBe(true);
+  });
+});
+
 describe('DXF export', () => {
   it('writes entities on named layers with y flipped', () => {
     const items: Item[] = [

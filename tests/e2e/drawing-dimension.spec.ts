@@ -40,6 +40,7 @@ test('the Dimension tool picks two vertices and places a linear dimension', asyn
   await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:dimension'));
   await page.mouse.click(points.a[0], points.a[1]);
   await page.mouse.click(points.b[0], points.b[1]);
+  await page.mouse.click((points.a[0] + points.b[0]) / 2, (points.a[1] + points.b[1]) / 2 + 60);
   await page.waitForTimeout(500);
   const added = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;

@@ -530,6 +530,10 @@ describe('drawing file validation', () => {
     { changeRows: [{ count: 'x'.repeat(121) }] },
     { style: [] }, { style: { font: 'serif' } }, { style: { arrowSize: 0 } },
     { style: { textHeight: 20 } }, { style: { lineGap: -1 } }, { style: { lineWidth: '0.2' } },
+    { autoPlaceViews: 'yes' }, { autoPlaceDimensions: 1 },
+    { views: [{ ...view, kind: 'section', section: { axis: 'x', offset: 0, source: 5 } }] },
+    { centerlines: {} }, { centerlines: [{ id: 'c1', view: 'v1', a: [0, 0] }] },
+    { centerlines: [{ id: 'c1', view: 'v1', a: [0, 0], b: [1, 0], kind: 'axis' }] },
     { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, text: 5 }] },
     { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, text: 'x'.repeat(121) }] },
     { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, kind: 'angular' }] },
@@ -564,6 +568,12 @@ describe('drawing file validation', () => {
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: toleranced })).drawing).toEqual(toleranced);
     const styled = { ...drawing, style: { font: 'gb', arrowSize: 4, textHeight: 5, lineGap: 2, lineWidth: 0.5 }, dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, text: '60 REF' }] };
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: styled })).drawing).toEqual(styled);
+    const annotated = {
+      ...drawing, autoPlaceViews: false, autoPlaceDimensions: true,
+      views: [{ ...view, kind: 'section', section: { axis: 'x', offset: 0, flip: false, source: 'v1' } }],
+      centerlines: [{ id: 'cl1', view: 'v1', a: [0, 0], b: [60, 0], kind: 'mark' }],
+    };
+    expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: annotated })).drawing).toEqual(annotated);
     const rough = { ...drawing, roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'prohibited', parameter: 'Rz', value: 6.3 }] };
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: rough })).drawing).toEqual(rough);
     const gdt = {

@@ -368,6 +368,12 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       if (f.view !== v.id) continue;
       featureFrame(items, [tx + f.p[0] * scale, ty + f.p[1] * scale], f.offset, f, info.formatLength, style);
     }
+    // Manually placed centrelines and centre marks.
+    for (const c of d.centerlines ?? []) {
+      if (c.view !== v.id) continue;
+      centreline(items, [tx + c.a[0] * scale, ty + c.a[1] * scale], [tx + c.b[0] * scale, ty + c.b[1] * scale],
+        c.kind ?? 'line', scale, style);
+    }
     // Manual dimensions: true model lengths or radii, placed at their offset.
     for (const dim of d.dimensions ?? []) {
       if (dim.view !== v.id) continue;
@@ -399,6 +405,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       linearDimension(items, p1, p2, dim.offset, dim.text?.trim() || info.formatLength(length), dim.tolerance, info.formatLength, style);
     }
   }
+  derivedMarkers(items, d, placed, letters, style);
   const notesLines = d.notes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   // One note fits the title block cell; several become a notes list at the top left.
   if (notesLines.length > 1) notesBlock(items, d, frame);
@@ -595,6 +602,80 @@ function gdtIcon(items: Item[], kind: DrawingGdtSymbol, cx: number, cy: number) 
       items.push({ t: 'circle', x: cx, y: cy, r: 2.2, sw: w });
       items.push({ t: 'circle', x: cx, y: cy, r: 1.1, sw: w });
       break;
+  }
+}
+
+/**
+ * Source-view marks for derived views: the cutting line, arrows and A-A
+ * lettering for a section, and the circled window for a detail.
+ */
+function derivedMarkers(
+  items: Item[],
+  d: DrawingDoc,
+  placed: { v: DrawingView; tx: number; ty: number; f: ViewFrame; scale: number }[],
+  letters: Map<string, string>,
+  style: ResolvedDrawingStyle,
+) {
+  const byId = new Map(placed.map((p) => [p.v.id, p]));
+  for (const v of d.views) {
+    if (v.kind === 'section' && v.section?.source) {
+      const src = byId.get(v.section.source);
+      const letter = letters.get(v.id) ?? 'A';
+      if (!src || src.v.kind !== 'front') continue;
+      const sec = v.section;
+      if (sec.axis !== 'x' && sec.axis !== 'y') continue;
+      const w = Math.max(style.lineWidth, 0.3);
+      const arrow = Math.max(2.5, style.arrowSize);
+      const dir = sec.flip ? -1 : 1;
+      const labelSize = Math.max(3, style.textHeight * 1.2);
+      if (sec.axis === 'x') {
+        const x = src.v.x + sec.offset * src.scale;
+        const y0 = src.f.y0 - 4;
+        const y1 = src.f.y1 + 4;
+        items.push({ t: 'line', x1: x, y1: y0, x2: x, y2: y1, w });
+        for (const y of [y0, y1]) {
+          items.push({ t: 'line', x1: x, y1: y, x2: x + dir * arrow, y2: y, w });
+          items.push({
+            t: 'tri',
+            a: [x + dir * arrow, y],
+            b: [x, y - 1.1],
+            c: [x, y + 1.1],
+          });
+        }
+        items.push({ t: 'text', s: letter, x: x + dir * (arrow + 1.5), y: y0, size: labelSize, anchor: 'middle' });
+        items.push({ t: 'text', s: letter, x: x + dir * (arrow + 1.5), y: y1, size: labelSize, anchor: 'middle' });
+      } else {
+        const y = src.v.y - sec.offset * src.scale;
+        const x0 = src.f.x0 - 4;
+        const x1 = src.f.x1 + 4;
+        items.push({ t: 'line', x1: x0, y1: y, x2: x1, y2: y, w });
+        const screenDir = sec.flip ? 1 : -1;
+        for (const x of [x0, x1]) {
+          items.push({ t: 'line', x1: x, y1: y, x2: x, y2: y + screenDir * arrow, w });
+          items.push({
+            t: 'tri',
+            a: [x, y + screenDir * arrow],
+            b: [x - 1.1, y],
+            c: [x + 1.1, y],
+          });
+        }
+        items.push({ t: 'text', s: letter, x: x0, y: y + screenDir * (arrow + 1.5), size: labelSize, anchor: 'middle' });
+        items.push({ t: 'text', s: letter, x: x1, y: y + screenDir * (arrow + 1.5), size: labelSize, anchor: 'middle' });
+      }
+    }
+    if (v.kind === 'detail' && v.detail) {
+      const src = byId.get(v.detail.source);
+      if (!src) continue;
+      const cx = src.tx + v.detail.x * src.scale;
+      const cy = src.ty + v.detail.y * src.scale;
+      const r = v.detail.radius * src.scale;
+      items.push({ t: 'circle', x: cx, y: cy, r, sw: 0.3 });
+      const letter = letters.get(v.id) ?? 'A';
+      items.push({
+        t: 'text', s: letter, x: cx - r, y: cy - r - 2, size: Math.max(3, style.textHeight * 1.2),
+        anchor: 'start',
+      });
+    }
   }
 }
 
@@ -814,6 +895,37 @@ function radialDimension(
   items.push({ t: 'line', x1: near[0], y1: near[1], x2: label[0], y2: label[1], w });
   const anchor = ux >= 0 ? 'start' : 'end';
   dimensionLabel(items, text, tol, formatValue, label[0] + (ux >= 0 ? 0.8 : -0.8), label[1] - style.textHeight * 0.3, style.textHeight * 1.08, anchor, 0, style.lineGap);
+}
+
+/** A centreline between two paper points, or a centre mark across a circle. */
+function centreline(
+  items: Item[],
+  a: [number, number],
+  b: [number, number],
+  kind: 'line' | 'mark',
+  scale: number,
+  style: ResolvedDrawingStyle,
+) {
+  const w = Math.max(style.lineWidth, 0.18);
+  const dash = [5, 1.5, 1.5, 1.5];
+  if (kind === 'mark') {
+    const arm = Math.max(2.5, Math.hypot(b[0] - a[0], b[1] - a[1]) + 2);
+    items.push({ t: 'line', x1: a[0] - arm, y1: a[1], x2: a[0] + arm, y2: a[1], w, dash });
+    items.push({ t: 'line', x1: a[0], y1: a[1] - arm, x2: a[0], y2: a[1] + arm, w, dash });
+    return;
+  }
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) return;
+  const ux = dx / len, uy = dy / len;
+  const over = 3;
+  items.push({
+    t: 'line', x1: a[0] - ux * over, y1: a[1] - uy * over,
+    x2: b[0] + ux * over, y2: b[1] + uy * over, w, dash,
+  });
+  // `scale` is only used by callers to express the view's paper scale; the
+  // points already arrive in paper millimetres.
+  void scale;
 }
 
 const LABEL_SIZE = 2.6;
