@@ -2686,5 +2686,13 @@
   "Second row tolerance": "第二行公差",
   "Second row datums": "第二行基准",
   "Second row material condition": "第二行材料条件",
-  "Second row datum modifier": "第二行基准附加符号"
+  "Second row datum modifier": "第二行基准附加符号",
+  "MARK": "标记",
+  "COUNT": "处数",
+  "ZONE": "分区",
+  "CHANGE NO": "更改文件号",
+  "SIGN": "签字",
+  "PROCESS": "工艺",
+  "STANDARD": "标准化",
+  "WEIGHT (kg)": "重量（kg）"
 }

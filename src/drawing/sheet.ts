@@ -96,6 +96,35 @@ export const TITLE_H = 56;
 const PLAIN_TITLE_W = 170;
 const PLAIN_TITLE_H = 32;
 
+/** Border-zone references: numbers along the top/bottom, letters down both sides. */
+function zoneMarks(items: Item[], frame: SheetFrame) {
+  const fw = frame.x1 - frame.x0;
+  const fh = frame.y1 - frame.y0;
+  const nx = Math.min(6, Math.max(2, Math.round(fw / 50)));
+  const ny = Math.min(6, Math.max(2, Math.round(fh / 50)));
+  for (let i = 1; i < nx; i++) {
+    const gx = frame.x0 + (fw * i) / nx;
+    items.push({ t: 'line', x1: gx, y1: frame.y0, x2: gx, y2: frame.y0 - 2.5, w: 0.25 });
+    items.push({ t: 'line', x1: gx, y1: frame.y1, x2: gx, y2: frame.y1 + 2.5, w: 0.25 });
+  }
+  for (let i = 0; i < nx; i++) {
+    const cx = frame.x0 + (fw * (i + 0.5)) / nx;
+    items.push({ t: 'text', s: String(i + 1), x: cx, y: frame.y0 - 1.4, size: 1.8, anchor: 'middle' });
+    items.push({ t: 'text', s: String(i + 1), x: cx, y: frame.y1 + 4, size: 1.8, anchor: 'middle' });
+  }
+  for (let i = 1; i < ny; i++) {
+    const gy = frame.y0 + (fh * i) / ny;
+    items.push({ t: 'line', x1: frame.x0, y1: gy, x2: frame.x0 - 2.5, y2: gy, w: 0.25 });
+    items.push({ t: 'line', x1: frame.x1, y1: gy, x2: frame.x1 + 2.5, y2: gy, w: 0.25 });
+  }
+  for (let i = 0; i < ny; i++) {
+    const cy = frame.y0 + (fh * (i + 0.5)) / ny + 0.8;
+    const letter = String.fromCharCode(65 + i);
+    items.push({ t: 'text', s: letter, x: frame.x0 - 12, y: cy, size: 1.8, anchor: 'middle' });
+    items.push({ t: 'text', s: letter, x: frame.x1 + 2.5, y: cy, size: 1.8, anchor: 'middle' });
+  }
+}
+
 /**
  * Standard three views (third-angle: top above front, right to the right)
  * plus an isometric view, at the largest standard scale that fits.
@@ -188,6 +217,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     // from the binding edge and 5/10 mm from the other edges.
     items.push({ t: 'rect', x: 0, y: 0, w, h, sw: 0.25 });
     items.push({ t: 'rect', x: frame.x0, y: frame.y0, w: frame.x1 - frame.x0, h: frame.y1 - frame.y0, sw: 0.7 });
+    zoneMarks(items, frame);
   } else {
     items.push({ t: 'rect', x: frame.x0, y: frame.y0, w: frame.x1 - frame.x0, h: frame.y1 - frame.y0, sw: 0.5 });
   }
@@ -1029,9 +1059,9 @@ function titleBlock(items: Item[], frame: SheetFrame, d: DrawingDoc, info: Sheet
 }
 
 /**
- * A 180 x 56 GB title block (GB/T 10609.1 layout, simplified): change and
- * signature areas on the left, material/stage/weight/scale/sheet cells in the
- * middle, and unit name, drawing name and drawing number on the right.
+ * A 180 x 56 GB/T 10609.1 title block: a proper change table and a five-role
+ * signature table on the left, material and mass cells in the middle, and the
+ * unit name, drawing name and drawing number on the right.
  */
 function gbTitleBlock(items: Item[], frame: SheetFrame, d: DrawingDoc, info: SheetInfo) {
   const x = frame.x1 - TITLE_W, y = frame.y1 - TITLE_H;
@@ -1048,39 +1078,63 @@ function gbTitleBlock(items: Item[], frame: SheetFrame, d: DrawingDoc, info: She
   titleValue(items, d.title || info.partName, split, y + 18, right - split, 20, 4.8, true);
   titleLabel(items, tr("DWG NO"), split, y + 38, 1.9);
   titleValue(items, d.number || '', split, y + 38, right - split, 18, 4);
-  // Left upper: change area and material mark.
-  items.push({ t: 'line', x1: x, y1: y + 28, x2: split, y2: y + 28, w: 0.5 });
-  items.push({ t: 'line', x1: x + 80, y1: y, x2: x + 80, y2: y + 28, w: 0.3 });
-  titleLabel(items, tr("CHANGE AREA"), x, y, 1.9);
-  for (let i = 1; i <= 3; i++) items.push({ t: 'line', x1: x, y1: y + i * 7, x2: x + 80, y2: y + i * 7, w: 0.2 });
-  for (const cx of [x + 22, x + 44]) items.push({ t: 'line', x1: cx, y1: y + 7, x2: cx, y2: y + 28, w: 0.2 });
-  titleLabel(items, tr("REV"), x + 2, y + 7, 1.8);
-  titleValue(items, d.revision || '', x + 22, y + 7, 22, 7, 2.6);
-  titleLabel(items, tr("MATERIAL MARK"), x + 80, y, 1.9);
-  titleValue(items, info.material, x + 80, y, 40, 28, 2.8);
-  // Left lower: signatures, stage/weight/scale/sheet count.
-  items.push({ t: 'line', x1: x + 80, y1: y + 28, x2: x + 80, y2: bottom, w: 0.3 });
-  titleLabel(items, tr("SIGNATURES"), x, y + 28, 1.9);
-  const sigs: [string, string][] = [
-    [tr("DESIGN"), d.drawnBy || ''],
-    [tr("CHECK"), ''],
-    [tr("APPROVE"), ''],
-    [tr("DATE"), info.date],
-  ];
-  sigs.forEach(([label, value], i) => {
-    const sy = y + 33 + i * 5.6;
-    items.push({ t: 'line', x1: x, y1: sy, x2: x + 80, y2: sy, w: 0.2 });
-    items.push({ t: 'text', s: label, x: x + 1.2, y: sy + 3.6, size: 1.7 });
-    items.push({ t: 'text', s: value, x: x + 20, y: sy + 3.6, size: 2.2 });
+
+  // Upper left: the change table, with the standard six columns and three rows.
+  const changeBottom = y + 28;
+  const changeW = 80;
+  const cols = [0, 10, 20, 30, 52, 64, 80];
+  const headers = [tr("MARK"), tr("COUNT"), tr("ZONE"), tr("CHANGE NO"), tr("SIGN"), tr("DATE")];
+  const headerH = 5.5;
+  const rowH = (28 - headerH) / 3;
+  for (const col of cols.slice(1)) {
+    items.push({ t: 'line', x1: x + col, y1: y, x2: x + col, y2: changeBottom, w: 0.2 });
+  }
+  items.push({ t: 'line', x1: x, y1: y + headerH, x2: x + changeW, y2: y + headerH, w: 0.25 });
+  for (let i = 1; i <= 2; i++) {
+    items.push({ t: 'line', x1: x, y1: y + headerH + i * rowH, x2: x + changeW, y2: y + headerH + i * rowH, w: 0.2 });
+  }
+  headers.forEach((key, i) => {
+    items.push({ t: 'text', s: tr(key), x: x + cols[i] + 1.2, y: y + 3.7, size: 1.55 });
   });
+  titleValue(items, d.revision || '', x, y + headerH, cols[1], rowH, 2.4);
+  titleValue(items, info.date, x + 64, y + headerH, 16, rowH, 1.7);
+
+  // Material designation and mass cell.
+  items.push({ t: 'line', x1: x, y1: changeBottom, x2: split, y2: changeBottom, w: 0.5 });
+  items.push({ t: 'line', x1: x + changeW, y1: y, x2: x + changeW, y2: bottom, w: 0.3 });
+  titleLabel(items, tr("MATERIAL MARK"), x + changeW, y, 1.9);
+  titleValue(items, info.material, x + changeW, y + 5, 40, 23, 3.0);
+
+  // Lower left: signatures for design, check, process, standardisation and approval.
+  const sigTop = changeBottom;
+  const sigW = 80;
+  const roles: [string, string, string][] = [
+    [tr("DESIGN"), d.drawnBy || '', info.date],
+    [tr("CHECK"), '', ''],
+    [tr("PROCESS"), '', ''],
+    [tr("STANDARD"), '', ''],
+    [tr("APPROVE"), '', ''],
+  ];
+  const sigRow = (bottom - sigTop) / roles.length;
+  const sigCols = [18, 56];
+  for (const col of sigCols) items.push({ t: 'line', x1: x + col, y1: sigTop, x2: x + col, y2: bottom, w: 0.2 });
+  roles.forEach(([role, name, date], i) => {
+    const sy = sigTop + i * sigRow;
+    if (i) items.push({ t: 'line', x1: x, y1: sy, x2: x + sigW, y2: sy, w: 0.2 });
+    items.push({ t: 'text', s: role, x: x + 1.2, y: sy + 3.8, size: 1.65 });
+    if (name) items.push({ t: 'text', s: name, x: x + 19, y: sy + 3.9, size: 2.0 });
+    if (date) items.push({ t: 'text', s: date, x: x + 57, y: sy + 3.9, size: 1.55 });
+  });
+
+  // Middle lower: stage, mass, scale and sheet-count cells.
   const mid = x + 100;
-  items.push({ t: 'line', x1: mid, y1: y + 28, x2: mid, y2: bottom, w: 0.2 });
-  items.push({ t: 'line', x1: x + 80, y1: y + 42, x2: split, y2: y + 42, w: 0.2 });
-  titleLabel(items, tr("STAGE"), x + 80, y + 28, 1.8);
-  titleLabel(items, tr("WEIGHT"), mid, y + 28, 1.8);
-  titleLabel(items, tr("SCALE"), x + 80, y + 42, 1.8);
-  titleValue(items, scaleLabel(d.scale), x + 80, y + 42, 20, 14, 2.8);
-  titleLabel(items, tr("SHEET"), mid, y + 42, 1.8);
+  items.push({ t: 'line', x1: mid, y1: changeBottom, x2: mid, y2: bottom, w: 0.2 });
+  items.push({ t: 'line', x1: x + changeW, y1: y + 42, x2: split, y2: y + 42, w: 0.2 });
+  titleLabel(items, tr("STAGE"), x + changeW, changeBottom, 1.7);
+  titleLabel(items, tr("WEIGHT (kg)"), mid, changeBottom, 1.6);
+  titleLabel(items, tr("SCALE"), x + changeW, y + 42, 1.7);
+  titleValue(items, scaleLabel(d.scale), x + changeW, y + 42, 20, 14, 2.8);
+  titleLabel(items, tr("SHEET"), mid, y + 42, 1.7);
   const total = info.sheetCount ?? 1;
   const index = info.sheetIndex ?? 1;
   titleValue(items, `${index}/${total}`, mid, y + 42, 20, 14, 2.6);

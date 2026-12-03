@@ -189,7 +189,10 @@ test.describe('in a time zone behind UTC', () => {
       app.store.doc.modified = Date.UTC(2026, 2, 1, 5);
       app.drawing.render();
     });
-    await expect(page.locator('.paper text', { hasText: /^2026-/ })).toHaveText('2026-02-28');
+    const dates = page.locator('.paper text', { hasText: /^2026-/ });
+    await expect(dates).toHaveCount(2);
+    await expect(dates.first()).toHaveText('2026-02-28');
+    await expect(dates.last()).toHaveText('2026-02-28');
   });
 });
 

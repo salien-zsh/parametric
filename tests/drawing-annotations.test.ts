@@ -306,6 +306,25 @@ describe('GB sheet frame', () => {
     expect(rects).toContainEqual({ t: 'rect', x: 25, y: 5, w: 267, h: 200, sw: 0.7 });
     expect(rects).toContainEqual({ t: 'rect', x: 112, y: 149, w: 180, h: 56, sw: 0.7 });
   });
+
+  it('fills the change and signature tables of the complete title block', () => {
+    const sheet = buildSheet({ ...doc(), frame: 'gb', revision: 'R2', drawnBy: 'Li' }, new Map([['v1', projection]]), info());
+    const texts = sheet.items.filter((it) => it.t === 'text').map((it) => it.s);
+    for (const key of ['MARK', 'COUNT', 'ZONE', 'CHANGE NO', 'SIGN', 'DATE', 'PROCESS', 'STANDARD', 'APPROVE', 'WEIGHT (kg)']) {
+      expect(texts).toContain(key);
+    }
+    expect(texts).toContain('R2');
+    expect(texts).toContain('Li');
+  });
+
+  it('numbers the border zones and letters both sides', () => {
+    const sheet = buildSheet({ ...doc(), frame: 'gb' }, new Map([['v1', projection]]), info());
+    const textItems = sheet.items.flatMap((it) => (it.t === 'text' ? [it] : []));
+    const top = textItems.filter((it) => it.size === 1.8 && it.y < 5).sort((a, b) => a.x - b.x).map((it) => it.s);
+    expect(top).toEqual(['1', '2', '3', '4', '5']);
+    const left = textItems.filter((it) => it.size === 1.8 && it.x < 20 && it.y > 5).map((it) => it.s).sort();
+    expect(left).toEqual(['A', 'B', 'C', 'D']);
+  });
 });
 
 describe('tolerance callouts', () => {
