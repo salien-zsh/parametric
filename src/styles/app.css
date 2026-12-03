@@ -496,6 +496,20 @@ a.icon-btn { text-decoration: none; }
 .rel-btn:hover { background: var(--hover); }
 .rel-btn.on { background: var(--accent-weak); border-color: var(--accent-border); }
 
+/* Drawing browser: a compact tree like Inventor's model browser. */
+.drawing-browser { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 6px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+.browser-head { display: flex; align-items: center; gap: 6px; padding: 2px 4px 6px; font-weight: 600; font-size: var(--fs-sm); }
+.browser-folder { display: flex; align-items: center; gap: 6px; padding: 5px 4px 2px; color: var(--text-3); font-size: var(--fs-sm); }
+.browser-row { display: flex; align-items: center; gap: 6px; width: 100%; border: 1px solid transparent; background: none; border-radius: 2px; padding: 3px 6px 3px 18px; text-align: left; font-size: var(--fs-sm); color: var(--text); }
+.browser-row:hover { background: var(--hover); }
+.browser-row.on { background: var(--accent-weak); border-color: var(--accent-border); color: var(--accent-on-weak); }
+.browser-leaf { display: flex; align-items: center; gap: 6px; padding: 1px 6px 3px 38px; color: var(--text-3); font-size: var(--fs-sm); }
+.browser-empty { padding: 4px 6px 6px 18px; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.4; }
+.browser-sub { color: var(--text-3); font-size: var(--fs-sm); max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-name { display: flex; align-items: center; gap: 7px; padding: 3px 2px 7px; font-weight: 600; }
+.model-views { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px 0 8px; }
+.model-views .btn { justify-content: flex-start; }
+
 /* ---------- Viewport ---------- */
 .viewport { flex: 1; position: relative; min-width: 0; min-height: 0; background: var(--viewport); overflow: hidden; touch-action: none; }
 .viewport canvas.gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }

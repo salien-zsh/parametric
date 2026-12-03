@@ -1706,7 +1706,10 @@ export class App {
     this.syncSheetTabs();
     this.setRibbonTab('drawing-layout');
     this.showDrawingPanel();
-    this.setStatus(tr("Drawing. Drag views to arrange them; use Layout, Annotate, Parts & Tables and Review for drawing commands."));
+    const blank = (this.drawing.doc?.views.length ?? 0) === 0;
+    this.setStatus(blank
+      ? tr("Blank sheet. Pick an orientation in Model Views, then click where the view belongs.")
+      : tr("Drawing. Drag views to arrange them; use Layout, Annotate, Parts & Tables and Review for drawing commands."));
     this.commands.changed();
   }
 

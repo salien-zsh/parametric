@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { openApp, waitForFeature } from './helpers';
+import { createStandardViews, openApp, waitForFeature } from './helpers';
 
 type W = { __parametric: any };
 
-test('view commands wait for a click, and auto placement can be switched on', async ({ page }) => {
+test('view commands wait for a click, and the standard views are opt-in', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.evaluate(() => (window as unknown as W).__parametric.openDrawing());
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
 
   const count = () => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.views.length);
   const before = await count();
@@ -25,9 +25,8 @@ test('view commands wait for a click, and auto placement can be switched on', as
   });
   expect(added.kind).toBe('top');
 
-  await page.getByLabel('Place views automatically').check();
-  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:add:front'));
-  await expect.poll(count).toBe(before + 2);
+  await page.evaluate(() => (window as unknown as W).__parametric.drawing.relayout());
+  await expect.poll(count).toBe(4);
   expect(errors).toEqual([]);
 });
 
@@ -36,7 +35,7 @@ test('centreline and centre mark tools add manual annotations', async ({ page })
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.evaluate(() => (window as unknown as W).__parametric.openDrawing());
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
 
   const points = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;

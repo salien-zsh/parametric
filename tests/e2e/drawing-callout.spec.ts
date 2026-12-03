@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, waitForFeature } from './helpers';
+import { createStandardViews, openApp, waitForFeature } from './helpers';
 
 type W = { __parametric: import('../../src/app/app').App };
 
@@ -8,7 +8,7 @@ test('the Callout tool attaches a tolerance frame and its text can be edited', a
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.evaluate(() => (window as unknown as W).__parametric.openDrawing());
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
 
   const point = await page.evaluate(async () => {
     const a = (window as unknown as W).__parametric;

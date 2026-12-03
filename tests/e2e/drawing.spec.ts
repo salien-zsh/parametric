@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, waitForFeature } from './helpers';
+import { clickDrawingNode, createStandardViews, openApp, waitForFeature } from './helpers';
 
 test('makes a drawing with standard views and exports a PDF', async ({ page }) => {
   const errors = await openApp(page);
@@ -8,12 +8,14 @@ test('makes a drawing with standard views and exports a PDF', async ({ page }) =
   await page.getByRole('tab', { name: 'Drawing' }).click();
   const paper = page.getByRole('img', { name: 'Drawing sheet' });
   await expect(paper).toBeVisible();
-  // Front, top, right and isometric views are projected by the geometry engine.
-  await expect(page.locator('.relations-list > *')).toHaveCount(4, { timeout: 30_000 });
+  // A new drawing starts blank, with the model browser ready to add views.
+  await expect(page.locator('.drawing-browser')).toBeVisible();
+  await expect(page.locator('.paper g[data-view]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Auto create standard views' }).click();
   await expect(paper.locator('svg path').first()).toBeAttached({ timeout: 30_000 });
   const download = page.waitForEvent('download');
   await page.getByRole('tab', { name: 'Review', exact: true }).click();
-  await page.getByRole('button', { name: 'PDF', exact: true }).click();
+  await page.getByRole('button', { name: 'Export PDF', exact: true }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('Mounting Bracket.pdf');
   expect(await file.failure()).toBeNull();
@@ -31,13 +33,14 @@ test('a view added while the others are still being projected is drawn too', asy
     const app = (window as unknown as { __parametric: { openDrawing(): void; drawing: Ws } }).__parametric;
     app.openDrawing();
     const t0 = performance.now();
+    app.drawing.addView('front');
     while (!app.drawing.pending && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 1));
     app.drawing.addView('back');
     return app.drawing.pending;
   });
   expect(pending).toBe(true);
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(5);
-  await expect(page.locator('.paper g[data-view="v5"] path').first()).toBeAttached();
+  await expect(page.locator('.paper g[data-view]')).toHaveCount(1);
+  await expect(page.locator('.paper g[data-view="v1"] path').first()).toBeAttached();
 });
 
 test('two fingers zoom the sheet, ending a view drag as one undo step', async ({ page }) => {
@@ -45,7 +48,7 @@ test('two fingers zoom the sheet, ending a view drag as one undo step', async ({
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4);
+  await createStandardViews(page);
   type Ws = { zoom: number; frames: { x0: number; y0: number; x1: number; y1: number }[]; pan: { x: number; y: number }; el: HTMLElement };
   type AppT = { drawing: Ws; store: { undoDepth: number; change(l: string, fn: (d: { variables: unknown[] }) => void): void } };
   const state = () => page.evaluate(() => {
@@ -75,7 +78,8 @@ test('the title block fields keep keyboard focus and follow undo', async ({ page
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4);
+  await createStandardViews(page);
+  await clickDrawingNode(page, 'Title Block');
   await page.getByRole('textbox', { name: 'Title' }).fill('Bracket, left');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('textbox', { name: 'Drawn by' })).toBeFocused();
@@ -88,7 +92,7 @@ test('the title block fields keep keyboard focus and follow undo', async ({ page
   await expect(page.getByRole('textbox', { name: 'Drawn by' })).toHaveValue('');
 });
 
-test('exporting right after opening the drawing waits for the views', async ({ page }) => {
+test('exports a blank sheet before any view is added', async ({ page }) => {
   await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
@@ -107,7 +111,7 @@ test('exporting right after opening the drawing waits for the views', async ({ p
     }
     return (await (await fetch(href)).text()).match(/data-view=/g)?.length ?? 0;
   });
-  expect(views).toBe(4);
+  expect(views).toBe(0);
 });
 
 test('the whole sheet shows when a drawing opens and when its size changes', async ({ page }) => {
@@ -139,17 +143,17 @@ test('a view can be selected, moved and deleted from the keyboard', async ({ pag
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
   type A = { store: { doc: { drawing: { views: { id: string; kind: string; x: number }[] } } } };
   const front = () => page.evaluate(() => (window as unknown as { __parametric: A }).__parametric.store.doc.drawing.views.find((v) => v.kind === 'front'));
   const x0 = (await front())!.x;
-  // Reached with the keyboard (Enter after a click is the Repeat Last Command shortcut).
+  // Reached with the keyboard from the drawing browser (Enter activates the row).
   await page.keyboard.press('Shift');
-  await page.locator('.relations-list').getByRole('button', { name: 'Front', exact: true }).focus();
+  await page.locator('.drawing-browser .browser-row').filter({ hasText: /View 1: Front/ }).focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('.drawing-ws')).toBeFocused();
   await expect(page.locator('.view-sel')).toBeVisible();
-  await expect(page.locator('.relations-list').getByRole('button', { name: 'Front', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.rel-btn').getByRole('button', { name: 'Front', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Shift+ArrowRight');
   await expect.poll(async () => (await front())!.x).toBeCloseTo(x0 + 10, 6);
   // Holding an arrow key (its auto-repeats) is one undo step, not one per repeat.
@@ -164,15 +168,13 @@ test('a view can be selected, moved and deleted from the keyboard', async ({ pag
   expect(await depth()).toBe(d0 + 1);
   await page.keyboard.press('Delete');
   await expect.poll(front).toBeUndefined();
-  // Deleting from the Views list keeps keyboard focus there: on the row that moved up, then Add view.
-  await page.getByRole('button', { name: 'Delete Top view' }).focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Delete Right view' })).toBeFocused();
-  await page.getByRole('button', { name: 'Delete Isometric view' }).focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Delete Right view' })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Add view' })).toBeFocused();
+  // Delete the rest through the browser; the tree renumbers as views disappear.
+  for (const kind of ['Top', 'Right', 'Isometric']) {
+    await page.locator('.drawing-browser .browser-row').filter({ hasText: new RegExp(`View \\d: ${kind}`) }).click();
+    await page.keyboard.press('Delete');
+    await expect.poll(async () => page.evaluate((kind: string) => (window as unknown as { __parametric: A }).__parametric.store.doc.drawing.views.some((v) => v.kind === kind.toLowerCase()), kind)).toBe(false);
+  }
+  await expect(page.locator('.browser-empty')).toBeVisible();
 });
 
 test.describe('in a time zone behind UTC', () => {
@@ -182,7 +184,7 @@ test.describe('in a time zone behind UTC', () => {
     await page.getByRole('button', { name: /Mounting Bracket/ }).click();
     await waitForFeature(page, 'Fillet1');
     await page.getByRole('tab', { name: 'Drawing' }).click();
-    await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+    await createStandardViews(page);
     // 05:00 UTC on 1 March is still 28 February in UTC-11.
     await page.evaluate(() => {
       type A = { store: { doc: { modified: number } }; drawing: { render(): void } };
@@ -201,7 +203,13 @@ for (const format of ['svg', 'pdf'] as const) test(`a ${format.toUpperCase()} ex
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4);
+  await createStandardViews(page);
+  // View extents are off by default; switch them on so this export test can
+  // read the rebuilt depth from the sheet instead of from the model.
+  await page.evaluate(() => {
+    const app = (window as unknown as { __parametric: import('../../src/app/app').App }).__parametric;
+    app.store.change('Show extents', (doc) => { for (const v of doc.drawing!.views) v.dims = true; });
+  });
   const downloaded = page.waitForEvent('download');
   await page.evaluate((format) => {
     const app = (window as unknown as { __parametric: import('../../src/app/app').App }).__parametric;
@@ -223,7 +231,7 @@ test('leaving the drawing cancels an export still waiting for projection', async
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4);
+  await createStandardViews(page);
   let downloads = 0;
   page.on('download', () => downloads++);
   await page.evaluate(async () => {
@@ -249,7 +257,7 @@ test('leaving the drawing cancels an export still waiting for projection', async
   expect(errors).toEqual([]);
 });
 
-test('a drawing opened before the part had a solid gets the standard views once it has one', async ({ page }) => {
+test('a drawing opened before the part had a solid stays blank until asked', async ({ page }) => {
   await openApp(page);
   await page.getByRole('button', { name: /New part/ }).click();
   await page.getByRole('tab', { name: 'Drawing' }).click();
@@ -264,14 +272,15 @@ test('a drawing opened before the part had a solid gets the standard views once 
   }, '/src/app/examples.ts');
   await page.waitForFunction(() => (window as unknown as { __parametric: { bbox: unknown } }).__parametric.bbox);
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4);
+  await expect(page.locator('.paper g[data-view]')).toHaveCount(0);
+  await createStandardViews(page);
 });
 
 test('removing the solid clears its old drawing projections', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4);
+  await createStandardViews(page);
   await page.evaluate(async () => {
     const app = (window as unknown as { __parametric: import('../../src/app/app').App }).__parametric;
     app.store.change('Remove solid', (doc) => { doc.features = []; });
@@ -281,7 +290,7 @@ test('removing the solid clears its old drawing projections', async ({ page }) =
   await expect(page.locator('.paper g[data-view]')).toHaveCount(0);
   const downloaded = page.waitForEvent('download');
   await page.getByRole('tab', { name: 'Review', exact: true }).click();
-  await page.getByRole('button', { name: 'SVG', exact: true }).click();
+  await page.getByRole('button', { name: 'Export SVG', exact: true }).click();
   const file = await downloaded;
   const { readFileSync } = await import('node:fs');
   const text = new TextDecoder().decode(readFileSync((await file.path())!));
@@ -294,7 +303,7 @@ test('Undo during a drawing-view drag ignores late pointer events', async ({ pag
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4);
+  await createStandardViews(page);
   const s = await page.evaluate(() => {
     const a = (window as unknown as { __parametric: import('../../src/app/app').App }).__parametric;
     const ws = a.drawing as unknown as { frames: { id: string; x0: number; x1: number; y0: number; y1: number }[]; el: HTMLElement; pan: { x: number; y: number }; zoom: number };
@@ -326,7 +335,7 @@ for (const kind of ['view', 'pan'] as const) for (const ending of ['lostpointerc
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4);
+  await createStandardViews(page);
   const start = await page.evaluate(() => {
     const a = (window as unknown as { __parametric: import('../../src/app/app').App }).__parametric;
     const ws = a.drawing as unknown as { frames: { id: string; x0: number; x1: number; y0: number; y1: number }[]; el: HTMLElement; pan: { x: number; y: number }; zoom: number };
@@ -371,7 +380,7 @@ test('drawing pinch stops when a touch loses capture and a fresh pinch still wor
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4);
+  await createStandardViews(page);
   const center = await page.evaluate(() => {
     const el = (window as unknown as { __parametric: import('../../src/app/app').App }).__parametric.drawing.el;
     el.addEventListener('gotpointercapture', (e) => { el.dataset.touchCapture = String(e.pointerId); });
@@ -417,7 +426,7 @@ test('adds a section view, hatches the cut and labels it', async ({ page }) => {
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
   await page.evaluate(() => {
     type AppT = { drawing: { addView(kind: string): void } };
     (window as unknown as { __parametric: AppT }).__parametric.drawing.addView('section');
@@ -451,11 +460,11 @@ test('centre marks follow the holes and can be switched off', async ({ page }) =
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
   const count = () => page.evaluate(() => document.querySelector('.paper svg')!.querySelectorAll('line').length);
   const before = await count();
   // Select the front view: its controls open in the panel.
-  await page.locator('.relations-list > *').first().locator('button').first().click();
+  await page.locator('.drawing-browser .browser-row').filter({ hasText: /View 1: Front/ }).click();
   const centers = page.getByRole('checkbox', { name: 'Center marks' });
   await expect(centers).toBeVisible();
   await expect(centers).toBeChecked();
@@ -474,10 +483,10 @@ test('exports the sheet as DXF', async ({ page }) => {
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
   const download = page.waitForEvent('download');
   await page.getByRole('tab', { name: 'Review', exact: true }).click();
-  await page.getByRole('button', { name: 'DXF', exact: true }).click();
+  await page.getByRole('button', { name: 'Export DXF', exact: true }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('Mounting Bracket.dxf');
   expect(await file.failure()).toBeNull();
@@ -519,7 +528,7 @@ test('assembly drawings number their parts with balloons', async ({ page }) => {
   });
   await page.waitForFunction(() => (window as unknown as { __parametric: any }).__parametric.bbox != null);
   await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.commands.run('openDrawing'));
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
   const circlesBefore = await page.evaluate(() => document.querySelector('.paper svg')!.querySelectorAll('circle').length);
   expect(circlesBefore).toBe(0);
   await page.evaluate(() => {
@@ -540,7 +549,7 @@ test('a detail view magnifies a window of another view', async ({ page }) => {
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
   await page.evaluate(() => {
     type AppT = { drawing: { addView(kind: string): void } };
     (window as unknown as { __parametric: AppT }).__parametric.drawing.addView('detail');
@@ -551,8 +560,8 @@ test('a detail view magnifies a window of another view', async ({ page }) => {
   expect((await texts()).some((t) => t.includes('2:1'))).toBe(true);
   expect(await page.evaluate(() => document.querySelectorAll('.paper svg circle').length)).toBeGreaterThanOrEqual(1);
   // Its controls open when selected: change the magnification.
-  const row = page.locator('.relations-list > *').filter({ hasText: 'Detail' }).first();
-  await row.locator('button').first().click();
+  const row = page.locator('.drawing-browser .browser-row').filter({ hasText: /View \d: Detail/ }).first();
+  await row.click();
   const magnification = page.getByLabel('Magnification');
   await expect(magnification).toBeVisible();
   await magnification.selectOption('3');
@@ -566,7 +575,7 @@ test('adds an auxiliary view taken from a planar face', async ({ page }) => {
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
   await page.evaluate(() => {
     type AppT = { drawing: { addView(kind: string): void } };
     (window as unknown as { __parametric: AppT }).__parametric.drawing.addView('auxiliary');
@@ -582,7 +591,7 @@ test('Center Marks toggles centre marks on every view at once', async ({ page })
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
   const count = () => page.evaluate(() => document.querySelector('.paper svg')!.querySelectorAll('line').length);
   const before = await count();
   await page.evaluate(() => (window as unknown as { __parametric: { commands: { run(id: string): void } } }).__parametric.commands.run('drawing:centers'));

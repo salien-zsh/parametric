@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, waitForFeature } from './helpers';
+import { clickDrawingNode, createStandardViews, openApp, waitForFeature } from './helpers';
 
 type W = { __parametric: import('../../src/app/app').App };
 
@@ -8,7 +8,8 @@ test('the sheet standard style drives arrow, text, gap, width and font', async (
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
+  await clickDrawingNode(page, 'Sheet Format');
 
   const set = async (label: string, value: string) => {
     await page.getByLabel(label, { exact: true }).fill(value);

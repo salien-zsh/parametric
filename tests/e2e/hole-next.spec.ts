@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, waitForFeature } from './helpers';
+import { clickDrawingNode, createStandardViews, openApp, waitForFeature } from './helpers';
 
 type W = { __parametric: import('../../src/app/app').App };
 
@@ -37,9 +37,9 @@ test('a tapped hole shows its thread size in the drawing callout', async ({ page
     await a.whenBuilt();
   });
   await page.evaluate(() => (window as unknown as W).__parametric.openDrawing());
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
   // The top view shows the tapped hole; turn its callouts on.
-  await page.locator('.relations-list').getByRole('button', { name: 'Front', exact: true }).click();
+  await clickDrawingNode(page, /View 1: Front/);
   await page.getByRole('checkbox', { name: 'Hole callouts in Front view' }).check();
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
     .toContain('M6');

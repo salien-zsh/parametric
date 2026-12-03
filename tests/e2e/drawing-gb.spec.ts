@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, waitForFeature } from './helpers';
+import { createStandardViews, openApp, waitForFeature } from './helpers';
 
 type W = { __parametric: import('../../src/app/app').App };
 
@@ -9,7 +9,7 @@ test('new drawings use an A3 GB frame and can place a diameter dimension', async
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
   await expect(page.locator('.paper svg')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
 
   const setup = await page.evaluate(async () => {
     const a = (window as unknown as W).__parametric;

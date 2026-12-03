@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { PartDocument } from '../../src/model/types';
-import { openApp } from './helpers';
+import { createStandardViews, openApp } from './helpers';
 
 type Handle = { __parametric: import('../../src/app/app').App };
 
@@ -66,6 +66,7 @@ test('Exploded View moves the components apart and persists', async ({ page }) =
   await page.getByRole('button', { name: 'Play explode' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as Handle).__parametric.store.doc.explode ?? 0)).toBe(30);
   await page.evaluate(() => (window as unknown as Handle).__parametric.commands.run('openDrawing'));
+  await createStandardViews(page);
   await expect(page.locator('.paper svg')).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
     .toContain('EXPLODED');

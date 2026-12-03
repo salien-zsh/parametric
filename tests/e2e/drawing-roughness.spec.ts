@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, waitForFeature } from './helpers';
+import { createStandardViews, openApp, waitForFeature } from './helpers';
 
 type W = { __parametric: import('../../src/app/app').App };
 
@@ -9,7 +9,7 @@ test('the Surface Roughness tool attaches a GB symbol and edits its value', asyn
   await waitForFeature(page, 'Fillet1');
   await page.evaluate(() => (window as unknown as W).__parametric.openDrawing());
   await expect(page.locator('.paper svg')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
 
   const edge = await page.evaluate(async () => {
     const a = (window as unknown as W).__parametric;

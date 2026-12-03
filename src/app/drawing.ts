@@ -149,6 +149,8 @@ export class DrawingWorkspace {
   selectedDatum: string | null = null;
   /** Feature-control frame whose editor is open in the PropertyManager. */
   selectedFrame: string | null = null;
+  /** Node picked in the drawing browser; survives panel rebuilds. */
+  browserFocus = 'sheet';
   /** Tolerance callout tool: one click adds a framed note with a leader. */
   private calloutTool = false;
   /** Surface-roughness tool: one click adds a GB/T 131 symbol. */
@@ -221,19 +223,19 @@ export class DrawingWorkspace {
     this.el.hidden = true;
   }
 
-  /** Creates a drawing with the standard views laid out on an A3 (or, for inch parts, Letter) sheet. */
+  /** Creates an empty sheet; views are added one by one from the model browser. */
   create() {
     const b = this.app.bbox;
     const size: SheetSize = this.app.store.doc.units === 'IPS' ? 'Letter' : 'A3';
     const frame = this.app.store.doc.units === 'IPS' ? 'none' as const : 'gb' as const;
-    const bom = this.bomRows();
-    const layout = b ? standardLayout(sheetDims({ sheet: size, landscape: true }), b.min, b.max, bomReserve(bom.length)) : { scale: 1, views: [] };
-    // Opened before the first rebuild finished: lay out once the solid exists.
-    this.layoutPending = !b;
+    // A blank sheet still gets the scale a standard layout would have chosen,
+    // so views added later start at a sensible size.
+    const layout = b ? standardLayout(sheetDims({ sheet: size, landscape: true }), b.min, b.max) : { scale: 1, views: [] };
+    this.layoutPending = false;
     this.app.store.change(tr("Create drawing"), (d) => {
       d.drawing = {
         sheet: size, landscape: true, scale: layout.scale, frame, company: '',
-        views: layout.views.map((v, i) => ({ ...v, id: `v${i + 1}` })), title: '', drawnBy: '', notes: '',
+        views: [], title: '', drawnBy: '', notes: '',
       };
     });
   }
@@ -242,7 +244,12 @@ export class DrawingWorkspace {
   relayout() {
     const b = this.app.bbox;
     const d = this.doc;
-    if (!b || !d) return;
+    if (!d) return;
+    if (!b) {
+      this.layoutPending = true;
+      this.app.setStatus(tr("Waiting for the model to finish building, then standard views are placed."));
+      return;
+    }
     const layout = standardLayout(sheetDims(d), b.min, b.max, d.showBom === false ? 0 : bomReserve(this.bomRows().length));
     const ids = this.freshViewIds(layout.views.length);
     this.update((doc) => {
@@ -332,7 +339,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -831,6 +838,7 @@ export class DrawingWorkspace {
     const used = new Set(existing.map((q) => q.id));
     while (used.has(`dim${n}`)) n++;
     const kind = this.dimMode;
+    this.browserFocus = 'symbols';
     this.update((doc) => {
       doc.dimensions = [...(doc.dimensions ?? []), { id: `dim${n}`, view, a, b, offset, kind }];
     }, tr("Add dimension"));
@@ -960,6 +968,7 @@ export class DrawingWorkspace {
     while (used.has(`note${n}`)) n++;
     const calloutId = `note${n}`;
     const text = tr("POS 0.2 A");
+    this.browserFocus = 'symbols';
     this.update((doc) => {
       doc.callouts = [...(doc.callouts ?? []), { id: calloutId, view: id, p: [...best] as [number, number], text }];
     }, tr("Add callout"));
@@ -1012,6 +1021,7 @@ export class DrawingWorkspace {
     const used = new Set(existing.map((q) => q.id));
     while (used.has(`rough${n}`)) n++;
     const roughnessId = `rough${n}`;
+    this.browserFocus = 'symbols';
     this.update((doc) => {
       doc.roughness = [...(doc.roughness ?? []), {
         id: roughnessId, view: id, p: [...best] as [number, number],
@@ -1065,6 +1075,7 @@ export class DrawingWorkspace {
       while (letters.has(`A${i}`)) i++;
       label = `A${i}`;
     }
+    this.browserFocus = 'symbols';
     this.update((doc) => {
       doc.datums = [...(doc.datums ?? []), {
         id: `datum${n}`, view: target.id, p: [...target.point] as [number, number], offset: 12, label,
@@ -1107,6 +1118,7 @@ export class DrawingWorkspace {
     let n = existing.length + 1;
     const used = new Set(existing.map((q) => q.id));
     while (used.has(`frame${n}`)) n++;
+    this.browserFocus = 'symbols';
     this.update((doc) => {
       doc.featureFrames = [...(doc.featureFrames ?? []), {
         id: `frame${n}`, view: target.id, p: [...target.point] as [number, number], offset: 14,
@@ -1599,10 +1611,10 @@ export class DrawingWorkspace {
   }
 
   /** Ribbon command entry: auto-place, or wait for a click on the sheet. */
-  startView(kind: DrawingViewKind) {
+  startView(kind: DrawingViewKind, manual = false) {
     const d = this.doc;
     if (!d) return;
-    if (d.autoPlaceViews === true) { this.addView(kind); return; }
+    if (!manual && d.autoPlaceViews === true) { this.addView(kind); return; }
     if (kind === 'detail' && !d.views.some((v) => v.kind !== 'detail')) {
       toast({ kind: 'warning', message: tr("Add a view before a detail view.") });
       return;
@@ -1676,8 +1688,9 @@ export class DrawingWorkspace {
     const id = this.nextViewId();
     this.selected = id;
     this.update((dd) => {
-      dd.views.push({ id, kind, x, y, hidden: kind !== 'isometric' && kind !== 'section', dims: kind !== 'isometric', centers: kind !== 'isometric', ...(section ? { section } : {}) });
+      dd.views.push({ id, kind, x, y, hidden: kind !== 'isometric' && kind !== 'section', dims: false, centers: false, ...(section ? { section } : {}) });
     }, tr("Add view"));
+    this.app.setStatus(tr("Drawing. Drag views to arrange them; use Layout, Annotate, Parts & Tables and Review for drawing commands."));
   }
 
   /** Turns centre marks or balloons on for every view, or off when they are all on. */
@@ -1854,6 +1867,9 @@ export class DrawingPanel extends PropertyPanel {
   icon = 'file';
   confirm = false;
 
+  private get focus() { return this.ws.browserFocus; }
+  private set focus(value: string) { this.ws.browserFocus = value; }
+
   constructor(private app: App, private ws: DrawingWorkspace) {
     super();
     this.closeLabel = tr("Back to Model");
@@ -1865,9 +1881,79 @@ export class DrawingPanel extends PropertyPanel {
   }
 
   render(): HTMLElement[] {
-    const ws = this.ws;
-    const d = ws.doc;
+    const d = this.ws.doc;
     if (!d) return [];
+    return [this.browser(d), this.pagesSection(), ...this.focusProperties(d)];
+  }
+
+  /** Inventor-style drawing browser: model, resources, sheet and its views. */
+  private browser(d: NonNullable<DrawingWorkspace['doc']>) {
+    const ws = this.ws;
+    const root = h('div', { class: 'drawing-browser' });
+    const head = h('div', { class: 'browser-head' }, icon('file', 16), h('div', { class: 'grow' }, tr("Drawing")), h('span', { class: 'browser-sub' }, `${d.sheet} ${d.landscape ? tr("Landscape") : tr("Portrait")}`));
+    root.append(head);
+    const folder = (label: string) => h('div', { class: 'browser-folder' }, icon('files', 14), label);
+    const row = (label: string, target: string, iconName: Parameters<typeof icon>[0], sub?: string) => {
+      const b = h('button', { class: `browser-row${this.focus === target ? ' on' : ''}`, type: 'button' }, icon(iconName, 14), h('span', { class: 'grow' }, label), sub ? h('span', { class: 'browser-sub' }, sub) : null);
+      b.addEventListener('click', () => {
+        this.focus = target;
+        if (target.startsWith('view:')) {
+          ws.select(target.slice(5));
+          // The view may already be selected (a newly added view is); the tree still
+          // has to switch to its settings.
+          ws.refreshPanel();
+        } else ws.refreshPanel();
+      });
+      return b;
+    };
+    const model = `${this.app.store.doc.name}.${this.app.store.doc.kind === 'assembly' ? 'iam' : 'ipt'}`;
+    root.append(row(tr("Model Views"), 'model', 'viewOrientation', model));
+    root.append(folder(tr("Drawing Resources")));
+    root.append(row(tr("Sheet Format"), 'style', 'file', `${d.sheet} · ${resolveDrawingStyle(d.style).font === 'gb' ? tr("GB long imitation Song") : tr("Sans-serif")}`));
+    root.append(row(tr("Frame"), 'sheet', 'files', d.frame === 'gb' ? tr("GB frame (binding edge)") : tr("No frame")));
+    root.append(row(tr("Title Block"), 'title', 'files', d.showTitleBlock === false ? tr("Hidden") : (d.title || this.app.store.doc.name)));
+    root.append(row(tr("Change Table"), 'changes', 'files', d.showRevisionTable === true ? tr("Inserted") : tr("Not inserted")));
+    root.append(row(tr("Sketched Symbols"), 'symbols', 'centerline', `${(d.centerlines ?? []).length}`));
+    root.append(folder(`${tr("Sheet {0}", [String(ws.activeSheetIndex + 1)])}`));
+    root.append(row(tr("Default Frame"), 'sheet', 'files', d.frame === 'gb' ? tr("GB frame (binding edge)") : tr("No frame")));
+    root.append(row(d.frame === 'gb' ? 'GB1' : tr("Title Block"), 'title', 'files', d.title || this.app.store.doc.name));
+    for (const [i, v] of d.views.entries()) {
+      root.append(row(`${tr("View {0}", [String(i + 1)])}: ${VIEW_LABELS[v.kind]}`, `view:${v.id}`, v.kind === 'isometric' ? 'viewIso' : 'viewFront', v.scale ? scaleLabel(v.scale) : ''));
+      root.append(h('div', { class: 'browser-leaf' }, icon('part', 12), model));
+    }
+    if (!d.views.length) root.append(h('div', { class: 'browser-empty' }, tr("No views yet. Add them one by one from Model Views.")));
+    return root;
+  }
+
+  /** Settings for the node picked in the browser; nothing else is shown. */
+  private focusProperties(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement[] {
+    const ws = this.ws;
+    if (this.focus === 'symbols') return [this.symbolSection(d), this.dimensionsSection(d), this.centerlinesSection(d), this.calloutsSection(d), this.roughnessSection(d), this.datumSection(d), this.featureFrameSection(d)];
+    // A selected annotation opens its own editor, as in Inventor.
+    if (ws.selectedDimension) return [this.dimensionsSection(d)];
+    if (ws.selectedRoughness) return [this.roughnessSection(d)];
+    if (ws.selectedDatum) return [this.datumSection(d)];
+    if (ws.selectedFrame) return [this.featureFrameSection(d)];
+    if (this.focus.startsWith('view:')) {
+      const v = d.views.find((q) => q.id === this.focus.slice(5));
+      if (!v) { this.focus = 'sheet'; return this.focusProperties(d); }
+      return [section(tr("View"), [this.viewRow(v)])];
+    }
+    if (this.focus === 'title') return [this.titleSection(d)];
+    if (this.focus === 'style') return [this.styleSection(d)];
+    if (this.focus === 'changes') return [this.changeSection(d)];
+    if (this.focus === 'model') return [this.modelViewSection()];
+    return [this.sheetSection(d)];
+  }
+
+  private field(label: string, value: string, set: (v: string) => void) {
+    const input = h('input', { class: 'input', value, 'aria-label': label }) as HTMLInputElement;
+    input.addEventListener('change', () => set(input.value));
+    return h('div', {}, h('div', { class: 'field-label' }, label), input);
+  }
+
+  private sheetSection(d: NonNullable<DrawingWorkspace['doc']>) {
+    const ws = this.ws;
     const sheet = selectField<SheetSize>(tr("Sheet size"), d.sheet, (Object.keys(SHEET_LABELS) as SheetSize[]).map((k) => ({ value: k, label: SHEET_LABELS[k] })), (v) => ws.updateFromPanel((x) => { x.sheet = v; }, tr("Sheet size")));
     const scales = STANDARD_SCALES.map((s) => ({ value: String(s), label: scaleLabel(s) }));
     if (!scales.some((s) => Number(s.value) === d.scale)) scales.push({ value: String(d.scale), label: scaleLabel(d.scale) });
@@ -1877,60 +1963,71 @@ export class DrawingPanel extends PropertyPanel {
       { value: 'gb', label: tr("GB frame (binding edge)") },
       { value: 'none', label: tr("No frame") },
     ], (v) => ws.updateFromPanel((x) => { x.frame = v; }, tr("Frame")));
-    const views = h('div', { class: 'relations-list' });
-    for (const v of d.views) views.append(this.viewRow(v));
-    const addSel = h('select', { class: 'input', 'aria-label': tr("View to add") }) as HTMLSelectElement;
-    for (const k of Object.keys(VIEW_LABELS) as DrawingViewKind[]) addSel.append(h('option', { value: k }, VIEW_LABELS[k]));
-    const add = h('button', { class: 'btn small', type: 'button' }, icon('plus', 14), tr("Add view"));
-    add.addEventListener('click', () => ws.startView(addSel.value as DrawingViewKind));
-    const autoViews = checkbox(tr("Place views automatically"), d.autoPlaceViews === true, (v) => ws.updateFromPanel((x) => { x.autoPlaceViews = v; }, tr("Auto place views")));
+    const showTitle = checkbox(tr("Show title block"), d.showTitleBlock !== false, (v) => ws.updateFromPanel((x) => { x.showTitleBlock = v; }, tr("Title block")));
+    const showChanges = checkbox(tr("Insert change table"), d.showRevisionTable === true, (v) => ws.updateFromPanel((x) => { x.showRevisionTable = v; }, tr("Change table")));
     const alignViews = checkbox(tr("Keep projection alignment"), d.alignViews !== false, (v) => ws.updateFromPanel((x) => { x.alignViews = v; }, tr("Align views")));
     const alignButton = h('button', { class: 'btn small', type: 'button' }, icon('axis', 14), tr("Align views"));
     alignButton.addEventListener('click', () => ws.alignStandardViews());
-    const showTitle = checkbox(tr("Show title block"), d.showTitleBlock !== false, (v) => ws.updateFromPanel((x) => { x.showTitleBlock = v; }, tr("Title block")));
-    const showChanges = checkbox(tr("Insert change table"), d.showRevisionTable === true, (v) => ws.updateFromPanel((x) => { x.showRevisionTable = v; }, tr("Change table")));
-    const field = (label: string, value: string, set: (v: string) => void) => {
-      const input = h('input', { class: 'input', value, 'aria-label': label }) as HTMLInputElement;
-      input.addEventListener('change', () => set(input.value));
-      return h('div', {}, h('div', { class: 'field-label' }, label), input);
-    };
-    return [
-      this.pagesSection(),
-      section(tr("Sheet"), [
-        sheet,
-        checkbox(tr("Landscape"), d.landscape, (v) => ws.updateFromPanel((x) => { x.landscape = v; }, tr("Sheet orientation"))),
-        scale,
-        frame,
-        ...(this.app.store.doc.kind === 'assembly'
-          ? [checkbox(tr("Show parts list"), d.showBom !== false, (v) => ws.updateFromPanel((x) => { x.showBom = v; }, tr("Parts list")))]
-          : []),
-        showTitle,
-        showChanges,
-        h('button', { class: 'btn small', type: 'button', onclick: () => ws.relayout() }, icon('reset', 14), tr("Arrange standard views")),
-      ]),
-      this.styleSection(d),
-      section(tr("Views"), [autoViews, alignViews, h('div', { class: 'row' }, alignButton), views, h('div', { class: 'row' }, h('div', { class: 'grow' }, addSel), add)]),
-      this.dimensionsSection(d),
-      this.centerlinesSection(d),
-      this.roughnessSection(d),
-      this.datumSection(d),
-      this.featureFrameSection(d),
-      this.calloutsSection(d),
-      section(tr("Title Block"), [
-        field(tr("Title"), d.title || this.app.store.doc.name, (v) => ws.updateFromPanel((x) => { x.title = v; }, tr("Title"))),
-        field(tr("Drawn by"), d.drawnBy, (v) => ws.updateFromPanel((x) => { x.drawnBy = v; }, tr("Drawn by"))),
-        field(tr("Notes"), d.notes, (v) => ws.updateFromPanel((x) => { x.notes = v; }, tr("Notes"))),
-        field(tr("DWG NO"), d.number ?? '', (v) => ws.updateFromPanel((x) => { x.number = v; }, tr("DWG NO"))),
-        field(tr("REV"), d.revision ?? '', (v) => ws.updateFromPanel((x) => { x.revision = v; }, tr("REV"))),
-        field(tr("Company"), d.company ?? '', (v) => ws.updateFromPanel((x) => { x.company = v; }, tr("Company"))),
-        field(tr("Checked by"), d.checkedBy ?? '', (v) => ws.updateFromPanel((x) => { x.checkedBy = v; }, tr("Checked by"))),
-        field(tr("Processed by"), d.processedBy ?? '', (v) => ws.updateFromPanel((x) => { x.processedBy = v; }, tr("Processed by"))),
-        field(tr("Standardized by"), d.standardizedBy ?? '', (v) => ws.updateFromPanel((x) => { x.standardizedBy = v; }, tr("Standardized by"))),
-        field(tr("Approved by"), d.approvedBy ?? '', (v) => ws.updateFromPanel((x) => { x.approvedBy = v; }, tr("Approved by"))),
-        field(tr("STAGE"), d.stage ?? '', (v) => ws.updateFromPanel((x) => { x.stage = v; }, tr("STAGE"))),
-        field(tr("WEIGHT (kg)"), d.weight ?? '', (v) => ws.updateFromPanel((x) => { x.weight = v; }, tr("WEIGHT (kg)"))),
-      ]),
-      section(tr("Change records"), [0, 1].map((i) => {
+    return section(tr("Sheet"), [
+      sheet,
+      checkbox(tr("Landscape"), d.landscape, (v) => ws.updateFromPanel((x) => { x.landscape = v; }, tr("Sheet orientation"))),
+      scale,
+      frame,
+      ...(this.app.store.doc.kind === 'assembly'
+        ? [checkbox(tr("Show parts list"), d.showBom !== false, (v) => ws.updateFromPanel((x) => { x.showBom = v; }, tr("Parts list")))]
+        : []),
+      showTitle,
+      showChanges,
+      alignViews,
+      h('div', { class: 'row' }, alignButton),
+      h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => ws.relayout() }, icon('reset', 14), tr("Auto create standard views"))),
+    ]);
+  }
+
+  /** The 3D model browser: pick an orientation, then click where the view belongs. */
+  private modelViewSection() {
+    const ws = this.ws;
+    const grid = h('div', { class: 'model-views' });
+    for (const kind of ['front', 'top', 'left', 'right', 'bottom', 'back', 'isometric'] as DrawingViewKind[]) {
+      const b = h('button', { class: 'btn small', type: 'button' }, icon(kind === 'isometric' ? 'viewIso' : 'viewFront', 14), VIEW_LABELS[kind]);
+      b.addEventListener('click', () => ws.startView(kind, true));
+      grid.append(b);
+    }
+    const auto = h('button', { class: 'btn small', type: 'button' }, icon('reset', 14), tr("Auto create standard views"));
+    auto.addEventListener('click', () => ws.relayout());
+    return section(tr("Model Views"), [
+      h('div', { class: 'model-name' }, icon('part', 16), h('span', { class: 'grow' }, `${this.app.store.doc.name}.${this.app.store.doc.kind === 'assembly' ? 'iam' : 'ipt'}`)),
+      h('div', { class: 'field-label' }, tr("Pick an orientation, then click the sheet where the view belongs.")),
+      grid,
+      h('div', { class: 'row' }, auto),
+      h('div', { class: 'field-label' }, tr("Views are added manually; dimensions and annotations are added afterwards with the Annotate commands.")),
+    ]);
+  }
+
+  private titleSection(d: NonNullable<DrawingWorkspace['doc']>) {
+    const ws = this.ws;
+    return section(tr("Title Block"), [
+      this.field(tr("Title"), d.title || this.app.store.doc.name, (v) => ws.updateFromPanel((x) => { x.title = v; }, tr("Title"))),
+      this.field(tr("Drawn by"), d.drawnBy, (v) => ws.updateFromPanel((x) => { x.drawnBy = v; }, tr("Drawn by"))),
+      this.field(tr("Notes"), d.notes, (v) => ws.updateFromPanel((x) => { x.notes = v; }, tr("Notes"))),
+      this.field(tr("Company"), d.company ?? '', (v) => ws.updateFromPanel((x) => { x.company = v; }, tr("Company"))),
+      this.field(tr("Checked by"), d.checkedBy ?? '', (v) => ws.updateFromPanel((x) => { x.checkedBy = v; }, tr("Checked by"))),
+      this.field(tr("Processed by"), d.processedBy ?? '', (v) => ws.updateFromPanel((x) => { x.processedBy = v; }, tr("Processed by"))),
+      this.field(tr("Standardized by"), d.standardizedBy ?? '', (v) => ws.updateFromPanel((x) => { x.standardizedBy = v; }, tr("Standardized by"))),
+      this.field(tr("Approved by"), d.approvedBy ?? '', (v) => ws.updateFromPanel((x) => { x.approvedBy = v; }, tr("Approved by"))),
+      this.field(tr("STAGE"), d.stage ?? '', (v) => ws.updateFromPanel((x) => { x.stage = v; }, tr("STAGE"))),
+      this.field(tr("WEIGHT (kg)"), d.weight ?? '', (v) => ws.updateFromPanel((x) => { x.weight = v; }, tr("WEIGHT (kg)"))),
+      this.field(tr("DWG NO"), d.number ?? '', (v) => ws.updateFromPanel((x) => { x.number = v; }, tr("DWG NO"))),
+      this.field(tr("REV"), d.revision ?? '', (v) => ws.updateFromPanel((x) => { x.revision = v; }, tr("REV"))),
+      checkbox(tr("Show title block"), d.showTitleBlock !== false, (v) => ws.updateFromPanel((x) => { x.showTitleBlock = v; }, tr("Title block"))),
+    ]);
+  }
+
+  private changeSection(d: NonNullable<DrawingWorkspace['doc']>) {
+    const ws = this.ws;
+    return section(tr("Change records"), [
+      checkbox(tr("Insert change table"), d.showRevisionTable === true, (v) => ws.updateFromPanel((x) => { x.showRevisionTable = v; }, tr("Change table"))),
+      ...[0, 1].map((i) => {
         const row = d.changeRows?.[i] ?? {};
         const set = (key: keyof DrawingChangeRow, value: string) => ws.updateFromPanel((x) => {
           const rows = [...(x.changeRows ?? [])];
@@ -1939,24 +2036,26 @@ export class DrawingPanel extends PropertyPanel {
           x.changeRows = rows;
         }, tr("Change record"));
         const cells = [
-          field(`${tr("MARK")} ${i + 2}`, row.mark ?? '', (v) => set('mark', v)),
-          field(`${tr("COUNT")} ${i + 2}`, row.count ?? '', (v) => set('count', v)),
-          field(`${tr("ZONE")} ${i + 2}`, row.zone ?? '', (v) => set('zone', v)),
-          field(`${tr("CHANGE NO")} ${i + 2}`, row.fileNo ?? '', (v) => set('fileNo', v)),
-          field(`${tr("SIGN")} ${i + 2}`, row.sign ?? '', (v) => set('sign', v)),
-          field(`${tr("DATE")} ${i + 2}`, row.date ?? '', (v) => set('date', v)),
+          this.field(`${tr("MARK")} ${i + 2}`, row.mark ?? '', (v) => set('mark', v)),
+          this.field(`${tr("COUNT")} ${i + 2}`, row.count ?? '', (v) => set('count', v)),
+          this.field(`${tr("ZONE")} ${i + 2}`, row.zone ?? '', (v) => set('zone', v)),
+          this.field(`${tr("CHANGE NO")} ${i + 2}`, row.fileNo ?? '', (v) => set('fileNo', v)),
+          this.field(`${tr("SIGN")} ${i + 2}`, row.sign ?? '', (v) => set('sign', v)),
+          this.field(`${tr("DATE")} ${i + 2}`, row.date ?? '', (v) => set('date', v)),
         ];
         return h('div', { style: { marginBottom: '8px' } },
           h('div', { class: 'field-label' }, tr("Row {0}", [String(i + 2)])),
           h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 8px' } }, ...cells));
-      })),
-      section(tr("Export"), [
-        h('div', { class: 'row' },
-          h('button', { class: 'btn small', type: 'button', onclick: () => void ws.exportPdf() }, icon('download', 14), 'PDF'),
-          h('button', { class: 'btn small', type: 'button', onclick: () => void ws.exportSvg() }, icon('download', 14), 'SVG'),
-          h('button', { class: 'btn small', type: 'button', onclick: () => void ws.exportDxf() }, icon('download', 14), 'DXF')),
-      ]),
-    ];
+      }),
+    ]);
+  }
+
+  private symbolSection(d: NonNullable<DrawingWorkspace['doc']>) {
+    const count = (d.dimensions ?? []).length + (d.centerlines ?? []).length + (d.roughness ?? []).length + (d.datums ?? []).length + (d.featureFrames ?? []).length + (d.callouts ?? []).length;
+    return section(tr("Sketched Symbols"), [
+      h('div', { class: 'field-label' }, tr("{0} annotations on this sheet.", [String(count)])),
+      h('div', { class: 'field-label' }, tr("Add dimensions and symbols from the Annotate tab; nothing is added automatically with a view.")),
+    ]);
   }
 
   /** Sheet tabs: switch between sheets, add one or delete an extra one. */
@@ -2026,7 +2125,6 @@ export class DrawingPanel extends PropertyPanel {
     const ws = this.ws;
     const app = this.app;
     const u = UNIT_SYSTEMS[app.store.doc.units];
-    const auto = checkbox(tr("Place dimensions automatically"), d.autoPlaceDimensions === true, (v) => ws.updateFromPanel((x) => { x.autoPlaceDimensions = v; }, tr("Auto place dimensions")));
     const tools = h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '4px' } });
     const tool = (label: string, mode: DimensionMode) => {
       const b = h('button', { class: 'btn small', type: 'button' }, icon('smartDimension', 14), label);
@@ -2165,7 +2263,7 @@ export class DrawingPanel extends PropertyPanel {
         h('div', {}, h('div', { class: 'field-label' }, tr("Lower deviation")), lower),
         clear);
     }
-    return section(tr("Dimensions"), [auto, tools, tidy, list, ...(editor ? [editor] : [])]);
+    return section(tr("Dimensions"), [tools, tidy, list, ...(editor ? [editor] : [])]);
   }
 
   /** GB/T 131 surface-roughness symbols, with an editor for the selected one. */

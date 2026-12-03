@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openApp, waitForFeature } from './helpers';
+import { createStandardViews, openApp, waitForFeature } from './helpers';
 
 type W = { __parametric: any };
 
@@ -8,7 +8,7 @@ async function ready(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.evaluate(() => (window as unknown as W).__parametric.openDrawing());
-  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+  await createStandardViews(page);
   return errors;
 }
 

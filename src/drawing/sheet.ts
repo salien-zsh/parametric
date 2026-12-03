@@ -183,9 +183,9 @@ export function standardLayout(sheet: { w: number; h: number }, min: Vec3, max: 
   return {
     scale,
     views: [
-      { kind: 'front', x: x1, y: y2, hidden: true, dims: true },
-      { kind: 'top', x: x1, y: y1, hidden: true, dims: true },
-      { kind: 'right', x: x2, y: y2, hidden: true, dims: true },
+      { kind: 'front', x: x1, y: y2, hidden: true, dims: false },
+      { kind: 'top', x: x1, y: y1, hidden: true, dims: false },
+      { kind: 'right', x: x2, y: y2, hidden: true, dims: false },
       { kind: 'isometric', x: x2, y: y1, hidden: false, dims: false },
     ],
   };

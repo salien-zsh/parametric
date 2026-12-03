@@ -20,7 +20,22 @@ export async function waitForFeature(page: Page, name: string) {
   await expect(page.locator('.loading-kernel')).toHaveCount(0, { timeout: 30_000 });
 }
 
-/** Picks a theme from View › Theme (the account menu may be puter.js's, which has none). */
+/** Opening a drawing leaves it blank; this opts into the four standard views. */
+export async function createStandardViews(page: Page) {
+  await page.evaluate(async () => {
+    type A = { bbox: unknown; whenBuilt(): Promise<void>; drawing: { relayout(): void } };
+    const app = (window as unknown as { __parametric: A }).__parametric;
+    if (!app.bbox) await app.whenBuilt();
+    app.drawing.relayout();
+  });
+  await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
+}
+
+/** Clicks a node in the Inventor-style drawing browser. */
+export async function clickDrawingNode(page: Page, name: string | RegExp) {
+  await page.locator('.drawing-browser .browser-row').filter({ hasText: name }).first().click();
+}
+
 export async function chooseTheme(page: Page, theme: 'Light' | 'Dark' | 'System') {
   await page.getByRole('menubar').getByRole('menuitem', { name: 'View' }).click();
   await page.getByRole('menuitem', { name: 'Theme' }).click();
