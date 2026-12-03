@@ -28,7 +28,7 @@ import { hasExternal, resolveExternal } from '../sketch/external';
 import { solveSketch } from '../sketch/solver';
 import { measureDimension } from '../sketch/ops';
 import type {
-  BuildRequest, BuildResult, EdgeInfo, FaceInfo, FeatureStatus, InterferenceHit, MassProperties, MeasureResult, MeasureTarget, MeshData,
+  BuildRequest, BuildResult, ComponentMass, EdgeInfo, FaceInfo, FeatureStatus, InterferenceHit, MassProperties, MeasureResult, MeasureTarget, MeshData,
   ProjectionRequest, ProjectionResult,
 } from './protocol';
 import {
@@ -2473,6 +2473,30 @@ export class ModelBuilder {
       props.delete();
       sprops.delete();
     }
+  }
+
+  /** Volume, surface area and centroid of each placed assembly component. */
+  componentMassProperties(): ComponentMass[] {
+    const oc = getOc();
+    const out: ComponentMass[] = [];
+    for (const [id, shape] of this.assemblyShapes) {
+      const props = new oc.GProp_GProps();
+      const sprops = new oc.GProp_GProps();
+      try {
+        oc.BRepGProp.VolumeProperties(shape.wrapped, props, true, false, false);
+        oc.BRepGProp.SurfaceProperties(shape.wrapped, sprops, true, false);
+        const volume = props.Mass();
+        if (Math.abs(volume) < 1e-9) continue;
+        const c = props.CentreOfMass();
+        const center = xyz(c);
+        c.delete();
+        out.push({ id, volume: Math.abs(volume), area: sprops.Mass(), center });
+      } finally {
+        props.delete();
+        sprops.delete();
+      }
+    }
+    return out;
   }
 
   /** Pairwise solid intersections between the visible assembly components. */

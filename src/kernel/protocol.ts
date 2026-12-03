@@ -133,6 +133,14 @@ export interface MassProperties {
   principal: { moments: Vec3; axes: [Vec3, Vec3, Vec3] };
 }
 
+/** Volume, area and geometric centroid of one placed assembly component. */
+export interface ComponentMass {
+  id: Id;
+  volume: number;
+  area: number;
+  center: Vec3;
+}
+
 export interface InterferenceHit {
   a: Id;
   b: Id;
@@ -184,6 +192,7 @@ export type WorkerRequest =
   | { id: number; type: 'project'; views: ProjectionRequest[] }
   | { id: number; type: 'measure'; a: MeasureTarget; b: MeasureTarget }
   | { id: number; type: 'interference' }
+  | { id: number; type: 'componentMass' }
   | { id: number; type: 'export'; format: 'step' | 'stl' | 'brep'; quality: number }
   | { id: number; type: 'checkImport'; format: 'step'; text: string }
   | { id: number; type: 'convertSolidWorks'; data: Uint8Array; name: string }

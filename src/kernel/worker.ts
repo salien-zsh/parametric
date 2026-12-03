@@ -91,6 +91,9 @@ self.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
       case 'interference':
         reply({ id: msg.id, ok: true, result: builder.checkInterference() });
         return;
+      case 'componentMass':
+        reply({ id: msg.id, ok: true, result: builder.componentMassProperties() });
+        return;
       case 'export': {
         if (msg.format === 'brep') { reply({ id: msg.id, ok: true, result: builder.exportBrep() }); return; }
         const data = msg.format === 'step' ? builder.exportStep() : builder.exportStl(msg.quality);

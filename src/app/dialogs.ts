@@ -271,34 +271,80 @@ export async function massPropertiesDialog(app: App) {
   }
   const doc = app.store.doc;
   const u = UNIT_SYSTEMS[doc.units];
-  const density = doc.material?.density ?? 1000;
   const L = u.length;
   const s = u.scale;
   const dec = Math.max(2, doc.decimals);
-  const massKg = (mp.volume * 1e-9) * density;
-  const mass = massKg / u.massScale;
   const fmt = (v: number, d = dec) => formatNumber(v, d);
+  const isAssembly = doc.kind === 'assembly';
+  const comps = isAssembly
+    ? await app.kernel.componentMassProperties().catch((e) => {
+      if (!replaced) toast({ kind: 'error', message: (e as Error).message });
+      return [];
+    })
+    : [];
+  const densityOf = (density: number | undefined) => density ?? 1000;
+  const componentMass = (volume: number, density: number) => (volume * 1e-9 * density) / u.massScale;
+  const compsWithMass = comps.map((c) => {
+    const component = doc.components?.find((x) => x.id === c.id);
+    const density = densityOf(component?.part.material?.density);
+    return { ...c, component, density, mass: componentMass(c.volume, density) };
+  });
+  const totalMass = isAssembly
+    ? compsWithMass.reduce((sum, c) => sum + c.mass, 0)
+    : componentMass(mp.volume, densityOf(doc.material?.density));
+  // With mixed materials the geometric centroid is not the centre of mass.
+  const weighted = compsWithMass.reduce((sum, c) => sum + c.volume * c.density, 0);
+  const center = isAssembly && weighted > 0
+    ? compsWithMass
+      .reduce<[number, number, number]>((sum, c) => [
+        sum[0] + c.center[0] * c.volume * c.density,
+        sum[1] + c.center[1] * c.volume * c.density,
+        sum[2] + c.center[2] * c.volume * c.density,
+      ], [0, 0, 0])
+      .map((v) => v / weighted)
+    : mp.center;
+  const density = doc.material?.density ?? 1000;
   // Inertia per unit density (mm^5) to mass units * length^2.
   const inertiaScale = (density * 1e-9) / u.massScale / (s * s);
   const tensor = mp.inertia.map((x) => x * inertiaScale);
   const principal = mp.principal.moments.map((x) => x * inertiaScale);
-  const rows: [string, string][] = [
-    [tr("Material"), doc.material ? `${doc.material.name} (${density} kg/m³)` : `Not specified (using ${density} kg/m³)`],
-    ['Mass', `${fmt(mass)} ${u.mass}`],
-    [tr("Volume"), `${fmt(mp.volume / s ** 3)} ${L}³`],
-    [tr("Surface area"), `${fmt(mp.area / s ** 2)} ${L}²`],
-    [tr("Center of mass"), mp.center.map((c) => fmt(c / s)).join(', ') + ` ${L}`],
-  ];
+  const rows: [string, string][] = isAssembly
+    ? [
+      [tr("Components"), String(compsWithMass.length)],
+      [tr("Mass"), `${fmt(totalMass)} ${u.mass}`],
+      [tr("Volume"), `${fmt(mp.volume / s ** 3)} ${L}³`],
+      [tr("Surface area"), `${fmt(mp.area / s ** 2)} ${L}²`],
+      [tr("Center of mass"), center.map((c) => fmt(c / s)).join(', ') + ` ${L}`],
+    ]
+    : [
+      [tr("Material"), doc.material ? `${doc.material.name} (${density} kg/m³)` : `Not specified (using ${density} kg/m³)`],
+      [tr("Mass"), `${fmt(totalMass)} ${u.mass}`],
+      [tr("Volume"), `${fmt(mp.volume / s ** 3)} ${L}³`],
+      [tr("Surface area"), `${fmt(mp.area / s ** 2)} ${L}²`],
+      [tr("Center of mass"), center.map((c) => fmt(c / s)).join(', ') + ` ${L}`],
+    ];
   const t = (i: number) => fmt(tensor[i], 3);
-  const text = [
-    `Mass properties of ${doc.name}`,
-    ...rows.map(([k, v]) => `${k}: ${v}`),
-    `Moments of inertia about the center of mass (${u.mass}·${L}²):`,
-    `Ixx ${t(0)}  Ixy ${t(1)}  Ixz ${t(2)}`,
-    `Iyx ${t(3)}  Iyy ${t(4)}  Iyz ${t(5)}`,
-    `Izx ${t(6)}  Izy ${t(7)}  Izz ${t(8)}`,
-    `Principal moments: ${principal.map((x) => fmt(x, 3)).join(', ')}`,
-  ].join('\n');
+  const componentText = compsWithMass.map((c) => {
+    const config = c.component?.configuration ? c.component.part.configurations?.find((cfg) => cfg.id === c.component?.configuration)?.name : null;
+    const material = c.component?.part.material?.name ?? tr("Not specified");
+    return `${c.component?.name ?? c.id} (${config ?? tr("Base")}, ${material}): ${fmt(c.mass)} ${u.mass}`;
+  });
+  const text = (isAssembly
+    ? [
+      `Mass properties of ${doc.name}`,
+      ...rows.map(([k, v]) => `${k}: ${v}`),
+      tr("Visible components:"),
+      ...componentText,
+    ]
+    : [
+      `Mass properties of ${doc.name}`,
+      ...rows.map(([k, v]) => `${k}: ${v}`),
+      `Moments of inertia about the center of mass (${u.mass}·${L}²):`,
+      `Ixx ${t(0)}  Ixy ${t(1)}  Ixz ${t(2)}`,
+      `Iyx ${t(3)}  Iyy ${t(4)}  Iyz ${t(5)}`,
+      `Izx ${t(6)}  Izy ${t(7)}  Izz ${t(8)}`,
+      `Principal moments: ${principal.map((x) => fmt(x, 3)).join(', ')}`,
+    ]).join('\n');
   const copy = h('button', { class: 'btn small', type: 'button' }, icon('copy', 14), tr("Copy"));
   const copyError = h('div', { class: 'field-label', role: 'alert', hidden: true, style: { color: 'var(--danger)' } },
     tr("Could not copy to the clipboard. Try again, or select and copy the report text manually."));
@@ -322,10 +368,29 @@ export async function massPropertiesDialog(app: App) {
     wide: true,
     body: [
       h('table', { class: 'table' }, h('tbody', {}, rows.map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', { class: 'num' }, v))))),
-      h('div', { class: 'field-label' }, `Moments of inertia about the center of mass, aligned with the part axes (${u.mass}·${L}²)`),
-      h('table', { class: 'table' }, h('tbody', {},
-        [0, 1, 2].map((r) => h('tr', {}, [0, 1, 2].map((c) => h('td', { class: 'num' }, `I${'xyz'[r]}${'xyz'[c]} = ${t(r * 3 + c)}`)))))),
-      h('div', { class: 'field-label' }, `Principal moments: ${principal.map((x) => fmt(x, 3)).join(', ')}`),
+      ...(isAssembly ? [
+        h('div', { class: 'field-label' }, tr("Visible components only; quantities include each occurrence's configuration.")),
+        compsWithMass.length
+          ? h('table', { class: 'table' },
+            h('thead', {}, h('tr', {},
+              h('th', {}, tr("Component")), h('th', {}, tr("Configuration")), h('th', {}, tr("Material")),
+              h('th', { class: 'num' }, tr("Volume")), h('th', { class: 'num' }, tr("Mass")))),
+            h('tbody', {}, compsWithMass.map((c) => {
+              const config = c.component?.configuration ? c.component.part.configurations?.find((cfg) => cfg.id === c.component?.configuration)?.name : null;
+              return h('tr', {},
+                h('td', {}, c.component?.name ?? c.id),
+                h('td', {}, config ?? tr("Base")),
+                h('td', {}, `${c.component?.part.material?.name ?? tr("Not specified")} · ${c.density} kg/m³`),
+                h('td', { class: 'num' }, `${fmt(c.volume / s ** 3)} ${L}³`),
+                h('td', { class: 'num' }, `${fmt(c.mass)} ${u.mass}`));
+            })))
+          : h('p', { class: 'field-label' }, tr("No visible solid components.")),
+      ] : [
+        h('div', { class: 'field-label' }, `Moments of inertia about the center of mass, aligned with the part axes (${u.mass}·${L}²)`),
+        h('table', { class: 'table' }, h('tbody', {},
+          [0, 1, 2].map((r) => h('tr', {}, [0, 1, 2].map((c) => h('td', { class: 'num' }, `I${'xyz'[r]}${'xyz'[c]} = ${t(r * 3 + c)}`)))))),
+        h('div', { class: 'field-label' }, `Principal moments: ${principal.map((x) => fmt(x, 3)).join(', ')}`),
+      ]),
       copy, copyError,
     ],
     buttons: [{ label: tr("Close"), value: 'ok', primary: true }],

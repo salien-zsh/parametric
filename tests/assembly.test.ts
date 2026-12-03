@@ -200,6 +200,25 @@ describe('assembly regeneration', () => {
     expect(result.bbox!.max[0]).toBeCloseTo(10, 6);
   });
 
+  it('reports volume, area and centroid for each placed component', async () => {
+    const builder = new ModelBuilder();
+    const features = req([sketch('s1', rect(0, 0, 10, 10)), extrude('e1', 's1', 10)]).features;
+    await builder.build({
+      features: [],
+      upTo: 0,
+      blobs: {},
+      quality: 0,
+      components: [
+        { id: 'c1', name: 'A', features, upTo: features.length, blobs: {}, transform: { position: [0, 0, 0], rotation: [0, 0, 0] }, visible: true },
+        { id: 'c2', name: 'B', features, upTo: features.length, blobs: {}, transform: { position: [20, 0, 0], rotation: [0, 0, 0] }, visible: true },
+      ],
+    });
+    expect(builder.componentMassProperties()).toEqual([
+      { id: 'c1', volume: expect.closeTo(1000, 4), area: expect.closeTo(600, 4), center: [expect.closeTo(5, 4), expect.closeTo(5, 4), expect.closeTo(5, 4)] },
+      { id: 'c2', volume: expect.closeTo(1000, 4), area: expect.closeTo(600, 4), center: [expect.closeTo(25, 4), expect.closeTo(5, 4), expect.closeTo(5, 4)] },
+    ]);
+  });
+
   it('finds real B-Rep intersections between components', async () => {
     const builder = new ModelBuilder();
     const features = req([sketch('s1', rect(0, 0, 10, 10)), extrude('e1', 's1', 10)]).features;

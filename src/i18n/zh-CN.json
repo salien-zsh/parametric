@@ -115,7 +115,7 @@
   "Cast Iron": "铸铁",
   "Center": "圆心",
   "Center Rectangle": "中心矩形",
-  "Center of mass": "圆心质量",
+  "Center of mass": "质心",
   "Centerline": "中心线",
   "Centerpoint Arc": "圆心圆弧",
   "Chamfer": "倒角",
@@ -1013,7 +1013,7 @@
   "Stopped: another part was opened.": "已停止：打开了另一个零件。",
   "Straight Slot": "直槽",
   "Suppress": "压缩",
-  "Surface area": "曲面面积",
+  "Surface area": "表面积",
   "Sweep": "扫掠",
   "Sweep a profile along a path to remove material.": "沿路径扫掠轮廓以去除材料。",
   "Sweep a profile along a path.": "沿路径扫掠轮廓。",
@@ -2569,5 +2569,9 @@
   "{0} interference(s), total overlap {1}.": "{0} 处干涉，总重叠体积 {1}。",
   "Select marks both components; Isolate hides everything else.": "选择会同时选中两个零件；隔离会隐藏其他零部件。",
   "Recheck": "重新检查",
-  "Select": "选择"
+  "Select": "选择",
+  "Mass": "质量",
+  "Visible components only; quantities include each occurrence's configuration.": "仅统计可见零部件；数量包含各实例所选配置。",
+  "No visible solid components.": "没有可见实体零部件。",
+  "Visible components:": "可见零部件："
 }

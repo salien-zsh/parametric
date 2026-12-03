@@ -10,7 +10,7 @@
 import type { SolidWorksImport } from '../formats/sldprt';
 import type { Id } from '../model/types';
 import type {
-  BuildRequest, BuildResult, InterferenceHit, MassProperties, MeasureResult, MeasureTarget, ProjectionRequest, ProjectionResult, WorkerRequest, WorkerResponse,
+  BuildRequest, BuildResult, ComponentMass, InterferenceHit, MassProperties, MeasureResult, MeasureTarget, ProjectionRequest, ProjectionResult, WorkerRequest, WorkerResponse,
 } from './protocol';
 import { getLang, tr } from '../i18n';
 
@@ -208,6 +208,10 @@ export class KernelClient {
 
   checkInterference(): Promise<InterferenceHit[]> {
     return this.call({ type: 'interference' });
+  }
+
+  componentMassProperties(): Promise<ComponentMass[]> {
+    return this.call({ type: 'componentMass' });
   }
 
   exportFile(format: 'step' | 'stl', quality = 1): Promise<Uint8Array> {

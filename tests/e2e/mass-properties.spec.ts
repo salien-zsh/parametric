@@ -53,6 +53,42 @@ for (const change of ['edit', 'new document'] as const) test(`mass properties fi
   expect(errors).toEqual([]);
 });
 
+test('assembly mass properties list each component and weight mixed materials', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(async () => {
+    const app = (window as unknown as { __parametric: import('../../src/app/app').App }).__parametric;
+    app.newAssembly('Nightstand');
+    const now = Date.now();
+    const part = (name: string, density: number | null) => ({
+      format: 'parametric-part', version: 1, kind: 'part', name, units: 'MMGS', decimals: 2,
+      material: density === null ? null : { name: 'Heavy', density }, color: '#b8c4d2',
+      variables: [], rollback: null, blobs: {}, components: [], nextId: 3, created: now, modified: now,
+      features: [{ id: 's1', name: 'Sketch1', type: 'sketch', plane: { kind: 'base', plane: 'front' }, constraints: [], entities: [
+        { id: 'p1', t: 'point', x: 0, y: 0 }, { id: 'p2', t: 'point', x: 10, y: 0 }, { id: 'p3', t: 'point', x: 10, y: 10 }, { id: 'p4', t: 'point', x: 0, y: 10 },
+        { id: 'l1', t: 'line', a: 'p1', b: 'p2' }, { id: 'l2', t: 'line', a: 'p2', b: 'p3' }, { id: 'l3', t: 'line', a: 'p3', b: 'p4' }, { id: 'l4', t: 'line', a: 'p4', b: 'p1' }] },
+      { id: 'e1', name: 'Extrude1', type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: 10, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null }],
+    });
+    app.store.change('Insert', (doc) => { doc.components = [
+      { id: 'c1', name: 'A', part: part('A', 2000) as never, transform: { position: [0, 0, 0], rotation: [0, 0, 0] }, visible: true },
+      { id: 'c2', name: 'B', part: part('B', null) as never, transform: { position: [20, 0, 0], rotation: [0, 0, 0] }, visible: true },
+    ]; });
+    await app.whenBuilt();
+    app.commands.run('massProperties');
+  });
+  const dialog = page.getByRole('dialog', { name: 'Mass Properties' });
+  await expect(dialog).toContainText('3.00 g');
+  await expect(dialog).toContainText('2000.00 mm³');
+  await expect(dialog).toContainText('11.67');
+  await expect(dialog.getByRole('columnheader', { name: 'Component' })).toBeVisible();
+  const rows = dialog.locator('table.table').last().locator('tbody tr');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('A');
+  await expect(rows.nth(0)).toContainText('2.00 g');
+  await expect(rows.nth(1)).toContainText('B');
+  await expect(rows.nth(1)).toContainText('1.00 g');
+  expect(errors).toEqual([]);
+});
+
 for (const density of [-1000, 0]) test(`loaded density ${density} does not produce nonpositive mass`, async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
