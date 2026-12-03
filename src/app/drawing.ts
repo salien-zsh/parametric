@@ -6,7 +6,7 @@ import type { ProjectionResult } from '../kernel/protocol';
 import type { DrawingAngleLine, DrawingAnchor, DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, EdgeRef, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
-import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, dimensionAngleDegrees, dimensionPreviewItems, drawingFontFamily, projectedSize, resolveDrawingStyle, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
+import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, calloutPreviewItems, datumPreviewItems, dimensionAngleDegrees, dimensionPreviewItems, drawingFontFamily, framePreviewItems, projectedSize, resolveDrawingStyle, roughnessPreviewItems, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
 import { cross, dot, normalize, toWorld } from '../math/vec';
 import { THREAD_PRESETS } from '../model/features';
 import { componentInstanceCount } from '../model/assembly';
@@ -824,7 +824,54 @@ export class DrawingWorkspace {
     return null;
   }
 
-  /** Updates the snap highlight and the dimension rubber band on pointer motion. */
+  /** What an annotation tool would snap to under the pointer. */
+  private annotationHitAt(x: number, y: number): typeof this.hoverHit {
+    const d = this.doc;
+    if (!d) return null;
+    const id = this.viewAt(x, y);
+    if (!id) return null;
+    const view = d.views.find((q) => q.id === id);
+    const pr = this.cache.get(id)?.result;
+    if (!view || !pr?.bounds) return null;
+    const s = this.effectiveScale(view);
+    const [bx0, by0, bx1, by1] = pr.bounds;
+    const local: [number, number] = [(x - view.x) / s + (bx0 + bx1) / 2, (y - view.y) / s + (by0 + by1) / 2];
+    const zoom = this.zoom;
+    if (this.centerTool === 'mark' || this.centerTool === 'circular') {
+      let best: { x: number; y: number; r: number } | null = null;
+      let bestD = Infinity;
+      for (const c of this.projectedCircles(view)) {
+        const dd = Math.abs(Math.hypot(local[0] - c.x, local[1] - c.y) - c.r) * s * zoom;
+        if (dd < bestD) { bestD = dd; best = c; }
+      }
+      return best && bestD <= 8 ? { kind: 'circle', view: id, center: [best.x, best.y], radius: best.r } : null;
+    }
+    let endpoint: [number, number] | null = null;
+    let endpointD = Infinity;
+    for (const p of projectionEndpoints(pr)) {
+      const d2 = Math.hypot((p[0] - local[0]) * s, (p[1] - local[1]) * s) * zoom;
+      if (d2 < endpointD) { endpointD = d2; endpoint = p; }
+    }
+    if (endpoint && endpointD <= 8) return { kind: 'endpoint', view: id, p: endpoint };
+    // Callouts deliberately stay on the projected vertices.
+    if (this.calloutActive) return null;
+    const edge = projectionEdgeNearest(pr, local);
+    return edge && edge.d * s * zoom <= 7 ? { kind: 'edge', view: id, a: edge.a, b: edge.b, p: edge.hit } : null;
+  }
+
+  private get annotationActive() {
+    return this.calloutActive || this.roughnessActive || this.datumActive || this.frameActive || this.centerActive;
+  }
+
+  /** Updates the snap marker and ghost annotation while a symbol tool is active. */
+  private updateAnnotationHover(clientX: number, clientY: number) {
+    const [x, y] = this.toSheet(clientX, clientY);
+    this.hoverAt = [x, y];
+    this.hoverHit = this.annotationHitAt(x, y);
+    this.drawHints();
+  }
+
+
   private updateDimensionHover(clientX: number, clientY: number) {
     const [x, y] = this.toSheet(clientX, clientY);
     this.hoverAt = [x, y];
@@ -842,7 +889,11 @@ export class DrawingWorkspace {
     const d = this.doc;
     if (!d || !this.hintLayer) return;
     if (!this.dimActive) {
-      if (this.calloutActive || this.roughnessActive || this.datumActive || this.frameActive || this.centerActive || this.pendingView || this.detailPick) {
+      if (this.annotationActive) {
+        this.drawAnnotationHints();
+        return;
+      }
+      if (this.pendingView || this.detailPick) {
         this.hintLayer.innerHTML = '';
         return;
       }
@@ -991,7 +1042,72 @@ export class DrawingWorkspace {
     this.paintHints(items, style);
   }
 
-  /** Paints the hint overlay with the accent ink, keeping markers screen-sized. */
+  /** Snap marker plus a ghost of the annotation the next click will add. */
+  private drawAnnotationHints() {
+    const d = this.doc;
+    if (!d) return;
+    const style = resolveDrawingStyle(d.style);
+    const px = this.px();
+    const items: Item[] = [];
+    const marker = (p: [number, number], square = false) => {
+      if (square) items.push({ t: 'rect', x: p[0] - 2.4 * px, y: p[1] - 2.4 * px, w: 4.8 * px, h: 4.8 * px, sw: 1.4 * px });
+      else items.push({ t: 'circle', x: p[0], y: p[1], r: 2.2 * px, sw: 1.4 * px });
+      items.push({ t: 'line', x1: p[0] - 4 * px, y1: p[1], x2: p[0] + 4 * px, y2: p[1], w: 1 * px });
+      items.push({ t: 'line', x1: p[0], y1: p[1] - 4 * px, x2: p[0], y2: p[1] + 4 * px, w: 1 * px });
+    };
+    const label = (p: [number, number], text: string) => {
+      items.push({ t: 'text', s: text, x: p[0] + 9 * px, y: p[1] - 8 * px, size: 10 * px });
+    };
+    const view = this.hoverHit ? d.views.find((v) => v.id === this.hoverHit!.view) : null;
+    const hover = this.hoverHit;
+    let at: [number, number] | null = null;
+    if (view && hover) {
+      if (hover.kind === 'endpoint' && hover.p) {
+        at = this.sheetPoint(view, hover.p);
+        if (at) { marker(at, true); label(at, tr("Endpoint")); }
+      } else if (hover.kind === 'edge' && hover.a && hover.b) {
+        const a = this.sheetPoint(view, hover.a);
+        const b = this.sheetPoint(view, hover.b);
+        if (a && b) {
+          items.push({ t: 'line', x1: a[0], y1: a[1], x2: b[0], y2: b[1], w: 2.2 * px });
+          label(a, tr("Edge"));
+        }
+        at = hover.p ? this.sheetPoint(view, hover.p) : a;
+      } else if (hover.kind === 'circle' && hover.center) {
+        const c = this.sheetPoint(view, hover.center);
+        if (c) {
+          items.push({ t: 'circle', x: c[0], y: c[1], r: (hover.radius ?? 0) * this.effectiveScale(view), sw: 2.2 * px });
+          label(c, tr("Circular edge"));
+          at = c;
+        }
+      }
+    }
+    // The two-point centrelines keep their first point and show the span.
+    if (this.centerActive && this.centerFirst) {
+      const firstView = d.views.find((v) => v.id === this.centerFirst!.view);
+      const first = firstView ? this.sheetPoint(firstView, this.centerFirst.p) : null;
+      if (first) marker(first, true);
+      if (first && at && hover?.p) {
+        items.push({ t: 'line', x1: first[0], y1: first[1], x2: at[0], y2: at[1], w: 1 * px, dash: [4 * px, 2 * px] });
+      }
+    }
+    if (at) {
+      if (this.calloutActive) items.push(...calloutPreviewItems(at, tr("POS 0.2 A"), style));
+      else if (this.roughnessActive) items.push(...roughnessPreviewItems(at, 10, style));
+      else if (this.datumActive) items.push(...datumPreviewItems(at, 12, this.nextDatumLabel(), style));
+      else if (this.frameActive) items.push(...framePreviewItems(at, 14, style));
+      else if (this.centerActive && (this.centerTool === 'mark' || this.centerTool === 'circular') && hover?.radius) {
+        const arm = this.centerTool === 'circular'
+          ? hover.radius * this.effectiveScale(view!) * 1.2 + 4
+          : Math.max(2.5, hover.radius * this.effectiveScale(view!) + 2);
+        items.push({ t: 'line', x1: at[0] - arm, y1: at[1], x2: at[0] + arm, y2: at[1], w: Math.max(style.lineWidth, 0.18), dash: [5, 1.5, 1.5, 1.5] });
+        items.push({ t: 'line', x1: at[0], y1: at[1] - arm, x2: at[0], y2: at[1] + arm, w: Math.max(style.lineWidth, 0.18), dash: [5, 1.5, 1.5, 1.5] });
+      }
+    }
+    this.paintHints(items, style);
+  }
+
+
   private paintHints(items: Item[], style: ReturnType<typeof resolveDrawingStyle>) {
     const ink = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#0a84ff';
     this.hintLayer.innerHTML = toSvg(items, this.sheetW, this.sheetH, { background: 'transparent', ink, font: drawingFontFamily(style.font) });
@@ -1581,6 +1697,8 @@ export class DrawingWorkspace {
     this.app.setStatus(this.calloutTool
       ? tr("Callout: click a point in a view to attach a tolerance frame (Esc to finish).")
       : this.defaultDrawingStatus());
+    this.hoverHit = null;
+    this.drawHints();
     this.el.focus({ preventScroll: true });
   }
 
@@ -1637,6 +1755,8 @@ export class DrawingWorkspace {
     this.app.setStatus(this.roughnessTool
       ? tr("Surface roughness: click a point on the projected geometry (Esc to finish).")
       : this.defaultDrawingStatus());
+    this.hoverHit = null;
+    this.drawHints();
     this.el.focus({ preventScroll: true });
   }
 
@@ -1693,11 +1813,25 @@ export class DrawingWorkspace {
     this.app.setStatus(this.datumTool
       ? tr("Datum: click a point on the projected geometry (Esc to finish).")
       : this.defaultDrawingStatus());
+    this.hoverHit = null;
+    this.drawHints();
     this.el.focus({ preventScroll: true });
   }
 
   private get datumActive() {
     return this.datumTool;
+  }
+
+  /** The first unused datum letter, used by both the preview and the placed symbol. */
+  private nextDatumLabel(): string {
+    const letters = new Set((this.doc?.datums ?? []).map((q) => q.label));
+    for (let code = 65; code <= 90; code++) {
+      const label = String.fromCharCode(code);
+      if (!letters.has(label)) return label;
+    }
+    let i = 1;
+    while (letters.has(`A${i}`)) i++;
+    return `A${i}`;
   }
 
   /** Adds a datum triangle and lettered box led from the picked edge. */
@@ -1709,16 +1843,7 @@ export class DrawingWorkspace {
     let n = existing.length + 1;
     const used = new Set(existing.map((q) => q.id));
     while (used.has(`datum${n}`)) n++;
-    const letters = new Set(existing.map((q) => q.label));
-    let label = '';
-    for (let code = 65; code <= 90; code++) {
-      if (!letters.has(String.fromCharCode(code))) { label = String.fromCharCode(code); break; }
-    }
-    if (!label) {
-      let i = 1;
-      while (letters.has(`A${i}`)) i++;
-      label = `A${i}`;
-    }
+    const label = this.nextDatumLabel();
     this.browserFocus = 'symbols';
     this.update((doc) => {
       doc.datums = [...(doc.datums ?? []), {
@@ -1746,6 +1871,8 @@ export class DrawingWorkspace {
     this.app.setStatus(this.frameTool
       ? tr("Feature control frame: click a point on the projected geometry (Esc to finish).")
       : this.defaultDrawingStatus());
+    this.hoverHit = null;
+    this.drawHints();
     this.el.focus({ preventScroll: true });
   }
 
@@ -1798,6 +1925,8 @@ export class DrawingWorkspace {
       this.centerFirst = null;
       this.centerSecond = null;
       this.el.style.cursor = '';
+      this.hoverHit = null;
+      this.drawHints();
       this.app.setStatus(this.defaultDrawingStatus());
       return;
     }
@@ -1822,6 +1951,8 @@ export class DrawingWorkspace {
         : kind === 'symmetry'
           ? tr("Symmetry centreline: click two points on one edge, then a point on the parallel edge.")
           : tr("Centreline: click two points on the geometry (Esc to finish)."));
+    this.hoverHit = null;
+    this.drawHints();
     this.el.focus({ preventScroll: true });
   }
 
@@ -2154,6 +2285,7 @@ export class DrawingWorkspace {
         return;
       }
       if (!drag && this.dimActive) { this.updateDimensionHover(e.clientX, e.clientY); return; }
+      if (!drag && this.annotationActive) { this.updateAnnotationHover(e.clientX, e.clientY); return; }
       if (!drag && !this.dimActive) { this.updateDimensionLineHover(e.clientX, e.clientY); return; }
       if (!drag) return;
       const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;

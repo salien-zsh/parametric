@@ -581,6 +581,34 @@ function featureFrame(
     });
   });
 }
+/** Ghost of a callout at the point a click will attach it to. */
+export function calloutPreviewItems(at: [number, number], text: string, style: ResolvedDrawingStyle): Item[] {
+  const items: Item[] = [];
+  calloutBox(items, at, text, style);
+  return items;
+}
+
+/** Ghost of a surface-roughness symbol, matching the one a click adds. */
+export function roughnessPreviewItems(at: [number, number], offset: number, style: ResolvedDrawingStyle): Item[] {
+  const items: Item[] = [];
+  surfaceFinish(items, at, offset, 'material', 'Ra', 3.2, 'mm', style);
+  return items;
+}
+
+/** Ghost of a datum feature symbol, matching the one a click adds. */
+export function datumPreviewItems(at: [number, number], offset: number, label: string, style: ResolvedDrawingStyle): Item[] {
+  const items: Item[] = [];
+  datumSymbol(items, at, offset, label, style);
+  return items;
+}
+
+/** Ghost of a feature-control frame, matching the one a click adds. */
+export function framePreviewItems(at: [number, number], offset: number, style: ResolvedDrawingStyle): Item[] {
+  const items: Item[] = [];
+  featureFrame(items, at, offset, { symbol: 'position', tolerance: 0.2, diameter: true, datum: 'A' }, String, style);
+  return items;
+}
+
 function gdtIcon(items: Item[], kind: DrawingGdtSymbol, cx: number, cy: number) {
   const w = 0.3;
   const line = (x1: number, y1: number, x2: number, y2: number) => items.push({ t: 'line', x1, y1, x2, y2, w });
