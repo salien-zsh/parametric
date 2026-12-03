@@ -3,7 +3,7 @@
 // added and removed; the sheet exports to PDF and SVG.
 
 import type { ProjectionResult } from '../kernel/protocol';
-import type { DrawingDoc, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
+import type { DrawingDatumModifier, DrawingDoc, DrawingFeatureRow, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
 import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, buildSheet, projectedSize, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
@@ -1681,9 +1681,20 @@ export class DrawingPanel extends PropertyPanel {
     }
     let editor: HTMLElement | null = null;
     if (selected) {
-      const symbol = h('select', { class: 'input', 'aria-label': tr("Geometric characteristic") }) as HTMLSelectElement;
-      for (const [key, label] of labels) symbol.append(h('option', { value: key }, label));
-      symbol.value = selected.symbol;
+      const modifierOptions: [DrawingGdtModifier | '', string][] = [
+        ['', tr("None")], ['maximum', tr("Maximum material requirement")],
+        ['minimum', tr("Least material requirement")], ['protrusion', tr("Projected tolerance zone")],
+      ];
+      const datumModifierOptions: [DrawingDatumModifier | '', string][] = [
+        ['', tr("None")], ['maximum', tr("Maximum material requirement")], ['minimum', tr("Least material requirement")],
+      ];
+      const makeSelect = (aria: string, options: [string, string][], value: string) => {
+        const el = h('select', { class: 'input', 'aria-label': aria }) as HTMLSelectElement;
+        for (const [key, label] of options) el.append(h('option', { value: key }, label));
+        el.value = value;
+        return el;
+      };
+      const symbol = makeSelect(tr("Geometric characteristic"), labels, selected.symbol);
       const tolerance = h('input', {
         class: 'input', type: 'number', step: '0.01', min: '0.001',
         value: formatNumber(selected.tolerance / u.scale, Math.max(app.store.doc.decimals, 2)),
@@ -1691,7 +1702,9 @@ export class DrawingPanel extends PropertyPanel {
       }) as HTMLInputElement;
       const diameter = h('input', { type: 'checkbox' }) as HTMLInputElement;
       diameter.checked = !!selected.diameter;
+      const modifier = makeSelect(tr("Material condition"), modifierOptions, selected.modifier ?? '');
       const datum = h('input', { class: 'input', maxlength: '11', value: selected.datum ?? '', 'aria-label': tr("Datum references") }) as HTMLInputElement;
+      const datumModifier = makeSelect(tr("Datum modifier"), datumModifierOptions, selected.datumModifier ?? '');
       const offset = h('input', { class: 'input', type: 'number', step: '1', value: String(selected.offset), 'aria-label': tr("Leader length") }) as HTMLInputElement;
       const commit = () => {
         const value = Number(tolerance.value) * u.scale;
@@ -1706,22 +1719,90 @@ export class DrawingPanel extends PropertyPanel {
           target.symbol = symbol.value as DrawingGdtSymbol;
           target.tolerance = value;
           target.diameter = diameter.checked;
+          target.modifier = (modifier.value || undefined) as DrawingGdtModifier | undefined;
           target.datum = refs.join('|') || undefined;
+          target.datumModifier = (datumModifier.value || undefined) as DrawingDatumModifier | undefined;
           target.offset = leader;
         }, tr("Edit feature control frame"));
       };
       symbol.addEventListener('change', commit);
       tolerance.addEventListener('change', commit);
       diameter.addEventListener('change', commit);
+      modifier.addEventListener('change', commit);
       datum.addEventListener('change', commit);
+      datumModifier.addEventListener('change', commit);
       offset.addEventListener('change', commit);
+
+      const composite = h('input', { type: 'checkbox' }) as HTMLInputElement;
+      composite.checked = !!selected.rows?.length;
+      const setComposite = () => {
+        ws.update((doc) => {
+          const target = (doc.featureFrames ?? []).find((q) => q.id === selected.id);
+          if (!target) return;
+          if (!composite.checked) { target.rows = undefined; return; }
+          const row: DrawingFeatureRow = {
+            tolerance: 0.1, diameter: target.diameter, datum: target.datum, modifier: target.modifier,
+            datumModifier: target.datumModifier,
+          };
+          target.rows = [target.rows?.[0] ?? row];
+        }, tr("Composite feature control frame"));
+      };
+      composite.addEventListener('change', setComposite);
+
+      const extra = selected.rows?.[0];
+      let rowEditor: HTMLElement | null = null;
+      if (extra) {
+        const rowTolerance = h('input', {
+          class: 'input', type: 'number', step: '0.01', min: '0.001',
+          value: formatNumber(extra.tolerance / u.scale, Math.max(app.store.doc.decimals, 2)),
+          'aria-label': tr("Second row tolerance"),
+        }) as HTMLInputElement;
+        const rowDiameter = h('input', { type: 'checkbox' }) as HTMLInputElement;
+        rowDiameter.checked = !!extra.diameter;
+        const rowModifier = makeSelect(tr("Second row material condition"), modifierOptions, extra.modifier ?? '');
+        const rowDatum = h('input', { class: 'input', maxlength: '11', value: extra.datum ?? '', 'aria-label': tr("Second row datums") }) as HTMLInputElement;
+        const rowDatumModifier = makeSelect(tr("Second row datum modifier"), datumModifierOptions, extra.datumModifier ?? '');
+        const commitRow = () => {
+          const value = Number(rowTolerance.value) * u.scale;
+          if (!Number.isFinite(value) || value <= 0) { app.setStatus(tr("Enter a tolerance value greater than zero.")); return; }
+          const refs = rowDatum.value.split('|').map((s) => s.trim().toUpperCase()).filter(Boolean);
+          if (refs.some((s) => !/^[A-Z0-9]{1,3}$/.test(s))) { app.setStatus(tr("Use datum letters separated by |, e.g. A|B.")); return; }
+          ws.updateFromPanel((doc) => {
+            const target = (doc.featureFrames ?? []).find((q) => q.id === selected.id);
+            const row = target?.rows?.[0];
+            if (!row) return;
+            row.tolerance = value;
+            row.diameter = rowDiameter.checked;
+            row.modifier = (rowModifier.value || undefined) as DrawingGdtModifier | undefined;
+            row.datum = refs.join('|') || undefined;
+            row.datumModifier = (rowDatumModifier.value || undefined) as DrawingDatumModifier | undefined;
+          }, tr("Edit feature control frame"));
+        };
+        rowTolerance.addEventListener('change', commitRow);
+        rowDiameter.addEventListener('change', commitRow);
+        rowModifier.addEventListener('change', commitRow);
+        rowDatum.addEventListener('change', commitRow);
+        rowDatumModifier.addEventListener('change', commitRow);
+        rowEditor = h('div', { class: 'dimension-tolerance' },
+          h('div', { class: 'field-label' }, tr("Second row")),
+          h('div', {}, h('div', { class: 'field-label' }, `${tr("Second row tolerance")} (${u.length})`), rowTolerance),
+          h('label', { class: 'check' }, rowDiameter, h('span', {}, tr("Cylindrical tolerance zone"))),
+          h('div', {}, h('div', { class: 'field-label' }, tr("Material condition")), rowModifier),
+          h('div', {}, h('div', { class: 'field-label' }, tr("Second row datums")), rowDatum),
+          h('div', {}, h('div', { class: 'field-label' }, tr("Second row datum modifier")), rowDatumModifier));
+      }
+
       editor = h('div', { class: 'dimension-tolerance' },
         h('div', { class: 'field-label' }, tr("Feature control frame")),
         h('div', {}, h('div', { class: 'field-label' }, tr("Geometric characteristic")), symbol),
         h('div', {}, h('div', { class: 'field-label' }, `${tr("Tolerance value")} (${u.length})`), tolerance),
         h('label', { class: 'check' }, diameter, h('span', {}, tr("Cylindrical tolerance zone"))),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Material condition")), modifier),
         h('div', {}, h('div', { class: 'field-label' }, tr("Datum references")), datum),
-        h('div', {}, h('div', { class: 'field-label' }, tr("Leader length")), offset));
+        h('div', {}, h('div', { class: 'field-label' }, tr("Datum modifier")), datumModifier),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Leader length")), offset),
+        h('label', { class: 'check' }, composite, h('span', {}, tr("Composite frame (second row)"))),
+        ...(rowEditor ? [rowEditor] : []));
     }
     return section(tr("Feature Control Frame"), [add, list, ...(editor ? [editor] : [])]);
   }

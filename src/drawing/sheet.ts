@@ -4,7 +4,7 @@
 
 import type { ProjectionResult } from '../kernel/protocol';
 import { type Vec3, cross, normalize } from '../math/vec';
-import type { DrawingDoc, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingTolerance, DrawingView, DrawingViewKind, SheetSize } from '../model/types';
+import type { DrawingDatumModifier, DrawingDoc, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingTolerance, DrawingView, DrawingViewKind, SheetSize } from '../model/types';
 import { PdfPage, buildPdf, textWidth } from './pdf';
 import { tr } from '../i18n';
 
@@ -414,14 +414,76 @@ function datumSymbol(items: Item[], at: [number, number], offset: number, label:
   items.push({ t: 'text', s: label, x, y: y + 1.2, size: 3.4, bold: true, anchor: 'middle' });
 }
 
-interface FrameLike {
-  symbol: DrawingGdtSymbol;
+interface FrameRow {
   tolerance: number;
   diameter?: boolean;
   datum?: string;
+  modifier?: DrawingGdtModifier;
+  datumModifier?: DrawingDatumModifier;
 }
 
-/** The geometrical-characteristic glyph inside the first cell of the frame. */
+interface FrameLike extends FrameRow {
+  symbol: DrawingGdtSymbol;
+  rows?: FrameRow[];
+}
+
+/** A circled material-condition or projected-tolerance symbol. */
+function modifierMark(items: Item[], kind: DrawingGdtModifier | DrawingDatumModifier, cx: number, cy: number) {
+  const letter = kind === 'maximum' ? 'M' : kind === 'minimum' ? 'L' : 'P';
+  items.push({ t: 'circle', x: cx, y: cy, r: 2.1, sw: 0.2 });
+  items.push({ t: 'text', s: letter, x: cx, y: cy + 0.9, size: 2.3, bold: true, anchor: 'middle' });
+}
+
+/** A feature-control frame, optionally with a second toleranced row. */
+function featureFrame(
+  items: Item[],
+  at: [number, number],
+  offset: number,
+  f: FrameLike,
+  formatValue: (mm: number) => string,
+) {
+  const dist = Math.max(9, Math.abs(offset || 12));
+  const sign = offset < 0 ? -1 : 1;
+  const labelX = at[0] + sign * dist * 0.62;
+  const labelY = at[1] - sign * dist * 0.78;
+  const rows = [f, ...(f.rows ?? [])];
+  const h = 8;
+  const w1 = 10;
+  const maxDatums = Math.max(0, ...rows.map((row) => (row.datum ?? '').split('|').filter((s) => s.trim()).slice(0, 3).length));
+  const dw = rows.some((row) => row.datumModifier) ? 12 : 8;
+  const labels = rows.map((row) => `${row.diameter ? 'Ø' : ''}${formatValue(row.tolerance)}`);
+  const w2 = Math.max(16, ...labels.map((label, i) => textWidth(label, 2.5) + (rows[i].modifier ? 7 : 0) + 6));
+  const total = w1 + w2 + maxDatums * dw;
+  const boxH = h * rows.length;
+  const x = sign > 0 ? labelX : labelX - total;
+  const y = labelY - boxH / 2;
+  const edge: [number, number] = [sign > 0 ? x : x + total, labelY];
+  items.push({ t: 'line', x1: at[0], y1: at[1], x2: edge[0], y2: edge[1], w: 0.18 });
+  items.push({ t: 'circle', x: at[0], y: at[1], r: 0.35, sw: 0.18 });
+  items.push({ t: 'rect', x, y, w: total, h: boxH, sw: 0.25 });
+  items.push({ t: 'line', x1: x + w1, y1: y, x2: x + w1, y2: y + boxH, w: 0.25 });
+  gdtIcon(items, f.symbol, x + w1 / 2, y + boxH / 2);
+  rows.forEach((row, i) => {
+    const top = y + i * h;
+    if (i) items.push({ t: 'line', x1: x + w1, y1: top, x2: x + total, y2: top, w: 0.25 });
+    items.push({ t: 'line', x1: x + w1 + w2, y1: top, x2: x + w1 + w2, y2: top + h, w: 0.25 });
+    for (let j = 1; j < maxDatums; j++) {
+      const dx = x + w1 + w2 + j * dw;
+      items.push({ t: 'line', x1: dx, y1: top, x2: dx, y2: top + h, w: 0.25 });
+    }
+    const cy = top + h / 2;
+    const tolX = x + w1 + w2 / 2;
+    const label = labels[i];
+    items.push({ t: 'text', s: label, x: tolX, y: cy + 1.4, size: 2.5, anchor: 'middle' });
+    if (row.modifier) modifierMark(items, row.modifier, tolX + textWidth(label, 2.5) / 2 + 2.8, cy);
+    const datums = (row.datum ?? '').split('|').map((s) => s.trim()).filter(Boolean).slice(0, 3);
+    datums.forEach((d, j) => {
+      const cx = x + w1 + w2 + j * dw + dw / 2;
+      items.push({ t: 'text', s: d, x: row.datumModifier ? cx - 1.6 : cx, y: cy + 1.5, size: 3.0, bold: true, anchor: 'middle' });
+      if (row.datumModifier) modifierMark(items, row.datumModifier, cx + 2.6, cy);
+    });
+  });
+}
 function gdtIcon(items: Item[], kind: DrawingGdtSymbol, cx: number, cy: number) {
   const w = 0.3;
   const line = (x1: number, y1: number, x2: number, y2: number) => items.push({ t: 'line', x1, y1, x2, y2, w });
@@ -461,43 +523,6 @@ function gdtIcon(items: Item[], kind: DrawingGdtSymbol, cx: number, cy: number) 
       items.push({ t: 'circle', x: cx, y: cy, r: 1.1, sw: w });
       break;
   }
-}
-
-/** A feature-control frame: characteristic, tolerance and up to three datum cells. */
-function featureFrame(
-  items: Item[],
-  at: [number, number],
-  offset: number,
-  f: FrameLike,
-  formatValue: (mm: number) => string,
-) {
-  const dist = Math.max(9, Math.abs(offset || 12));
-  const sign = offset < 0 ? -1 : 1;
-  const labelX = at[0] + sign * dist * 0.62;
-  const labelY = at[1] - sign * dist * 0.78;
-  const h = 8;
-  const tol = `${f.diameter ? 'Ø' : ''}${formatValue(f.tolerance)}`;
-  const w1 = 10;
-  const w2 = Math.max(16, textWidth(tol, 2.5) + 6);
-  const datums = (f.datum ?? '').split('|').map((s) => s.trim()).filter(Boolean).slice(0, 3);
-  const total = w1 + w2 + datums.length * 8;
-  const x = sign > 0 ? labelX : labelX - total;
-  const y = labelY - h / 2;
-  const edge: [number, number] = [sign > 0 ? x : x + total, labelY];
-  items.push({ t: 'line', x1: at[0], y1: at[1], x2: edge[0], y2: edge[1], w: 0.18 });
-  items.push({ t: 'circle', x: at[0], y: at[1], r: 0.35, sw: 0.18 });
-  items.push({ t: 'rect', x, y, w: total, h, sw: 0.25 });
-  items.push({ t: 'line', x1: x + w1, y1: y, x2: x + w1, y2: y + h, w: 0.25 });
-  items.push({ t: 'line', x1: x + w1 + w2, y1: y, x2: x + w1 + w2, y2: y + h, w: 0.25 });
-  for (let i = 1; i < datums.length; i++) {
-    const dx = x + w1 + w2 + i * 8;
-    items.push({ t: 'line', x1: dx, y1: y, x2: dx, y2: y + h, w: 0.25 });
-  }
-  gdtIcon(items, f.symbol, x + w1 / 2, y + h / 2);
-  items.push({ t: 'text', s: tol, x: x + w1 + w2 / 2, y: y + 5.4, size: 2.5, anchor: 'middle' });
-  datums.forEach((d, i) => {
-    items.push({ t: 'text', s: d, x: x + w1 + w2 + i * 8 + 4, y: y + 5.5, size: 3.0, bold: true, anchor: 'middle' });
-  });
 }
 
 /** Text after a dimension value: fit class and upper/lower deviations. */

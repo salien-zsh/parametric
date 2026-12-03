@@ -537,6 +537,11 @@ describe('drawing file validation', () => {
     { featureFrames: [{ id: 'f1', view: 'v1', p: [0, 0], offset: 10, symbol: 'profile', tolerance: 0.2 }] },
     { featureFrames: [{ id: 'f1', view: 'v1', p: [0, 0], offset: 10, symbol: 'flatness', tolerance: 0 }] },
     { featureFrames: [{ id: 'f1', view: 'v1', p: [0, 0], offset: 10, symbol: 'position', tolerance: 0.2, datum: 'A|bbb' }] },
+    { featureFrames: [{ id: 'f1', view: 'v1', p: [0, 0], offset: 10, symbol: 'position', tolerance: 0.2, modifier: 'mmc' }] },
+    { featureFrames: [{ id: 'f1', view: 'v1', p: [0, 0], offset: 10, symbol: 'position', tolerance: 0.2, datumModifier: 'protrusion' }] },
+    { featureFrames: [{ id: 'f1', view: 'v1', p: [0, 0], offset: 10, symbol: 'position', tolerance: 0.2, rows: [] }] },
+    { featureFrames: [{ id: 'f1', view: 'v1', p: [0, 0], offset: 10, symbol: 'position', tolerance: 0.2, rows: [{ tolerance: 0.1 }, { tolerance: 0.1 }, { tolerance: 0.1 }] }] },
+    { featureFrames: [{ id: 'f1', view: 'v1', p: [0, 0], offset: 10, symbol: 'position', tolerance: 0.2, rows: [{ tolerance: 0 }] }] },
   ])('rejects damaged drawing data %j before opening', (broken) => {
     expect(() => parseDocument(JSON.stringify({ ...newDocument(), drawing: { ...drawing, ...broken } }))).toThrow(/damaged.*drawing/);
   });
@@ -556,7 +561,7 @@ describe('drawing file validation', () => {
     const gdt = {
       ...drawing,
       datums: [{ id: 'a1', view: 'v1', p: [0, 0], offset: 12, label: 'B' }],
-      featureFrames: [{ id: 'f1', view: 'v1', p: [10, 0], offset: 14, symbol: 'position', tolerance: 0.2, diameter: true, datum: 'A|C' }],
+      featureFrames: [{ id: 'f1', view: 'v1', p: [10, 0], offset: 14, symbol: 'position', tolerance: 0.2, diameter: true, datum: 'A|C', modifier: 'maximum', datumModifier: 'maximum', rows: [{ tolerance: 0.1, datum: 'A|C', datumModifier: 'maximum' }] }],
     };
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: gdt })).drawing).toEqual(gdt);
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: { ...drawing, views: [] } })).drawing?.views).toEqual([]);

@@ -6,10 +6,23 @@ const dimensionKinds = new Set(['aligned', 'horizontal', 'vertical', 'diameter',
 const roughnessSymbols = new Set(['basic', 'material', 'prohibited']);
 const roughnessParameters = new Set(['Ra', 'Rz']);
 const gdtSymbols = new Set(['straightness', 'flatness', 'circularity', 'cylindricity', 'perpendicularity', 'parallelism', 'position', 'concentricity']);
+const gdtModifiers = new Set(['maximum', 'minimum', 'protrusion']);
+const datumModifiers = new Set(['maximum', 'minimum']);
 const kinds = new Set(['front', 'back', 'left', 'right', 'top', 'bottom', 'isometric', 'section', 'detail', 'auxiliary']);
 const axes = new Set(['x', 'y', 'z']);
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** One toleranced row: size, optional Ø, modifiers and valid datum references. */
+function validFeatureRow(row: Record<string, unknown>): boolean {
+  if (!finite(row.tolerance) || row.tolerance <= 0) return false;
+  if (row.diameter != null && typeof row.diameter !== 'boolean') return false;
+  if (row.modifier != null && !gdtModifiers.has(row.modifier as string)) return false;
+  if (row.datumModifier != null && !datumModifiers.has(row.datumModifier as string)) return false;
+  if (row.datum != null && (typeof row.datum !== 'string' || row.datum.length > 12
+    || row.datum.split('|').some((s) => !/^[A-Z0-9]{1,3}$/.test(s.trim())))) return false;
+  return true;
+}
 
 /** Check the sheet and every view before a file can replace the open document. */
 export function validDrawing(value: unknown, nested = false): value is DrawingDoc {
@@ -51,10 +64,12 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
     for (const f of value.featureFrames) {
       if (!object(f) || typeof f.id !== 'string' || !f.id || typeof f.view !== 'string' || !f.view) return false;
       if (!Array.isArray(f.p) || f.p.length !== 2 || !f.p.every(finite)) return false;
-      if (!finite(f.offset) || !gdtSymbols.has(f.symbol as string) || !finite(f.tolerance) || f.tolerance <= 0) return false;
-      if (f.diameter != null && typeof f.diameter !== 'boolean') return false;
-      if (f.datum != null && (typeof f.datum !== 'string' || f.datum.length > 12
-        || f.datum.split('|').some((s) => !/^[A-Z0-9]{1,3}$/.test(s.trim())))) return false;
+      if (!finite(f.offset) || !gdtSymbols.has(f.symbol as string)) return false;
+      if (!validFeatureRow(f)) return false;
+      if (f.rows != null) {
+        if (!Array.isArray(f.rows) || !f.rows.length || f.rows.length > 2) return false;
+        if (!f.rows.every((row) => object(row) && validFeatureRow(row))) return false;
+      }
     }
   }
   if (value.dimensions != null) {

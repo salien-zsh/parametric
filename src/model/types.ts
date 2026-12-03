@@ -1024,8 +1024,28 @@ export interface DrawingDatum {
   label: string;
 }
 
+/** Material-condition and tolerance-zone modifiers allowed after a tolerance. */
+export type DrawingGdtModifier = 'maximum' | 'minimum' | 'protrusion';
+
+/** Datum references only take a maximum- or least-material modifier. */
+export type DrawingDatumModifier = 'maximum' | 'minimum';
+
+/** One toleranced row of a feature-control frame. */
+export interface DrawingFeatureRow {
+  /** Tolerance zone size in model millimetres. */
+  tolerance: number;
+  /** Prefix the tolerance with Ø for a cylindrical zone. */
+  diameter?: boolean;
+  /** Modifier drawn in a circle after the tolerance, e.g. Ⓜ. */
+  modifier?: DrawingGdtModifier;
+  /** Datum references separated by "|", e.g. "A|B". */
+  datum?: string;
+  /** Modifier drawn after every datum letter in this row. */
+  datumModifier?: DrawingDatumModifier;
+}
+
 /** A GB/T 1182 feature-control frame led from a projected feature. */
-export interface DrawingFeatureControl {
+export interface DrawingFeatureControl extends DrawingFeatureRow {
   id: Id;
   view: Id;
   /** The point the leader points at, in the view's projection coordinates. */
@@ -1033,12 +1053,8 @@ export interface DrawingFeatureControl {
   /** Leader length in sheet millimetres; negative puts the frame below-left. */
   offset: number;
   symbol: DrawingGdtSymbol;
-  /** Tolerance zone size in model millimetres. */
-  tolerance: number;
-  /** Prefix the tolerance with Ø for a cylindrical zone. */
-  diameter?: boolean;
-  /** Datum references separated by "|", e.g. "A|B". */
-  datum?: string;
+  /** Additional rows share the symbol cell: a composite frame. */
+  rows?: DrawingFeatureRow[];
 }
 
 export interface DrawingView {

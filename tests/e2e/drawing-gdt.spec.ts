@@ -73,6 +73,24 @@ test('the Datum and Feature Control Frame tools annotate a GB drawing', async ({
   await page.getByLabel('Cylindrical tolerance zone').uncheck();
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.featureFrames![0].diameter)).toBe(false);
 
+  await page.getByLabel('Material condition').selectOption('maximum');
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.featureFrames![0].modifier)).toBe('maximum');
+  await page.getByLabel('Datum modifier').selectOption('maximum');
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.featureFrames![0].datumModifier)).toBe('maximum');
+
+  await page.getByLabel('Composite frame (second row)').check();
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.featureFrames![0].rows?.length)).toBe(1);
+  await page.getByLabel('Second row tolerance').fill('0.05');
+  await page.getByLabel('Second row tolerance').press('Tab');
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.featureFrames![0].rows![0].tolerance)).toBe(0.05);
+  await page.getByLabel('Second row material condition').selectOption('minimum');
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.featureFrames![0].rows![0].modifier)).toBe('minimum');
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
+    .toContain('0.05');
+
+  await page.getByLabel('Composite frame (second row)').uncheck();
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.featureFrames![0].rows)).toBeUndefined();
+
   await page.keyboard.press('Escape');
   expect(errors).toEqual([]);
 });

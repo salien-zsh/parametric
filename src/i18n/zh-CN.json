@@ -2674,5 +2674,17 @@
   "datum feature symbol gdt gb": "基准 形位公差 国标",
   "feature control frame geometric tolerance gdt gb": "形位公差框 几何公差 国标",
   "Datum Symbol": "基准符号",
-  "Position tolerance": "位置度"
+  "Position tolerance": "位置度",
+  "Maximum material requirement": "最大实体要求",
+  "Least material requirement": "最小实体要求",
+  "Projected tolerance zone": "延伸公差带",
+  "Material condition": "材料条件",
+  "Datum modifier": "基准附加符号",
+  "Composite frame (second row)": "复合公差框（第二行）",
+  "Composite feature control frame": "复合公差框",
+  "Second row": "第二行",
+  "Second row tolerance": "第二行公差",
+  "Second row datums": "第二行基准",
+  "Second row material condition": "第二行材料条件",
+  "Second row datum modifier": "第二行基准附加符号"
 }

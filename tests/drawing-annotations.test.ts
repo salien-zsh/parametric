@@ -266,6 +266,36 @@ describe('manual dimensions', () => {
     const items = buildSheet({ ...doc(), featureFrames: symbols }, new Map([['v1', projection]]), info()).items;
     expect(items.filter((it) => it.t === 'rect' && it.h === 8)).toHaveLength(8);
   });
+
+  it('circles material-condition modifiers after the tolerance and each datum', () => {
+    const framed: DrawingDoc = {
+      ...doc(),
+      featureFrames: [{
+        id: 'f1', view: 'v1', p: [0, 0], offset: 14, symbol: 'position', tolerance: 0.2,
+        diameter: true, modifier: 'maximum', datum: 'A', datumModifier: 'maximum',
+      }],
+    };
+    const items = buildSheet(framed, new Map([['v1', projection]]), info()).items;
+    const texts = items.filter((it) => it.t === 'text').map((it) => it.s);
+    // One circled M after the tolerance and one after datum A, each with an M inside.
+    expect(texts.filter((s) => s === 'M')).toHaveLength(2);
+    expect(items.some((it) => it.t === 'text' && it.s === 'A')).toBe(true);
+  });
+
+  it('stacks a second row under one shared symbol cell', () => {
+    const framed: DrawingDoc = {
+      ...doc(),
+      featureFrames: [{
+        id: 'f1', view: 'v1', p: [0, 0], offset: 14, symbol: 'position', tolerance: 0.2,
+        diameter: true, datum: 'A', rows: [{ tolerance: 0.1, datum: 'A', modifier: 'minimum' }],
+      }],
+    };
+    const items = buildSheet(framed, new Map([['v1', projection]]), info()).items;
+    expect(items.some((it) => it.t === 'rect' && it.h === 16)).toBe(true);
+    expect(items.filter((it) => it.t === 'text').map((it) => it.s)).toEqual(expect.arrayContaining(['L']));
+    // One position icon, not one per row.
+    expect(items.filter((it) => it.t === 'circle').length).toBeGreaterThanOrEqual(3);
+  });
 });
 
 describe('GB sheet frame', () => {
