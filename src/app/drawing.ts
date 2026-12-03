@@ -3,10 +3,10 @@
 // added and removed; the sheet exports to PDF and SVG.
 
 import type { ProjectionResult } from '../kernel/protocol';
-import type { DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
+import type { DrawingAngleLine, DrawingAnchor, DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, EdgeRef, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
-import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, buildSheet, dimensionPreviewItems, drawingFontFamily, projectedSize, resolveDrawingStyle, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
+import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, dimensionAngleDegrees, dimensionPreviewItems, drawingFontFamily, projectedSize, resolveDrawingStyle, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
 import { cross, dot, normalize, toWorld } from '../math/vec';
 import { THREAD_PRESETS } from '../model/features';
 import { componentInstanceCount } from '../model/assembly';
@@ -131,7 +131,37 @@ function projectionEdgeNearest(proj: ProjectionResult, p: [number, number]): { a
   return best;
 }
 
-type DimensionMode = 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius';
+/** Intersection of two view-local lines, or null when they are parallel. */
+function intersectLocal(
+  a1: [number, number], b1: [number, number], a2: [number, number], b2: [number, number],
+): [number, number] | null {
+  const d1x = b1[0] - a1[0], d1y = b1[1] - a1[1];
+  const d2x = b2[0] - a2[0], d2y = b2[1] - a2[1];
+  const den = d1x * d2y - d1y * d2x;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((a2[0] - a1[0]) * d2y - (a2[1] - a1[1]) * d2x) / den;
+  return [a1[0] + d1x * t, a1[1] + d1y * t];
+}
+
+type DimensionMode = 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius' | 'angular';
+
+/** The paper axes of a view: world points project to [dot(p,u), -dot(p,up)]. */
+function viewBasis(v: DrawingView, center: Vec3, face?: { type: string; normal?: Vec3; frame?: { x: Vec3 } } | null) {
+  const { dir, x } = viewRequest(v, center, face);
+  const u = normalize(x);
+  return { dir, u, up: cross(dir, u) };
+}
+
+function projectWorld(p: Vec3, basis: { u: Vec3; up: Vec3 }): [number, number] {
+  return [dot(p, basis.u), -dot(p, basis.up)];
+}
+
+/** Path parameter of the closest point on a straight projected edge. */
+function segmentT(a: [number, number], b: [number, number], p: [number, number]): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const len2 = dx * dx + dy * dy;
+  return len2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)) : 0;
+}
 
 function viewRequest(
   v: DrawingView,
@@ -186,11 +216,14 @@ export class DrawingWorkspace {
   private seriesFirst: { view: string; p: [number, number] } | null = null;
   private seriesPrev: { view: string; p: [number, number] } | null = null;
   private seriesRow = 0;
-  private dimFirst: { view: string; p: [number, number] } | null = null;
+  private dimFirst: { view: string; p: [number, number]; anchor: DrawingAnchor | null } | null = null;
   /** Diameter/radius tool: the circle picked by the first click. */
-  private dimCircle: { view: string; center: [number, number]; radius: number; scale: number } | null = null;
+  private dimCircle: { view: string; center: [number, number]; radius: number; scale: number; ref: EdgeRef } | null = null;
+  /** Angle tool: the first edge, then the second edge, then the arc position. */
+  private angleFirst: { view: string; line: DrawingAngleLine } | null = null;
+  private anglePending: { view: string; lines: [DrawingAngleLine, DrawingAngleLine] } | null = null;
   /** Linear dimension waiting for its third click: the dimension-line position. */
-  private dimPending: { view: string; a: [number, number]; b: [number, number] } | null = null;
+  private dimPending: { view: string; a: [number, number]; b: [number, number]; anchors?: [DrawingAnchor, DrawingAnchor] } | null = null;
   /** A view command waiting for the user to click where it should sit. */
   private pendingView: DrawingViewKind | null = null;
   /** Centreline tools: line/symmetry pick two or three points, mark/circular pick a circle. */
@@ -435,6 +468,7 @@ export class DrawingWorkspace {
       this.layoutPending = false;
       if (!d.views.length) { this.relayout(); return; }
     }
+    this.syncAssociativeDimensions();
     const version = this.app.buildVersion;
     // Detail views reuse their source view's projection: nothing to project.
     const need = d.views.filter((v) => {
@@ -653,7 +687,7 @@ export class DrawingWorkspace {
   private dimensionLine(dim: DrawingDimension): { p1: [number, number]; p2: [number, number]; q1: [number, number]; q2: [number, number]; kind: string } | null {
     const d = this.doc;
     const view = d?.views.find((v) => v.id === dim.view);
-    if (!view || dim.kind === 'diameter' || dim.kind === 'radius') return null;
+    if (!view || dim.kind === 'diameter' || dim.kind === 'radius' || dim.kind === 'angular' || dim.lines) return null;
     const p1 = this.sheetPoint(view, dim.a);
     const p2 = this.sheetPoint(view, dim.b);
     if (!p1 || !p2) return null;
@@ -678,6 +712,33 @@ export class DrawingWorkspace {
     };
   }
 
+  /** Arc geometry of an angular dimension, in sheet millimetres. */
+  private angularArc(dim: DrawingDimension): { at: [number, number]; start: number; sweep: number; r: number } | null {
+    const d = this.doc;
+    const view = d?.views.find((v) => v.id === dim.view);
+    if (!view || !dim.lines) return null;
+    const p1 = this.sheetPoint(view, dim.lines[0].a);
+    const p2 = this.sheetPoint(view, dim.lines[0].b);
+    const p3 = this.sheetPoint(view, dim.lines[1].a);
+    const p4 = this.sheetPoint(view, dim.lines[1].b);
+    if (!p1 || !p2 || !p3 || !p4) return null;
+    const at = intersectLocal(p1, p2, p3, p4);
+    if (!at) return null;
+    const far = (a: [number, number], b: [number, number]): [number, number] => {
+      const q = Math.hypot(a[0] - at[0], a[1] - at[1]) > Math.hypot(b[0] - at[0], b[1] - at[1]) ? a : b;
+      const dx = q[0] - at[0], dy = q[1] - at[1];
+      const len = Math.hypot(dx, dy) || 1;
+      return [dx / len, dy / len];
+    };
+    const u1 = far(p1, p2), u2 = far(p3, p4);
+    const t1 = Math.atan2(u1[1], u1[0]);
+    let delta = Math.atan2(u2[1], u2[0]) - t1;
+    while (delta <= 0) delta += Math.PI * 2;
+    const start = (dim.sector ?? 0) === 0 ? t1 : t1 + delta;
+    const sweep = (dim.sector ?? 0) === 0 ? delta : Math.PI * 2 - delta;
+    return { at, start, sweep, r: Math.max(4, Math.abs(dim.offset)) };
+  }
+
   /** The placed dimension whose line is under the pointer. */
   private dimensionAt(x: number, y: number): DrawingDimension | null {
     const d = this.doc;
@@ -685,6 +746,17 @@ export class DrawingWorkspace {
     let best: DrawingDimension | null = null;
     let bestD = Infinity;
     for (const dim of d.dimensions ?? []) {
+      if (dim.lines) {
+        const arc = this.angularArc(dim);
+        if (!arc) continue;
+        const ang = Math.atan2(y - arc.at[1], x - arc.at[0]);
+        let off = ang - arc.start;
+        while (off < 0) off += Math.PI * 2;
+        if (off > arc.sweep + 0.02) continue;
+        const dist = Math.abs(Math.hypot(x - arc.at[0], y - arc.at[1]) - arc.r) * this.zoom;
+        if (dist < bestD) { bestD = dist; best = dim; }
+        continue;
+      }
       const line = this.dimensionLine(dim);
       if (!line) continue;
       const dx = line.q2[0] - line.q1[0], dy = line.q2[1] - line.q1[1];
@@ -727,6 +799,10 @@ export class DrawingWorkspace {
     const [bx0, by0, bx1, by1] = pr.bounds;
     const local: [number, number] = [(x - view.x) / s + (bx0 + bx1) / 2, (y - view.y) / s + (by0 + by1) / 2];
     const screenGap = (localPoint: [number, number]) => Math.hypot((localPoint[0] - local[0]) * s, (localPoint[1] - local[1]) * s) * this.zoom;
+    if (this.dimMode === 'angular') {
+      const edge = projectionEdgeNearest(pr, local);
+      return edge && edge.d * s * this.zoom <= 7 ? { kind: 'edge', view: id, a: edge.a, b: edge.b, p: edge.hit } : null;
+    }
     if (this.dimMode === 'diameter' || this.dimMode === 'radius') {
       let best: { center: [number, number]; radius: number; d: number } | null = null;
       for (const c of this.projectedCircles(view)) {
@@ -771,6 +847,20 @@ export class DrawingWorkspace {
         return;
       }
       const dim = this.hoverDim ? (d.dimensions ?? []).find((q) => q.id === this.hoverDim) : null;
+      if (dim?.lines) {
+        const arc = this.angularArc(dim);
+        if (!arc) { this.hintLayer.innerHTML = ''; return; }
+        const style = resolveDrawingStyle(d.style);
+        const px = this.px();
+        const items: Item[] = [];
+        const steps = Math.max(12, Math.ceil(arc.sweep * 12));
+        for (let i = 1; i <= steps; i++) {
+          const a0 = arc.start + arc.sweep * ((i - 1) / steps), a1 = arc.start + arc.sweep * (i / steps);
+          items.push({ t: 'line', x1: arc.at[0] + Math.cos(a0) * arc.r, y1: arc.at[1] + Math.sin(a0) * arc.r, x2: arc.at[0] + Math.cos(a1) * arc.r, y2: arc.at[1] + Math.sin(a1) * arc.r, w: 2.4 * px });
+        }
+        this.paintHints(items, style);
+        return;
+      }
       const line = dim ? this.dimensionLine(dim) : null;
       if (!line) { this.hintLayer.innerHTML = ''; return; }
       const style = resolveDrawingStyle(d.style);
@@ -796,6 +886,12 @@ export class DrawingWorkspace {
       const view = d.views.find((v) => v.id === this.dimFirst!.view);
       const at = view && this.sheetPoint(view, this.dimFirst.p);
       if (at) marker(at, true);
+    }
+    if (this.angleFirst) {
+      const view = d.views.find((v) => v.id === this.angleFirst!.view);
+      const a = view && this.sheetPoint(view, this.angleFirst.line.a);
+      const b = view && this.sheetPoint(view, this.angleFirst.line.b);
+      if (a && b) items.push({ t: 'line', x1: a[0], y1: a[1], x2: b[0], y2: b[1], w: 2.2 * px });
     }
     const hover = this.hoverHit;
     const hoverView = hover ? d.views.find((v) => v.id === hover.view) : null;
@@ -846,7 +942,33 @@ export class DrawingWorkspace {
           const len = this.dimMode === 'horizontal' ? Math.abs(this.dimPending.b[0] - this.dimPending.a[0])
             : this.dimMode === 'vertical' ? Math.abs(this.dimPending.b[1] - this.dimPending.a[1])
               : Math.hypot(this.dimPending.b[0] - this.dimPending.a[0], this.dimPending.b[1] - this.dimPending.a[1]);
-          items.push(...dimensionPreviewItems(p1, p2, this.dimMode, offset, f(len), style));
+          items.push(...dimensionPreviewItems(p1, p2, this.dimMode as Exclude<DimensionMode, 'angular'>, offset, f(len), style));
+        }
+      }
+    } else if (this.anglePending) {
+      const pending = this.anglePending;
+      const view = d.views.find((v) => v.id === pending.view);
+      const lines = pending.lines;
+      const p1 = view && this.sheetPoint(view, lines[0].a);
+      const p2 = view && this.sheetPoint(view, lines[0].b);
+      const p3 = view && this.sheetPoint(view, lines[1].a);
+      const p4 = view && this.sheetPoint(view, lines[1].b);
+      if (p1 && p2 && p3 && p4) {
+        // Both measured edges stay highlighted while the arc is being placed.
+        items.push({ t: 'line', x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], w: 2.2 * px });
+        items.push({ t: 'line', x1: p3[0], y1: p3[1], x2: p4[0], y2: p4[1], w: 2.2 * px });
+        const at = intersectLocal(p1, p2, p3, p4);
+        const pointer = this.hoverAt ?? (at ? [at[0] + 1, at[1] - 1] as [number, number] : null);
+        if (at && pointer) {
+          const r = Math.max(6, Math.hypot(pointer[0] - at[0], pointer[1] - at[1]));
+          const a1 = Math.atan2(p2[1] - at[1], p2[0] - at[0]);
+          let delta = Math.atan2(p4[1] - at[1], p4[0] - at[0]) - a1;
+          while (delta <= 0) delta += Math.PI * 2;
+          let click = Math.atan2(pointer[1] - at[1], pointer[0] - at[0]) - a1;
+          while (click < 0) click += Math.PI * 2;
+          const sweep = click <= delta ? delta : Math.PI * 2 - delta;
+          items.push(...angularPreviewItems(p1, p2, p3, p4, pointer, `${formatNumber(sweep * 180 / Math.PI, 1)}°`, style));
+          marker([at[0] + Math.cos(a1) * r, at[1] + Math.sin(a1) * r], true);
         }
       }
     } else if (this.dimCircle) {
@@ -862,7 +984,7 @@ export class DrawingWorkspace {
         const rim: [number, number] = [centre[0] + ux * c.radius * c.scale, centre[1] + uy * c.radius * c.scale];
         const gap = Math.max(6, Math.min(30, len - c.radius * c.scale));
         const value = this.dimMode === 'diameter' ? 2 * c.radius : c.radius;
-        items.push(...dimensionPreviewItems(centre, rim, this.dimMode, gap, `${this.dimMode === 'diameter' ? 'Ø' : 'R'}${f(value)}`, style));
+        items.push(...dimensionPreviewItems(centre, rim, this.dimMode as 'diameter' | 'radius', gap, `${this.dimMode === 'diameter' ? 'Ø' : 'R'}${f(value)}`, style));
         marker(rim, true);
       }
     }
@@ -916,6 +1038,8 @@ export class DrawingWorkspace {
       this.seriesPrev = null;
       this.dimFirst = null;
       this.dimCircle = null;
+      this.angleFirst = null;
+      this.anglePending = null;
       this.el.style.cursor = '';
       this.hoverHit = null;
       this.hoverAt = null;
@@ -939,12 +1063,16 @@ export class DrawingWorkspace {
     this.dimFirst = null;
     this.dimCircle = null;
     this.dimPending = null;
+    this.angleFirst = null;
+    this.anglePending = null;
     this.hoverHit = null;
     this.hoverAt = null;
     this.el.style.cursor = 'crosshair';
     this.drawHints();
     const auto = this.doc?.autoPlaceDimensions === true;
-    this.app.setStatus(mode === 'diameter' || mode === 'radius'
+    this.app.setStatus(mode === 'angular'
+      ? tr("Dimension: click two edges, then click where the angle arc should go (Esc to finish).")
+      : mode === 'diameter' || mode === 'radius'
       ? (auto
         ? tr("Dimension: click a circular edge and the label is placed automatically (Esc to finish).")
         : tr("Dimension: click a circular edge, then click where the label should go (Esc to finish)."))
@@ -1042,20 +1170,106 @@ export class DrawingWorkspace {
   }
 
   /** Circles of the model that face a view, in its projection coordinates. */
-  private projectedCircles(v: DrawingView): { x: number; y: number; r: number }[] {
+  private projectedCircles(v: DrawingView): { x: number; y: number; r: number; ref: EdgeRef }[] {
     const b = this.app.bbox;
     if (!b) return [];
     const center: Vec3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
     const { dir, x } = viewRequest(v, center);
     const u = normalize(x);
     const up = cross(dir, u);
-    const out: { x: number; y: number; r: number }[] = [];
+    const out: { x: number; y: number; r: number; ref: EdgeRef }[] = [];
     for (const e of this.app.edges) {
       if (e.type !== 'circle' || !e.center || !e.axis || !e.radius) continue;
       if (Math.abs(dot(e.axis, dir)) < 0.999) continue;
-      out.push({ x: dot(e.center, u), y: -dot(e.center, up), r: e.radius });
+      out.push({ x: dot(e.center, u), y: -dot(e.center, up), r: e.radius, ref: { name: e.name, sig: { type: e.type, m: e.mid, len: e.length } } });
     }
     return out;
+  }
+
+  /**
+   * A straight model edge under a picked projected point, with its position
+   * along that edge. Keeping the reference makes the dimension follow edits.
+   */
+  private edgeAnchor(v: DrawingView, p: [number, number], scale: number): DrawingAnchor | null {
+    const b = this.app.bbox;
+    if (!b) return null;
+    const center: Vec3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+    const basis = viewBasis(v, center);
+    let best: DrawingAnchor | null = null;
+    let bestD = Infinity;
+    for (const e of this.app.edges) {
+      if (e.type !== 'line') continue;
+      const a = projectWorld(e.a, basis);
+      const c = projectWorld(e.b, basis);
+      const t = segmentT(a, c, p);
+      const hit: [number, number] = [a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t];
+      const d = Math.hypot(hit[0] - p[0], hit[1] - p[1]) * scale;
+      if (d < bestD) {
+        bestD = d;
+        best = { edge: { name: e.name, sig: { type: e.type, m: e.mid, len: e.length } }, t };
+      }
+    }
+    // Six screen pixels: this is the same edge the visible snap highlighted.
+    return bestD <= 6 ? best : null;
+  }
+
+  /** Finds a model edge again after a rebuild, by name, then by its signature. */
+  private findEdge(ref: EdgeRef) {
+    const byName = this.app.edges.find((e) => e.name === ref.name);
+    if (byName) return byName;
+    const sig = ref.sig;
+    const tol = 1e-4 * (1 + sig.len + Math.hypot(sig.m[0], sig.m[1], sig.m[2]));
+    return this.app.edges.find((e) => e.type === sig.type
+      && Math.abs(e.length - sig.len) <= tol
+      && Math.hypot(e.mid[0] - sig.m[0], e.mid[1] - sig.m[1], e.mid[2] - sig.m[2]) <= tol) ?? null;
+  }
+
+  /**
+   * Recomputes anchored dimension points from the rebuilt model. The result
+   * changes with the model but never adds an undo step of its own.
+   */
+  private syncAssociativeDimensions() {
+    const d = this.doc;
+    if (!d?.dimensions?.length) return;
+    const b = this.app.bbox;
+    if (!b) return;
+    const center: Vec3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+    for (const dim of d.dimensions) {
+      const view = d.views.find((v) => v.id === dim.view);
+      if (!view) continue;
+      if (dim.lines) {
+        const basis = viewBasis(view, center);
+        for (const line of dim.lines) {
+          if (!line.edge) continue;
+          const e = this.findEdge(line.edge);
+          if (!e) continue;
+          line.a = projectWorld(e.a, basis);
+          line.b = projectWorld(e.b, basis);
+        }
+        continue;
+      }
+      if (dim.circle) {
+        const e = this.findEdge(dim.circle);
+        if (!e?.center || !e.radius) continue;
+        const basis = viewBasis(view, center);
+        const c = projectWorld(e.center, basis);
+        const ox = dim.b[0] - dim.a[0], oy = dim.b[1] - dim.a[1];
+        const len = Math.hypot(ox, oy) || 1;
+        dim.a = c;
+        dim.b = [c[0] + ox / len * e.radius, c[1] + oy / len * e.radius];
+        continue;
+      }
+      if (!dim.anchors) continue;
+      const basis = viewBasis(view, center);
+      const points: [number, number][] = [];
+      for (const anchor of dim.anchors) {
+        const e = this.findEdge(anchor.edge);
+        if (!e) { points.length = 0; break; }
+        const p: Vec3 = [e.a[0] + (e.b[0] - e.a[0]) * anchor.t, e.a[1] + (e.b[1] - e.a[1]) * anchor.t, e.a[2] + (e.b[2] - e.a[2]) * anchor.t];
+        points.push(projectWorld(p, basis));
+      }
+      if (points.length === 2) { dim.a = points[0]; dim.b = points[1]; }
+    }
   }
 
   /** Picks geometry for a dimension; the last click places its line. */
@@ -1063,6 +1277,7 @@ export class DrawingWorkspace {
     const d = this.doc;
     if (!d) return;
     if (this.dimSeries) { this.pickSeriesPoint(x, y); return; }
+    if (this.dimMode === 'angular') { this.pickAnglePoint(x, y); return; }
     if (this.dimPending) {
       this.placePendingDimension(x, y);
       return;
@@ -1078,17 +1293,17 @@ export class DrawingWorkspace {
 
     if (this.dimMode === 'diameter' || this.dimMode === 'radius') {
       if (!this.dimCircle) {
-        let hit: { x: number; y: number; r: number } | null = null;
+        let hit: { x: number; y: number; r: number; ref: EdgeRef } | null = null;
         let hitD = Infinity;
         for (const c of this.projectedCircles(view)) {
           const dd = Math.abs(Math.hypot(local[0] - c.x, local[1] - c.y) - c.r) * s;
           if (dd < hitD) { hitD = dd; hit = c; }
         }
         if (!hit || hitD > 8) { this.app.setStatus(tr("Pick a circular edge of the view.")); return; }
-        this.dimCircle = { view: id, center: [hit.x, hit.y], radius: hit.r, scale: s };
+        this.dimCircle = { view: id, center: [hit.x, hit.y], radius: hit.r, scale: s, ref: hit.ref };
         if (this.doc.autoPlaceDimensions === true) {
           const ux = Math.SQRT1_2, uy = -Math.SQRT1_2;
-          this.addDimension(id, [hit.x, hit.y], [hit.x + ux * hit.r, hit.y + uy * hit.r], 10);
+          this.addDimension(id, [hit.x, hit.y], [hit.x + ux * hit.r, hit.y + uy * hit.r], 10, undefined, hit.ref);
           this.dimCircle = null;
           this.app.setStatus(tr("Dimension added. Pick another circle, or press Esc to finish."));
           return;
@@ -1105,7 +1320,7 @@ export class DrawingWorkspace {
       const rim: [number, number] = [c.center[0] + ux * c.radius, c.center[1] + uy * c.radius];
       const gap = Math.max(6, Math.min(30, (len - c.radius) * c.scale));
       this.dimCircle = null;
-      this.addDimension(id, [...c.center] as [number, number], rim, gap);
+      this.addDimension(id, [...c.center] as [number, number], rim, gap, undefined, c.ref);
       this.app.setStatus(tr("Dimension added. Pick another circle, or press Esc to finish."));
       return;
     }
@@ -1123,40 +1338,141 @@ export class DrawingWorkspace {
         this.app.setStatus(tr("Pick a longer edge."));
         return;
       }
-      this.dimPending = { view: id, a: [...hit.a] as [number, number], b: [...hit.b] as [number, number] };
+      const start = this.edgeAnchor(view, hit.a, s);
+      const end = this.edgeAnchor(view, hit.b, s);
+      this.dimPending = {
+        view: id,
+        a: [...hit.a] as [number, number],
+        b: [...hit.b] as [number, number],
+        anchors: start && end ? [start, end] : undefined,
+      };
       this.app.setStatus(tr("Move the pointer to place the dimension line, then click."));
       this.drawHints();
       return;
     }
     if (!this.dimFirst) {
-      this.dimFirst = { view: id, p: best };
+      this.dimFirst = { view: id, p: best, anchor: this.edgeAnchor(view, best, s) };
       this.app.setStatus(tr("Second point: click a vertex or another edge (Esc to cancel)."));
       this.drawHints();
       return;
     }
     if (this.dimFirst.view !== id) {
-      this.dimFirst = { view: id, p: best };
+      this.dimFirst = { view: id, p: best, anchor: this.edgeAnchor(view, best, s) };
       this.app.setStatus(tr("Pick the second point in the same view."));
       return;
     }
     const a = this.dimFirst.p;
+    const anchorA = this.dimFirst.anchor;
     this.dimFirst = null;
     if (Math.hypot(best[0] - a[0], best[1] - a[1]) * s < 2) {
       this.app.setStatus(tr("Pick two different points."));
       return;
     }
+    const anchorB = this.edgeAnchor(view, best, s);
+    const anchors = anchorA && anchorB ? [anchorA, anchorB] as [DrawingAnchor, DrawingAnchor] : undefined;
     if (this.doc.autoPlaceDimensions === true) {
-      this.addDimension(id, [...a] as [number, number], [...best] as [number, number], 9);
+      this.addDimension(id, [...a] as [number, number], [...best] as [number, number], 9, anchors);
       this.app.setStatus(tr("Dimension added. Pick two more points, or press Esc to finish."));
       return;
     }
-    this.dimPending = { view: id, a: [...a] as [number, number], b: [...best] as [number, number] };
+    this.dimPending = { view: id, a: [...a] as [number, number], b: [...best] as [number, number], anchors };
     this.app.setStatus(tr("Move the pointer to place the dimension line, then click."));
     this.drawHints();
   }
 
+  /** Angle dimension: pick two edges, then the arc radius and side. */
+  private pickAnglePoint(x: number, y: number) {
+    const d = this.doc;
+    if (!d) return;
+    if (this.anglePending) {
+      this.placeAngleDimension(x, y);
+      return;
+    }
+    const hit = this.dimensionHitAt(x, y);
+    if (!hit || hit.kind !== 'edge' || !hit.a || !hit.b) {
+      this.app.setStatus(tr("Pick an edge for the angle."));
+      return;
+    }
+    const view = d.views.find((v) => v.id === hit.view);
+    if (!view) return;
+    const s = this.effectiveScale(view);
+    const mid: [number, number] = [(hit.a[0] + hit.b[0]) / 2, (hit.a[1] + hit.b[1]) / 2];
+    const edge = this.edgeAnchor(view, mid, s)?.edge;
+    const line: DrawingAngleLine = { a: [...hit.a] as [number, number], b: [...hit.b] as [number, number], edge };
+    if (!this.angleFirst) {
+      this.angleFirst = { view: hit.view, line };
+      this.app.setStatus(tr("Angle dimension: click the second edge."));
+      this.drawHints();
+      return;
+    }
+    if (this.angleFirst.view !== hit.view) {
+      this.angleFirst = { view: hit.view, line };
+      this.app.setStatus(tr("Pick the second edge in the same view."));
+      return;
+    }
+    if (this.angleFirst.line.edge && edge && this.angleFirst.line.edge.name === edge.name) {
+      this.app.setStatus(tr("Pick a different edge."));
+      return;
+    }
+    if (!intersectLocal(this.angleFirst.line.a, this.angleFirst.line.b, line.a, line.b)) {
+      this.app.setStatus(tr("Pick two edges that are not parallel."));
+      return;
+    }
+    this.anglePending = { view: hit.view, lines: [this.angleFirst.line, line] };
+    this.angleFirst = null;
+    this.app.setStatus(tr("Move the pointer to size the angle arc, then click."));
+    this.drawHints();
+  }
+
+  /** Wraps a local angle between two edges in degrees, matching the renderer. */
+  private angleDegrees(lines: [DrawingAngleLine, DrawingAngleLine], sector: 0 | 1): number {
+    return dimensionAngleDegrees(lines[0].a, lines[0].b, lines[1].a, lines[1].b, sector);
+  }
+
+  private placeAngleDimension(x: number, y: number) {
+    const pending = this.anglePending;
+    const d = this.doc;
+    if (!pending || !d) return;
+    const view = d.views.find((v) => v.id === pending.view);
+    if (!view) { this.anglePending = null; return; }
+    const s = this.effectiveScale(view);
+    const p1 = this.sheetPoint(view, pending.lines[0].a);
+    const p2 = this.sheetPoint(view, pending.lines[0].b);
+    const p3 = this.sheetPoint(view, pending.lines[1].a);
+    const p4 = this.sheetPoint(view, pending.lines[1].b);
+    if (!p1 || !p2 || !p3 || !p4) { this.anglePending = null; return; }
+    const at = intersectLocal(p1, p2, p3, p4);
+    if (!at) { this.app.setStatus(tr("Pick two edges that are not parallel.")); return; }
+    const radius = Math.max(6, Math.hypot(x - at[0], y - at[1]));
+    const a1 = Math.atan2(p2[1] - at[1], p2[0] - at[0]);
+    let delta = Math.atan2(p4[1] - at[1], p4[0] - at[0]) - a1;
+    while (delta <= 0) delta += Math.PI * 2;
+    let click = Math.atan2(y - at[1], x - at[0]) - a1;
+    while (click < 0) click += Math.PI * 2;
+    const sector: 0 | 1 = click <= delta ? 0 : 1;
+    const sweep = sector === 0 ? delta : Math.PI * 2 - delta;
+    const midAngle = (sector === 0 ? a1 : a1 + delta) + sweep / 2;
+    const localAt = intersectLocal(pending.lines[0].a, pending.lines[0].b, pending.lines[1].a, pending.lines[1].b)!;
+    const a: [number, number] = localAt;
+    const b: [number, number] = [localAt[0] + Math.cos(midAngle) * radius / s, localAt[1] + Math.sin(midAngle) * radius / s];
+    const existing = d.dimensions ?? [];
+    let n = existing.length + 1;
+    const used = new Set(existing.map((q) => q.id));
+    while (used.has(`dim${n}`)) n++;
+    this.anglePending = null;
+    this.browserFocus = 'symbols';
+    this.update((doc) => {
+      const dim: DrawingDimension = {
+        id: `dim${n}`, view: pending.view, a, b, offset: radius, kind: 'angular', lines: pending.lines, sector,
+      };
+      doc.dimensions = [...(doc.dimensions ?? []), dim];
+    }, tr("Add angular dimension"));
+    const shown = this.angleDegrees(pending.lines, sector);
+    this.app.setStatus(tr("Angle dimension added: {value}°.").replace('{value}', formatNumber(shown, 1)));
+  }
+
   /** Writes a dimension with a fresh id. */
-  private addDimension(view: string, a: [number, number], b: [number, number], offset: number) {
+  private addDimension(view: string, a: [number, number], b: [number, number], offset: number, anchors?: [DrawingAnchor, DrawingAnchor], circle?: EdgeRef) {
     const existing = this.doc?.dimensions ?? [];
     let n = existing.length + 1;
     const used = new Set(existing.map((q) => q.id));
@@ -1164,7 +1480,10 @@ export class DrawingWorkspace {
     const kind = this.dimMode;
     this.browserFocus = 'symbols';
     this.update((doc) => {
-      doc.dimensions = [...(doc.dimensions ?? []), { id: `dim${n}`, view, a, b, offset, kind }];
+      const dim: DrawingDimension = { id: `dim${n}`, view, a, b, offset, kind };
+      if (anchors) dim.anchors = anchors;
+      if (circle) dim.circle = circle;
+      doc.dimensions = [...(doc.dimensions ?? []), dim];
     }, tr("Add dimension"));
   }
 
@@ -1182,6 +1501,7 @@ export class DrawingWorkspace {
         const key = `${dim.view}:${kind}`;
         const row = rows.get(key) ?? 0;
         rows.set(key, row + 1);
+        if (kind === 'angular') { dim.offset = 10 + row * 6; continue; }
         const sign = dim.offset < 0 ? -1 : 1;
         // Linear dimensions step outwards by one text row; radial leaders by a shorter pitch.
         dim.offset = sign * (kind === 'diameter' || kind === 'radius' ? 9 + row * 6 : 9 + row * 8);
@@ -1239,7 +1559,7 @@ export class DrawingWorkspace {
       if (len > 1e-6) offset = ((x - (p1[0] + p2[0]) / 2) * -uy + (y - (p1[1] + p2[1]) / 2) * ux) / len;
     }
     this.dimPending = null;
-    this.addDimension(pending.view, pending.a, pending.b, offset);
+    this.addDimension(pending.view, pending.a, pending.b, offset, pending.anchors);
     this.app.setStatus(tr("Dimension added. Pick two more points, or press Esc to finish."));
   }
 
@@ -1773,7 +2093,14 @@ export class DrawingWorkspace {
           const p1 = view ? this.sheetPoint(view, dim.a) : null;
           const p2 = view ? this.sheetPoint(view, dim.b) : null;
           let ux = 0, uy = 0;
-          if (p1 && p2) {
+          if (dim.lines) {
+            const arc = this.angularArc(dim);
+            if (arc) {
+              const len = Math.hypot(x - arc.at[0], y - arc.at[1]) || 1;
+              ux = (x - arc.at[0]) / len;
+              uy = (y - arc.at[1]) / len;
+            }
+          } else if (p1 && p2) {
             const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
             if (len > 1e-6) {
               if (dim.kind === 'diameter' || dim.kind === 'radius') { ux = (p2[0] - p1[0]) / len; uy = (p2[1] - p1[1]) / len; }
@@ -2507,6 +2834,7 @@ export class DrawingPanel extends PropertyPanel {
     tool(tr("Linear"), 'aligned');
     tool(tr("Horizontal"), 'horizontal');
     tool(tr("Vertical"), 'vertical');
+    tool(tr("Angular"), 'angular');
     tool(tr("Diameter"), 'diameter');
     tool(tr("Radius"), 'radius');
     const tidy = h('button', { class: 'btn small', type: 'button' }, icon('centerline', 14), tr("Tidy dimensions"));
@@ -2518,6 +2846,9 @@ export class DrawingPanel extends PropertyPanel {
     for (const dim of dims) {
       const view = d.views.find((q) => q.id === dim.view);
       const kind = dim.kind ?? 'aligned';
+      const angular = kind === 'angular' && dim.lines
+        ? dimensionAngleDegrees(dim.lines[0].a, dim.lines[0].b, dim.lines[1].a, dim.lines[1].b, dim.sector ?? 0)
+        : NaN;
       const span = kind === 'horizontal'
         ? Math.abs(dim.b[0] - dim.a[0])
         : kind === 'vertical'
@@ -2525,7 +2856,8 @@ export class DrawingPanel extends PropertyPanel {
           : Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
       const value = formatNumber((kind === 'diameter' ? span * 2 : span) / u.scale, app.store.doc.decimals);
       const prefix = kind === 'diameter' ? 'Ø' : kind === 'radius' ? 'R' : '';
-      const shown = dim.text?.trim() || `${prefix}${value}`;
+      const shown = dim.text?.trim() || (Number.isFinite(angular) ? `${formatNumber(angular, 1)}°` : `${prefix}${value}`);
+      const unit = kind === 'angular' ? '' : ` ${u.length}`;
       const tol = toleranceSuffix(dim.tolerance, (mm) => formatNumber(mm / u.scale, Math.max(app.store.doc.decimals, 3)));
       const edit = h('button', {
         class: `icon-btn${selected?.id === dim.id ? ' primary' : ''}`, type: 'button',
@@ -2543,7 +2875,7 @@ export class DrawingPanel extends PropertyPanel {
       });
       list.append(h('div', { class: 'rel-btn', style: { cursor: 'default' } },
         icon('smartDimension', 14),
-        h('span', { class: 'grow' }, `${view ? VIEW_LABELS[view.kind] : tr("View")} · ${shown}${tol} ${u.length}`),
+        h('span', { class: 'grow' }, `${view ? VIEW_LABELS[view.kind] : tr("View")} · ${shown}${tol}${unit}`),
         edit,
         del));
     }

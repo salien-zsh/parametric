@@ -2842,5 +2842,15 @@
   "Move the pointer to place the dimension line, then click.": "移动指针确定尺寸线位置，然后单击放置。",
   "Second point: click a vertex or another edge (Esc to cancel).": "第二点：单击端点或另一条边（Esc 取消）。",
   "Pick a longer edge.": "请选择更长的边。",
-  "Move dimension line": "移动尺寸线"
+  "Move dimension line": "移动尺寸线",
+  "Angular": "角度",
+  "Dimension: click two edges, then click where the angle arc should go (Esc to finish).": "角度标注：依次单击两条边，再单击角度圆弧的位置（Esc 结束）。",
+  "Pick an edge for the angle.": "请为角度标注选择一条边。",
+  "Angle dimension: click the second edge.": "角度标注：请单击第二条边。",
+  "Pick the second edge in the same view.": "请在同一视图内选择第二条边。",
+  "Pick a different edge.": "请选择另一条边。",
+  "Pick two edges that are not parallel.": "请选择两条不平行的边。",
+  "Move the pointer to size the angle arc, then click.": "移动指针调整角度圆弧大小，然后单击放置。",
+  "Add angular dimension": "添加角度尺寸",
+  "Angle dimension added: {value}°.": "已添加角度尺寸：{value}°。"
 }

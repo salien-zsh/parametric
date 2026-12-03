@@ -2,7 +2,7 @@ import type { DrawingDoc } from './types';
 
 const sheets = new Set(['A4', 'A3', 'A2', 'A1', 'Letter', 'Tabloid']);
 const frames = new Set(['gb', 'none']);
-const dimensionKinds = new Set(['aligned', 'horizontal', 'vertical', 'diameter', 'radius']);
+const dimensionKinds = new Set(['aligned', 'horizontal', 'vertical', 'diameter', 'radius', 'angular']);
 const roughnessSymbols = new Set(['basic', 'material', 'prohibited']);
 const roughnessParameters = new Set(['Ra', 'Rz']);
 const gdtSymbols = new Set(['straightness', 'flatness', 'circularity', 'cylindricity', 'perpendicularity', 'parallelism', 'position', 'concentricity']);
@@ -117,6 +117,17 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
       const pair = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
       if (!pair(dim.a) || !pair(dim.b) || typeof dim.offset !== 'number' || !Number.isFinite(dim.offset)) return false;
       if (dim.kind != null && (!dimensionKinds.has(dim.kind as string))) return false;
+      if (dim.kind === 'angular') {
+        const lines = dim.lines;
+        if (!Array.isArray(lines) || lines.length !== 2) return false;
+        for (const line of lines) {
+          if (!object(line)) return false;
+          const l = line as Record<string, unknown>;
+          if (!pair(l.a) || !pair(l.b)) return false;
+          if (l.edge != null && (!object(l.edge) || typeof (l.edge as Record<string, unknown>).name !== 'string')) return false;
+        }
+        if (dim.sector != null && dim.sector !== 0 && dim.sector !== 1) return false;
+      }
       if (!optionalText(dim.text)) return false;
       if (dim.tolerance != null) {
         if (!object(dim.tolerance)) return false;

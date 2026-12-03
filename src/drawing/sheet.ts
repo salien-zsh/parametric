@@ -378,6 +378,14 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     for (const dim of d.dimensions ?? []) {
       if (dim.view !== v.id) continue;
       const kind = dim.kind ?? 'aligned';
+      if (kind === 'angular' && dim.lines) {
+        const l1: [number, number] = [tx + dim.lines[0].a[0] * scale, ty + dim.lines[0].a[1] * scale];
+        const l2: [number, number] = [tx + dim.lines[0].b[0] * scale, ty + dim.lines[0].b[1] * scale];
+        const l3: [number, number] = [tx + dim.lines[1].a[0] * scale, ty + dim.lines[1].a[1] * scale];
+        const l4: [number, number] = [tx + dim.lines[1].b[0] * scale, ty + dim.lines[1].b[1] * scale];
+        angularDimension(items, l1, l2, l3, l4, dim.offset, dim.sector ?? 0, dim.text?.trim() || '', style);
+        continue;
+      }
       if (kind === 'diameter' || kind === 'radius') {
         const radius = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
         const text = dim.text?.trim() || `${kind === 'radius' ? 'R' : 'Ø'}${info.formatLength(radius * (kind === 'radius' ? 1 : 2))}`;
@@ -875,7 +883,115 @@ function orthogonalDimension(
   }
 }
 
-/** A diameter (two arrows across the circle) or radius (one arrow to the rim) dimension. */
+/** Intersection of two infinite paper lines, or null when they are parallel. */
+function lineIntersection(
+  a1: [number, number], b1: [number, number], a2: [number, number], b2: [number, number],
+): [number, number] | null {
+  const d1x = b1[0] - a1[0], d1y = b1[1] - a1[1];
+  const d2x = b2[0] - a2[0], d2y = b2[1] - a2[1];
+  const den = d1x * d2y - d1y * d2x;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((a2[0] - a1[0]) * d2y - (a2[1] - a1[1]) * d2x) / den;
+  return [a1[0] + d1x * t, a1[1] + d1y * t];
+}
+
+/** Direction of the ray an angle dimension uses for one of its picked lines. */
+function angleRay(a: [number, number], b: [number, number], at: [number, number]): [number, number] {
+  const da = Math.hypot(a[0] - at[0], a[1] - at[1]);
+  const db = Math.hypot(b[0] - at[0], b[1] - at[1]);
+  const far = da > db ? a : b;
+  const dx = far[0] - at[0], dy = far[1] - at[1];
+  const len = Math.hypot(dx, dy) || 1;
+  return [dx / len, dy / len];
+}
+
+const TAU = Math.PI * 2;
+
+/** Arc and arrows for the angle between two paper lines. */
+function angularDimension(
+  items: Item[],
+  a1: [number, number], b1: [number, number], a2: [number, number], b2: [number, number],
+  radius: number, sector: 0 | 1, text: string, style: ResolvedDrawingStyle,
+) {
+  const at = lineIntersection(a1, b1, a2, b2);
+  if (!at) return;
+  const u1 = angleRay(a1, b1, at);
+  const u2 = angleRay(a2, b2, at);
+  const t1 = Math.atan2(u1[1], u1[0]);
+  const t2 = Math.atan2(u2[1], u2[0]);
+  let delta = t2 - t1;
+  while (delta <= 0) delta += TAU;
+  const start = sector === 0 ? t1 : t2;
+  const sweep = sector === 0 ? delta : TAU - delta;
+  if (sweep < 1e-3 || sweep > TAU - 1e-3) return;
+  const r = Math.max(4, Math.abs(radius));
+  const w = style.lineWidth;
+  const steps = Math.max(12, Math.ceil(sweep * 12));
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = start + sweep * (i / steps);
+    pts.push([at[0] + Math.cos(a) * r, at[1] + Math.sin(a) * r]);
+  }
+  for (let i = 1; i < pts.length; i++) items.push({ t: 'line', x1: pts[i - 1][0], y1: pts[i - 1][1], x2: pts[i][0], y2: pts[i][1], w });
+  // Extension lines reach the arc when the picked edge stops short of it.
+  const rayEnd = (u: [number, number], a: [number, number], b: [number, number]) => {
+    const da = Math.hypot(a[0] - at[0], a[1] - at[1]);
+    const db = Math.hypot(b[0] - at[0], b[1] - at[1]);
+    if (Math.max(da, db) < r) items.push({ t: 'line', x1: at[0] + u[0] * Math.max(da, db), y1: at[1] + u[1] * Math.max(da, db), x2: at[0] + u[0] * (r + 1.5), y2: at[1] + u[1] * (r + 1.5), w });
+  };
+  rayEnd(u1, a1, b1);
+  rayEnd(u2, a2, b2);
+  const back = style.arrowSize;
+  const half = Math.max(0.45, style.arrowSize * 0.32);
+  const arrow = (angle: number, inward: 1 | -1) => {
+    const tip: [number, number] = [at[0] + Math.cos(angle) * r, at[1] + Math.sin(angle) * r];
+    const tx = -Math.sin(angle) * inward, ty = Math.cos(angle) * inward;
+    const base: [number, number] = [tip[0] + tx * back, tip[1] + ty * back];
+    items.push({ t: 'tri', a: tip, b: [base[0] - ty * half, base[1] + tx * half], c: [base[0] + ty * half, base[1] - tx * half] });
+  };
+  arrow(start, 1);
+  arrow(start + sweep, -1);
+  const mid = start + sweep / 2;
+  const lift = r + style.lineGap;
+  const degrees = sweep * 180 / Math.PI;
+  dimensionLabel(items, text || `${degrees.toFixed(1)}°`, undefined, String, at[0] + Math.cos(mid) * lift, at[1] + Math.sin(mid) * lift + style.textHeight * 0.35, style.textHeight, 'middle', 0, style.lineGap);
+}
+
+/** Live angle preview while the pointer chooses the arc side and radius. */
+export function angularPreviewItems(
+  a1: [number, number], b1: [number, number], a2: [number, number], b2: [number, number],
+  pointer: [number, number], text: string, style: ResolvedDrawingStyle,
+): Item[] {
+  const at = lineIntersection(a1, b1, a2, b2);
+  if (!at) return [];
+  const r = Math.max(6, Math.hypot(pointer[0] - at[0], pointer[1] - at[1]));
+  const u1 = angleRay(a1, b1, at);
+  const u2 = angleRay(a2, b2, at);
+  const t1 = Math.atan2(u1[1], u1[0]);
+  let d2 = Math.atan2(u2[1], u2[0]) - t1;
+  while (d2 <= 0) d2 += TAU;
+  const click = Math.atan2(pointer[1] - at[1], pointer[0] - at[0]);
+  let c = click - t1;
+  while (c < 0) c += TAU;
+  const sector: 0 | 1 = c <= d2 ? 0 : 1;
+  const items: Item[] = [];
+  angularDimension(items, a1, b1, a2, b2, r, sector, text, style);
+  return items;
+}
+
+/** Angle text for a dimension, in degrees, for the panel and previews. */
+export function dimensionAngleDegrees(a1: [number, number], b1: [number, number], a2: [number, number], b2: [number, number], sector: 0 | 1): number {
+  const at = lineIntersection(a1, b1, a2, b2);
+  if (!at) return NaN;
+  const u1 = angleRay(a1, b1, at);
+  const u2 = angleRay(a2, b2, at);
+  const t1 = Math.atan2(u1[1], u1[0]);
+  let d = Math.atan2(u2[1], u2[0]) - t1;
+  while (d <= 0) d += TAU;
+  return (sector === 0 ? d : TAU - d) * 180 / Math.PI;
+}
+
+
 function radialDimension(
   items: Item[],
   centre: [number, number],

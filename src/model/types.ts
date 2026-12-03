@@ -947,7 +947,14 @@ export interface DrawingViewSection {
 }
 
 /** How a manually placed dimension measures its geometry. */
-export type DrawingDimensionKind = 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius';
+export type DrawingDimensionKind = 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius' | 'angular';
+
+/** One picked edge of an angular dimension, in view projection coordinates. */
+export interface DrawingAngleLine {
+  a: [number, number];
+  b: [number, number];
+  edge?: EdgeRef;
+}
 
 /**
  * Deviations and fit class printed after a dimension value.
@@ -958,6 +965,13 @@ export interface DrawingTolerance {
   upper?: number;
   lower?: number;
   fit?: string;
+}
+
+/** A dimension point kept on a model edge, so it follows later model edits. */
+export interface DrawingAnchor {
+  edge: EdgeRef;
+  /** Position along the edge from its `a` end, 0..1. */
+  t: number;
 }
 
 /** A manual dimension between two points of a view, placed in the sheet. */
@@ -983,6 +997,14 @@ export interface DrawingDimension {
    * non-scaling note. Empty or missing keeps the measured value.
    */
   text?: string;
+  /** Optional model-edge anchors that keep `a` and `b` on the geometry after edits. */
+  anchors?: [DrawingAnchor, DrawingAnchor];
+  /** Diameter/radius dimensions keep the circular model edge they measure. */
+  circle?: EdgeRef;
+  /** Angular dimensions keep the two measured edges. */
+  lines?: [DrawingAngleLine, DrawingAngleLine];
+  /** Which side of the two rays the arc spans: 0 is counter-clockwise from line 1. */
+  sector?: 0 | 1;
 }
 
 /** A manually placed centreline or centre mark on a projected view. */
