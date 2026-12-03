@@ -76,8 +76,25 @@ export function projectedSize(kind: DrawingViewKind, min: Vec3, max: Vec3): [num
 }
 
 export const MARGIN = 10;
-export const TITLE_W = 170;
-export const TITLE_H = 32;
+/** GB/T 14689 frame: 25 mm binding edge and 5 mm (A3/A4) or 10 mm other edges. */
+export interface SheetFrame { x0: number; y0: number; x1: number; y1: number; gb: boolean }
+
+export function hasGbFrame(d: Pick<DrawingDoc, 'frame' | 'sheet'>): boolean {
+  // Only an explicit GB setting uses the GB frame; drawings made before the
+  // setting existed keep their original 10 mm border and view layout.
+  return d.frame === 'gb';
+}
+
+export function sheetFrame(d: Pick<DrawingDoc, 'frame' | 'sheet'>, w: number, h: number): SheetFrame {
+  if (!hasGbFrame(d)) return { x0: MARGIN, y0: MARGIN, x1: w - MARGIN, y1: h - MARGIN, gb: false };
+  const c = d.sheet === 'A3' || d.sheet === 'A4' ? 5 : 10;
+  return { x0: 25, y0: c, x1: w - c, y1: h - c, gb: true };
+}
+
+export const TITLE_W = 180;
+export const TITLE_H = 56;
+const PLAIN_TITLE_W = 170;
+const PLAIN_TITLE_H = 32;
 
 /**
  * Standard three views (third-angle: top above front, right to the right)
@@ -142,6 +159,9 @@ export interface SheetInfo {
   annotations?: Map<string, ViewAnnotations>;
   /** The assembly is shown exploded, so its isometric view says so. */
   exploded?: boolean;
+  /** Total number of sheets and this sheet's 1-based index, for the GB title block. */
+  sheetCount?: number;
+  sheetIndex?: number;
 }
 
 export interface ViewFrame {
@@ -162,7 +182,15 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
   const { w, h } = sheetDims(d);
   const items: Item[] = [];
   const frames: ViewFrame[] = [];
-  items.push({ t: 'rect', x: MARGIN, y: MARGIN, w: w - 2 * MARGIN, h: h - 2 * MARGIN, sw: 0.5 });
+  const frame = sheetFrame(d, w, h);
+  if (frame.gb) {
+    // The trim edge is a thin line; the frame itself is a heavy line 25 mm
+    // from the binding edge and 5/10 mm from the other edges.
+    items.push({ t: 'rect', x: 0, y: 0, w, h, sw: 0.25 });
+    items.push({ t: 'rect', x: frame.x0, y: frame.y0, w: frame.x1 - frame.x0, h: frame.y1 - frame.y0, sw: 0.7 });
+  } else {
+    items.push({ t: 'rect', x: frame.x0, y: frame.y0, w: frame.x1 - frame.x0, h: frame.y1 - frame.y0, sw: 0.5 });
+  }
   // Each view's paper scale: a detail view enlarges its source view's scale.
   const scales = new Map<string, number>();
   for (const v of d.views) {
@@ -201,7 +229,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
   // What a view label must stay clear of: every view with its dimensions,
   // the labels already placed and the title block.
   const taken: Box[] = placed.map(({ v, f }) => (hasDims(v) ? [f.x0 - DIM_LEFT, f.y0, f.x1, f.y1 + DIM_BELOW] : [f.x0, f.y0, f.x1, f.y1]));
-  taken.push([w - MARGIN - TITLE_W, h - MARGIN - TITLE_H, w - MARGIN, h - MARGIN]);
+  taken.push([frame.x1 - TITLE_W, frame.y1 - TITLE_H, frame.x1, frame.y1]);
   // Section views are lettered in the order they appear: A-A, B-B, ...
   let sectionLetter = 0;
   let detailLetter = 0;
@@ -261,20 +289,40 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       if (c.view !== v.id) continue;
       calloutBox(items, [tx + c.p[0] * scale, ty + c.p[1] * scale], c.text);
     }
-    // Manual linear dimensions: true model lengths, placed at their offset.
+    // Manual dimensions: true model lengths or radii, placed at their offset.
     for (const dim of d.dimensions ?? []) {
       if (dim.view !== v.id) continue;
+      const kind = dim.kind ?? 'aligned';
+      if (kind === 'diameter' || kind === 'radius') {
+        const radius = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
+        const text = `${kind === 'radius' ? 'R' : 'Ø'}${info.formatLength(radius * (kind === 'radius' ? 1 : 2))}`;
+        radialDimension(
+          items,
+          [tx + dim.a[0] * scale, ty + dim.a[1] * scale],
+          [tx + dim.b[0] * scale, ty + dim.b[1] * scale],
+          kind,
+          text,
+          dim.offset,
+        );
+        continue;
+      }
       const p1: [number, number] = [tx + dim.a[0] * scale, ty + dim.a[1] * scale];
       const p2: [number, number] = [tx + dim.b[0] * scale, ty + dim.b[1] * scale];
+      if (kind === 'horizontal' || kind === 'vertical') {
+        const length = Math.abs(kind === 'horizontal' ? dim.b[0] - dim.a[0] : dim.b[1] - dim.a[1]);
+        orthogonalDimension(items, p1, p2, kind, dim.offset, info.formatLength(length));
+        continue;
+      }
       const length = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
       linearDimension(items, p1, p2, dim.offset, info.formatLength(length));
     }
   }
   const notesLines = d.notes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   // One note fits the title block cell; several become a notes list at the top left.
-  if (notesLines.length > 1) notesBlock(items, d);
-  bomTable(items, w, h, info.bom ?? []);
-  titleBlock(items, w, h, d, info);
+  if (notesLines.length > 1) notesBlock(items, d, frame);
+  bomTable(items, frame, info.bom ?? []);
+  if (frame.gb) gbTitleBlock(items, frame, d, info);
+  else titleBlock(items, frame, d, info);
   return { items, frames, w, h };
 }
 
@@ -337,6 +385,83 @@ function linearDimension(items: Item[], p1: [number, number], p2: [number, numbe
   const mid: [number, number] = [(q1[0] + q2[0]) / 2, (q1[1] + q2[1]) / 2];
   const lift = offset >= 0 ? -1.6 : 1.6;
   items.push({ t: 'text', s: text, x: mid[0] + nx * lift, y: mid[1] + ny * lift + 0.9, size: 2.6, anchor: 'middle' });
+}
+
+/**
+ * A horizontal or vertical dimension: extension lines from both picked points,
+ * a dimension line offset below (horizontal) or left (vertical).
+ */
+function orthogonalDimension(
+  items: Item[],
+  p1: [number, number],
+  p2: [number, number],
+  axis: 'horizontal' | 'vertical',
+  offset: number,
+  text: string,
+) {
+  const w = 0.18, over = 1.5, back = 2.2, half = 0.7;
+  const tip = (at: [number, number], inward: [number, number]) => {
+    const base: [number, number] = [at[0] + inward[0] * back, at[1] + inward[1] * back];
+    items.push({ t: 'tri', a: at, b: [base[0] - inward[1] * half, base[1] + inward[0] * half], c: [base[0] + inward[1] * half, base[1] - inward[0] * half] });
+  };
+  if (axis === 'horizontal') {
+    const y = Math.max(p1[1], p2[1]) + offset;
+    const x1 = p1[0], x2 = p2[0];
+    if (Math.abs(x2 - x1) < 1e-6) return;
+    items.push({ t: 'line', x1, y1: p1[1], x2: x1, y2: y + over * Math.sign(offset || 1), w });
+    items.push({ t: 'line', x1: x2, y1: p2[1], x2, y2: y + over * Math.sign(offset || 1), w });
+    items.push({ t: 'line', x1, y1: y, x2, y2: y, w });
+    const inward = x2 > x1 ? 1 : -1;
+    tip([x1, y], [inward, 0]);
+    tip([x2, y], [-inward, 0]);
+    items.push({ t: 'text', s: text, x: (x1 + x2) / 2, y: y - 1.1, size: 2.6, anchor: 'middle' });
+  } else {
+    const x = Math.min(p1[0], p2[0]) - offset;
+    const y1 = p1[1], y2 = p2[1];
+    if (Math.abs(y2 - y1) < 1e-6) return;
+    items.push({ t: 'line', x1: p1[0], y1, x2: x - over * Math.sign(offset || 1), y2: y1, w });
+    items.push({ t: 'line', x1: p2[0], y1: y2, x2: x - over * Math.sign(offset || 1), y2, w });
+    items.push({ t: 'line', x1: x, y1, x2: x, y2, w });
+    const inward = y2 > y1 ? 1 : -1;
+    tip([x, y1], [0, inward]);
+    tip([x, y2], [0, -inward]);
+    items.push({ t: 'text', s: text, x: x - 1.1, y: (y1 + y2) / 2, size: 2.6, anchor: 'middle', rotate: -90 });
+  }
+}
+
+/** A diameter (two arrows across the circle) or radius (one arrow to the rim) dimension. */
+function radialDimension(
+  items: Item[],
+  centre: [number, number],
+  rim: [number, number],
+  kind: 'diameter' | 'radius',
+  text: string,
+  offset: number,
+) {
+  const dx = rim[0] - centre[0], dy = rim[1] - centre[1];
+  const r = Math.hypot(dx, dy);
+  if (r < 1e-6) return;
+  const ux = dx / r, uy = dy / r;
+  const far: [number, number] = [centre[0] - ux * r, centre[1] - uy * r];
+  const near: [number, number] = [centre[0] + ux * r, centre[1] + uy * r];
+  const w = 0.18, back = 2.2, half = 0.7;
+  const tip = (at: [number, number], inward: [number, number]) => {
+    const base: [number, number] = [at[0] + inward[0] * back, at[1] + inward[1] * back];
+    items.push({ t: 'tri', a: at, b: [base[0] - inward[1] * half, base[1] + inward[0] * half], c: [base[0] + inward[1] * half, base[1] - inward[0] * half] });
+  };
+  if (kind === 'diameter') {
+    items.push({ t: 'line', x1: far[0], y1: far[1], x2: near[0], y2: near[1], w });
+    tip(far, [ux, uy]);
+    tip(near, [-ux, -uy]);
+  } else {
+    items.push({ t: 'line', x1: centre[0], y1: centre[1], x2: near[0], y2: near[1], w });
+    tip(near, [-ux, -uy]);
+  }
+  const reach = Math.max(6, offset);
+  const label: [number, number] = [near[0] + ux * reach, near[1] + uy * reach];
+  items.push({ t: 'line', x1: near[0], y1: near[1], x2: label[0], y2: label[1], w });
+  const anchor = ux >= 0 ? 'start' : 'end';
+  items.push({ t: 'text', s: text, x: label[0] + (ux >= 0 ? 0.8 : -0.8), y: label[1] - 0.8, size: 2.8, anchor });
 }
 
 const LABEL_SIZE = 2.6;
@@ -572,11 +697,11 @@ function dimension(items: Item[], a: [number, number], b: [number, number], side
 }
 
 /** Free notes at the top left of the sheet, one line each (up to ten). */
-function notesBlock(items: Item[], d: DrawingDoc) {
+function notesBlock(items: Item[], d: DrawingDoc, frame: SheetFrame) {
   const lines = d.notes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 10);
   if (!lines.length) return;
-  const x = MARGIN + 6;
-  let y = MARGIN + 8;
+  const x = frame.x0 + 6;
+  let y = frame.y0 + 8;
   items.push({ t: 'text', s: tr("NOTES"), x, y, size: 3, bold: true });
   y += 5.5;
   for (const line of lines) {
@@ -585,59 +710,124 @@ function notesBlock(items: Item[], d: DrawingDoc) {
   }
 }
 
-function titleBlock(items: Item[], w: number, h: number, d: DrawingDoc, info: SheetInfo) {
-  const notesLines = d.notes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const x = w - MARGIN - TITLE_W, y = h - MARGIN - TITLE_H;
-  const row = TITLE_H / 3;
-  items.push({ t: 'rect', x, y, w: TITLE_W, h: TITLE_H, sw: 0.5 });
-  items.push({ t: 'line', x1: x, y1: y + row, x2: x + TITLE_W, y2: y + row, w: 0.25 });
-  items.push({ t: 'line', x1: x, y1: y + 2 * row, x2: x + TITLE_W, y2: y + 2 * row, w: 0.25 });
-  const c1 = x + 110, c2 = x + 56;
-  items.push({ t: 'line', x1: c1, y1: y, x2: c1, y2: y + TITLE_H, w: 0.25 });
-  items.push({ t: 'line', x1: c2, y1: y + row, x2: c2, y2: y + TITLE_H, w: 0.25 });
-  const label = (s: string, lx: number, ly: number) => items.push({ t: 'text', s, x: lx + 1.5, y: ly + 3, size: 1.8 });
-  // Long values shrink to fit their cell, down to a legible minimum, then are cut short.
-  const value = (s: string, lx: number, ly: number, cellW: number, size = 3.2, bold = false) => {
-    const room = cellW - 3;
-    let fitted = s;
-    const w = textWidth(s, size, bold);
-    if (w > room) {
-      size = Math.max(MIN_TEXT, (size * room) / w);
-      if (textWidth(s, size, bold) > room + 1e-9) {
-        let n = s.length;
-        while (n > 0 && textWidth(`${s.slice(0, n).trimEnd()}\u2026`, size, bold) > room) n--;
-        fitted = `${s.slice(0, n).trimEnd()}\u2026`;
-      }
+/** Fit text into a title-block cell, shrinking it and finally cutting it short. */
+function titleValue(items: Item[], s: string, lx: number, ly: number, cellW: number, rowH: number, size = 3.2, bold = false) {
+  const room = cellW - 3;
+  let fitted = s;
+  const width = textWidth(s, size, bold);
+  if (width > room) {
+    size = Math.max(MIN_TEXT, (size * room) / width);
+    if (textWidth(s, size, bold) > room + 1e-9) {
+      let n = s.length;
+      while (n > 0 && textWidth(`${s.slice(0, n).trimEnd()}\u2026`, size, bold) > room) n--;
+      fitted = `${s.slice(0, n).trimEnd()}\u2026`;
     }
-    items.push({ t: 'text', s: fitted, x: lx + 1.5, y: ly + row - 2, size, bold });
-  };
-  const right = x + TITLE_W;
-  label(tr("TITLE"), x, y); value(d.title || info.partName, x, y, c1 - x, 4, true);
-  label(tr("SCALE"), c1, y); value(scaleLabel(d.scale), c1, y, right - c1);
-  label(tr("MATERIAL"), x, y + row); value(info.material, x, y + row, c2 - x, 2.8);
-  label(tr("UNITS"), c2, y + row); value(info.units, c2, y + row, c1 - c2, 2.8);
-  label(tr("DATE"), c1, y + row); value(info.date, c1, y + row, right - c1, 2.8);
-  label(tr("DRAWN BY"), x, y + 2 * row); value(d.drawnBy || '', x, y + 2 * row, c2 - x, 2.8);
-  label(tr("DWG NO"), c2, y + 2 * row); value(d.number || '', c2, y + 2 * row, c1 - c2, 2.8);
-  label(tr("REV"), c1, y + 2 * row); value(d.revision || '', c1, y + 2 * row, right - c1, 2.8);
-  label(tr("SHEET"), c2, y + 2 * row); value(`${d.sheet}${d.landscape ? '' : tr(" portrait")}`, c2, y + 2 * row, c1 - c2, 2.8);
-  label(tr("NOTES"), c1, y + 2 * row); value(notesLines.length > 1 ? '' : d.notes || '', c1, y + 2 * row, right - c1, 2.4);
+  }
+  items.push({ t: 'text', s: fitted, x: lx + 1.5, y: ly + rowH - 2, size, bold });
+}
+
+function titleLabel(items: Item[], s: string, x: number, y: number, size = 2) {
+  items.push({ t: 'text', s, x: x + 1.5, y: y + 3, size });
+}
+
+/** The plain 170 x 32 title block used on inch sheets or sheets with no GB frame. */
+function titleBlock(items: Item[], frame: SheetFrame, d: DrawingDoc, info: SheetInfo) {
+  const notesLines = d.notes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const x = frame.x1 - PLAIN_TITLE_W, y = frame.y1 - PLAIN_TITLE_H;
+  const row = PLAIN_TITLE_H / 3;
+  items.push({ t: 'rect', x, y, w: PLAIN_TITLE_W, h: PLAIN_TITLE_H, sw: 0.5 });
+  items.push({ t: 'line', x1: x, y1: y + row, x2: x + PLAIN_TITLE_W, y2: y + row, w: 0.25 });
+  items.push({ t: 'line', x1: x, y1: y + 2 * row, x2: x + PLAIN_TITLE_W, y2: y + 2 * row, w: 0.25 });
+  const c1 = x + 110, c2 = x + 56;
+  items.push({ t: 'line', x1: c1, y1: y, x2: c1, y2: y + PLAIN_TITLE_H, w: 0.25 });
+  items.push({ t: 'line', x1: c2, y1: y + row, x2: c2, y2: y + PLAIN_TITLE_H, w: 0.25 });
+  const right = x + PLAIN_TITLE_W;
+  titleLabel(items, tr("TITLE"), x, y); titleValue(items, d.title || info.partName, x, y, c1 - x, row, 4, true);
+  titleLabel(items, tr("SCALE"), c1, y); titleValue(items, scaleLabel(d.scale), c1, y, right - c1, row);
+  titleLabel(items, tr("MATERIAL"), x, y + row); titleValue(items, info.material, x, y + row, c2 - x, row, 2.8);
+  titleLabel(items, tr("UNITS"), c2, y + row); titleValue(items, info.units, c2, y + row, c1 - c2, row, 2.8);
+  titleLabel(items, tr("DATE"), c1, y + row); titleValue(items, info.date, c1, y + row, right - c1, row, 2.8);
+  titleLabel(items, tr("DRAWN BY"), x, y + 2 * row); titleValue(items, d.drawnBy || '', x, y + 2 * row, c2 - x, row, 2.8);
+  titleLabel(items, tr("DWG NO"), c2, y + 2 * row); titleValue(items, d.number || '', c2, y + 2 * row, c1 - c2, row, 2.8);
+  titleLabel(items, tr("REV"), c1, y + 2 * row); titleValue(items, d.revision || '', c1, y + 2 * row, right - c1, row, 2.8);
+  titleLabel(items, tr("SHEET"), c2, y + 2 * row); titleValue(items, `${d.sheet}${d.landscape ? '' : tr(" portrait")}`, c2, y + 2 * row, c1 - c2, row, 2.8);
+  titleLabel(items, tr("NOTES"), c1, y + 2 * row); titleValue(items, notesLines.length > 1 ? '' : d.notes || '', c1, y + 2 * row, right - c1, row, 2.4);
+}
+
+/**
+ * A 180 x 56 GB title block (GB/T 10609.1 layout, simplified): change and
+ * signature areas on the left, material/stage/weight/scale/sheet cells in the
+ * middle, and unit name, drawing name and drawing number on the right.
+ */
+function gbTitleBlock(items: Item[], frame: SheetFrame, d: DrawingDoc, info: SheetInfo) {
+  const x = frame.x1 - TITLE_W, y = frame.y1 - TITLE_H;
+  const right = frame.x1, bottom = frame.y1;
+  const split = x + 120;
+  items.push({ t: 'rect', x, y, w: TITLE_W, h: TITLE_H, sw: 0.7 });
+  items.push({ t: 'line', x1: split, y1: y, x2: split, y2: bottom, w: 0.5 });
+  // Right column: unit, drawing name and drawing number.
+  items.push({ t: 'line', x1: split, y1: y + 18, x2: right, y2: y + 18, w: 0.3 });
+  items.push({ t: 'line', x1: split, y1: y + 38, x2: right, y2: y + 38, w: 0.3 });
+  titleLabel(items, tr("UNIT NAME"), split, y, 1.9);
+  titleValue(items, d.company || '', split, y, right - split, 18, 3.6);
+  titleLabel(items, tr("DRAWING NAME"), split, y + 18, 1.9);
+  titleValue(items, d.title || info.partName, split, y + 18, right - split, 20, 4.8, true);
+  titleLabel(items, tr("DWG NO"), split, y + 38, 1.9);
+  titleValue(items, d.number || '', split, y + 38, right - split, 18, 4);
+  // Left upper: change area and material mark.
+  items.push({ t: 'line', x1: x, y1: y + 28, x2: split, y2: y + 28, w: 0.5 });
+  items.push({ t: 'line', x1: x + 80, y1: y, x2: x + 80, y2: y + 28, w: 0.3 });
+  titleLabel(items, tr("CHANGE AREA"), x, y, 1.9);
+  for (let i = 1; i <= 3; i++) items.push({ t: 'line', x1: x, y1: y + i * 7, x2: x + 80, y2: y + i * 7, w: 0.2 });
+  for (const cx of [x + 22, x + 44]) items.push({ t: 'line', x1: cx, y1: y + 7, x2: cx, y2: y + 28, w: 0.2 });
+  titleLabel(items, tr("REV"), x + 2, y + 7, 1.8);
+  titleValue(items, d.revision || '', x + 22, y + 7, 22, 7, 2.6);
+  titleLabel(items, tr("MATERIAL MARK"), x + 80, y, 1.9);
+  titleValue(items, info.material, x + 80, y, 40, 28, 2.8);
+  // Left lower: signatures, stage/weight/scale/sheet count.
+  items.push({ t: 'line', x1: x + 80, y1: y + 28, x2: x + 80, y2: bottom, w: 0.3 });
+  titleLabel(items, tr("SIGNATURES"), x, y + 28, 1.9);
+  const sigs: [string, string][] = [
+    [tr("DESIGN"), d.drawnBy || ''],
+    [tr("CHECK"), ''],
+    [tr("APPROVE"), ''],
+    [tr("DATE"), info.date],
+  ];
+  sigs.forEach(([label, value], i) => {
+    const sy = y + 33 + i * 5.6;
+    items.push({ t: 'line', x1: x, y1: sy, x2: x + 80, y2: sy, w: 0.2 });
+    items.push({ t: 'text', s: label, x: x + 1.2, y: sy + 3.6, size: 1.7 });
+    items.push({ t: 'text', s: value, x: x + 20, y: sy + 3.6, size: 2.2 });
+  });
+  const mid = x + 100;
+  items.push({ t: 'line', x1: mid, y1: y + 28, x2: mid, y2: bottom, w: 0.2 });
+  items.push({ t: 'line', x1: x + 80, y1: y + 42, x2: split, y2: y + 42, w: 0.2 });
+  titleLabel(items, tr("STAGE"), x + 80, y + 28, 1.8);
+  titleLabel(items, tr("WEIGHT"), mid, y + 28, 1.8);
+  titleLabel(items, tr("SCALE"), x + 80, y + 42, 1.8);
+  titleValue(items, scaleLabel(d.scale), x + 80, y + 42, 20, 14, 2.8);
+  titleLabel(items, tr("SHEET"), mid, y + 42, 1.8);
+  const total = info.sheetCount ?? 1;
+  const index = info.sheetIndex ?? 1;
+  titleValue(items, `${index}/${total}`, mid, y + 42, 20, 14, 2.6);
 }
 
 /** Compact assembly bill of materials immediately above the title block. */
-function bomTable(items: Item[], w: number, h: number, rows: NonNullable<SheetInfo['bom']>) {
+function bomTable(items: Item[], frame: SheetFrame, rows: NonNullable<SheetInfo['bom']>) {
   if (!rows.length) return;
   const rowH = 4;
+  const innerW = frame.x1 - frame.x0;
+  const innerH = frame.y1 - frame.y0;
   // The layout reserves space for at most ten rows (bomReserve), so never draw
   // more than that or the table climbs into the views above it.
-  const room = Math.max(1, Math.floor((h - 2 * MARGIN - TITLE_H - 35) / rowH));
+  const room = Math.max(1, Math.floor((innerH - TITLE_H - 35) / rowH));
   const shown = rows.slice(0, Math.min(10, room));
-  const bottom = h - MARGIN - TITLE_H - 4;
+  const bottom = frame.y1 - TITLE_H - 4;
   const top = bottom - (shown.length + 1) * rowH;
-  const tableW = Math.min(165, w - 2 * MARGIN - 6);
+  const tableW = Math.min(165, innerW - 6);
   const descW = 42;
   const cols = [12, tableW - 12 - 15 - 42 - descW, 15, 42, descW];
-  const xs = [MARGIN];
+  const xs = [frame.x0];
   for (const c of cols) xs.push(xs[xs.length - 1] + c);
   for (let i = 0; i <= shown.length + 1; i++) {
     const y = top + i * rowH;

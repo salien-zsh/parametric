@@ -1,6 +1,8 @@
 import type { DrawingDoc } from './types';
 
 const sheets = new Set(['A4', 'A3', 'A2', 'A1', 'Letter', 'Tabloid']);
+const frames = new Set(['gb', 'none']);
+const dimensionKinds = new Set(['aligned', 'horizontal', 'vertical', 'diameter', 'radius']);
 const kinds = new Set(['front', 'back', 'left', 'right', 'top', 'bottom', 'isometric', 'section', 'detail', 'auxiliary']);
 const axes = new Set(['x', 'y', 'z']);
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -13,6 +15,8 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
     || typeof value.title !== 'string' || typeof value.drawnBy !== 'string' || typeof value.notes !== 'string'
     || (value.number != null && typeof value.number !== 'string')
     || (value.revision != null && typeof value.revision !== 'string')
+    || (value.company != null && typeof value.company !== 'string')
+    || (value.frame != null && (!frames.has(value.frame as string)))
     || !Array.isArray(value.views)) return false;
   if (value.callouts != null) {
     if (!Array.isArray(value.callouts)) return false;
@@ -30,6 +34,7 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
       if (typeof dim.id !== 'string' || !dim.id || typeof dim.view !== 'string' || !dim.view) return false;
       const pair = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
       if (!pair(dim.a) || !pair(dim.b) || typeof dim.offset !== 'number' || !Number.isFinite(dim.offset)) return false;
+      if (dim.kind != null && (!dimensionKinds.has(dim.kind as string))) return false;
     }
   }
   if (value.sheets != null) {

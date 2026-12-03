@@ -525,6 +525,8 @@ describe('drawing file validation', () => {
     { views: [{ ...view, y: '20' }] }, { views: [{ ...view, hidden: 'yes' }] },
     { views: [{ ...view, dims: null }] }, { views: [{ ...view, id: '' }] },
     { views: [view, view] }, { title: {} }, { drawnBy: 5 }, { notes: [] },
+    { frame: 'iso' }, { frame: 1 }, { company: 5 },
+    { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, kind: 'angular' }] },
   ])('rejects damaged drawing data %j before opening', (broken) => {
     expect(() => parseDocument(JSON.stringify({ ...newDocument(), drawing: { ...drawing, ...broken } }))).toThrow(/damaged.*drawing/);
   });
@@ -535,6 +537,8 @@ describe('drawing file validation', () => {
       const raw = { ...newDocument(), drawing: { ...drawing, sheet, landscape: false, scale: 0.037, views, title: 'Bracket', drawnBy: 'Designer', notes: 'First issue' } };
       expect(parseDocument(JSON.stringify(raw))).toEqual(raw);
     }
+    const gb = { ...drawing, frame: 'gb', company: 'Works', dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, kind: 'horizontal' }] };
+    expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: gb })).drawing).toEqual(gb);
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: { ...drawing, views: [] } })).drawing?.views).toEqual([]);
   });
 });

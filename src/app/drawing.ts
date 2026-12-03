@@ -34,6 +34,32 @@ function projectionVertices(proj: ProjectionResult): [number, number][] {
   return out;
 }
 
+/** Closest point on the projected polylines, so a dimension can snap to an edge, not just a vertex. */
+function projectionNearest(proj: ProjectionResult, p: [number, number]): [number, number] | null {
+  let best: [number, number] | null = null;
+  let bestD = Infinity;
+  for (const path of [...proj.visible, ...proj.hidden]) {
+    const numbers = path.match(/-?\d+(?:\.\d+)?/g);
+    if (!numbers || numbers.length < 4) continue;
+    let prev: [number, number] | null = null;
+    for (let i = 0; i + 1 < numbers.length; i += 2) {
+      const q: [number, number] = [Number(numbers[i]), Number(numbers[i + 1])];
+      if (prev) {
+        const dx = q[0] - prev[0], dy = q[1] - prev[1];
+        const len2 = dx * dx + dy * dy;
+        const t = len2 > 0 ? Math.max(0, Math.min(1, ((p[0] - prev[0]) * dx + (p[1] - prev[1]) * dy) / len2)) : 0;
+        const hit: [number, number] = [prev[0] + dx * t, prev[1] + dy * t];
+        const d = Math.hypot(hit[0] - p[0], hit[1] - p[1]);
+        if (d < bestD) { bestD = d; best = hit; }
+      }
+      prev = q;
+    }
+  }
+  return best;
+}
+
+type DimensionMode = 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius';
+
 function viewRequest(
   v: DrawingView,
   center: Vec3,
@@ -80,9 +106,12 @@ export class DrawingWorkspace {
   private pan = { x: 0, y: 0 };
   private cache = new Map<string, { kind: DrawingViewKind; version: number; sig: string; result: ProjectionResult }>();
   private frames: ViewFrame[] = [];
-  /** Manual dimension tool: pick two projected vertices, then the value is placed. */
+  /** Manual dimension tool: picks projected geometry, then places the dimension. */
   private dimTool = false;
+  private dimMode: DimensionMode = 'aligned';
   private dimFirst: { view: string; p: [number, number] } | null = null;
+  /** Diameter/radius tool: the circle picked by the first click. */
+  private dimCircle: { view: string; center: [number, number]; radius: number; scale: number } | null = null;
   /** Tolerance callout tool: one click adds a framed note with a leader. */
   private calloutTool = false;
   private pending = false;
@@ -149,17 +178,18 @@ export class DrawingWorkspace {
     this.el.hidden = true;
   }
 
-  /** Creates a drawing with the standard views laid out on an A4 (or, for inch parts, Letter) sheet. */
+  /** Creates a drawing with the standard views laid out on an A3 (or, for inch parts, Letter) sheet. */
   create() {
     const b = this.app.bbox;
-    const size: SheetSize = this.app.store.doc.units === 'IPS' ? 'Letter' : 'A4';
+    const size: SheetSize = this.app.store.doc.units === 'IPS' ? 'Letter' : 'A3';
+    const frame = this.app.store.doc.units === 'IPS' ? 'none' as const : 'gb' as const;
     const bom = this.bomRows();
     const layout = b ? standardLayout(sheetDims({ sheet: size, landscape: true }), b.min, b.max, bomReserve(bom.length)) : { scale: 1, views: [] };
     // Opened before the first rebuild finished: lay out once the solid exists.
     this.layoutPending = !b;
     this.app.store.change(tr("Create drawing"), (d) => {
       d.drawing = {
-        sheet: size, landscape: true, scale: layout.scale,
+        sheet: size, landscape: true, scale: layout.scale, frame, company: '',
         views: layout.views.map((v, i) => ({ ...v, id: `v${i + 1}` })), title: '', drawnBy: '', notes: '',
       };
     });
@@ -216,11 +246,14 @@ export class DrawingWorkspace {
 
   /** Adds an empty sheet after the active one and shows it. */
   addSheet() {
-    const size: SheetSize = this.app.store.doc.units === 'IPS' ? 'Letter' : 'A4';
+    const size: SheetSize = this.app.store.doc.units === 'IPS' ? 'Letter' : 'A3';
     this.app.store.change(tr("Add sheet"), (doc) => {
       const root = doc.drawing;
       if (!root) return;
-      root.sheets = [...(root.sheets ?? []), { sheet: size, landscape: true, scale: root.scale, views: [], title: '', drawnBy: '', notes: '' }];
+      root.sheets = [...(root.sheets ?? []), {
+        sheet: size, landscape: true, scale: root.scale, views: [], title: '', drawnBy: '', notes: '',
+        frame: root.frame, company: root.company,
+      }];
     });
     this.activeSheet = this.sheetCount - 1;
     void this.refresh();
@@ -256,7 +289,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.selected, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.title, d.drawnBy, d.notes, d.number, d.revision, d.dimensions, d.callouts, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.selected, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.notes, d.number, d.revision, d.dimensions, d.callouts, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -330,6 +363,8 @@ export class DrawingWorkspace {
       formatLength: (mm: number) => formatNumber(mm / u.scale, doc.decimals),
       bom: this.bomRows(),
       exploded: !!doc.explode && doc.explode > 0,
+      sheetCount: this.sheetCount,
+      sheetIndex: this.activeSheet + 1,
     };
   }
 
@@ -488,15 +523,25 @@ export class DrawingWorkspace {
     Object.assign(this.selBox.style, { left: `${f.x0 - pad}px`, top: `${f.y0 - pad}px`, width: `${f.x1 - f.x0 + 2 * pad}px`, height: `${f.y1 - f.y0 + 2 * pad}px` });
   }
 
-  /** Starts or ends the manual Dimension tool. */
-  toggleDimensionTool() {
-    this.dimTool = !this.dimTool;
+  /** Starts or ends a manual dimension tool. */
+  toggleDimensionTool(mode: DimensionMode = 'aligned') {
+    if (this.dimTool && this.dimMode === mode) {
+      this.dimTool = false;
+      this.dimFirst = null;
+      this.dimCircle = null;
+      this.el.style.cursor = '';
+      this.app.setStatus(this.defaultDrawingStatus());
+      return;
+    }
+    this.dimTool = true;
+    this.dimMode = mode;
     this.calloutTool = false;
     this.dimFirst = null;
-    this.el.style.cursor = this.dimTool ? 'crosshair' : '';
-    this.app.setStatus(this.dimTool
-      ? tr("Dimension: click two vertices of a view (Esc to finish).")
-      : this.app ? this.defaultDrawingStatus() : '');
+    this.dimCircle = null;
+    this.el.style.cursor = 'crosshair';
+    this.app.setStatus(mode === 'diameter' || mode === 'radius'
+      ? tr("Dimension: click a circular edge, then click where the label should go (Esc to finish).")
+      : tr("Dimension: click two points on the geometry, then the value is placed (Esc to finish)."));
     this.el.focus({ preventScroll: true });
   }
 
@@ -514,7 +559,24 @@ export class DrawingWorkspace {
     return v.scale ?? d.scale;
   }
 
-  /** Picks a projected vertex and adds a linear dimension after the second one. */
+  /** Circles of the model that face a view, in its projection coordinates. */
+  private projectedCircles(v: DrawingView): { x: number; y: number; r: number }[] {
+    const b = this.app.bbox;
+    if (!b) return [];
+    const center: Vec3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+    const { dir, x } = viewRequest(v, center);
+    const u = normalize(x);
+    const up = cross(dir, u);
+    const out: { x: number; y: number; r: number }[] = [];
+    for (const e of this.app.edges) {
+      if (e.type !== 'circle' || !e.center || !e.axis || !e.radius) continue;
+      if (Math.abs(dot(e.axis, dir)) < 0.999) continue;
+      out.push({ x: dot(e.center, u), y: -dot(e.center, up), r: e.radius });
+    }
+    return out;
+  }
+
+  /** Picks geometry for a dimension; diameter/radius needs a circle plus a label point. */
   private pickDimensionPoint(x: number, y: number) {
     const d = this.doc;
     const id = d ? this.viewAt(x, y) : null;
@@ -525,13 +587,48 @@ export class DrawingWorkspace {
     const s = this.effectiveScale(view);
     const [bx0, by0, bx1, by1] = pr.bounds;
     const local: [number, number] = [(x - view.x) / s + (bx0 + bx1) / 2, (y - view.y) / s + (by0 + by1) / 2];
-    let best: [number, number] | null = null;
-    let bestD = Infinity;
-    for (const p of projectionVertices(pr)) {
-      const dd = Math.hypot((p[0] - local[0]) * s, (p[1] - local[1]) * s);
-      if (dd < bestD) { bestD = dd; best = p; }
+
+    if (this.dimMode === 'diameter' || this.dimMode === 'radius') {
+      if (!this.dimCircle) {
+        let hit: { x: number; y: number; r: number } | null = null;
+        let hitD = Infinity;
+        for (const c of this.projectedCircles(view)) {
+          const dd = Math.abs(Math.hypot(local[0] - c.x, local[1] - c.y) - c.r) * s;
+          if (dd < hitD) { hitD = dd; hit = c; }
+        }
+        if (!hit || hitD > 8) { this.app.setStatus(tr("Pick a circular edge of the view.")); return; }
+        this.dimCircle = { view: id, center: [hit.x, hit.y], radius: hit.r, scale: s };
+        this.app.setStatus(tr("Click where the dimension should point."));
+        return;
+      }
+      if (this.dimCircle.view !== id) { this.app.setStatus(tr("Click inside the same view.")); return; }
+      const c = this.dimCircle;
+      let dx = local[0] - c.center[0], dy = local[1] - c.center[1];
+      const len = Math.hypot(dx, dy);
+      if (len < c.radius * 0.5) { dx = 1; dy = -1; }
+      const ux = dx / (Math.hypot(dx, dy) || 1), uy = dy / (Math.hypot(dx, dy) || 1);
+      const rim: [number, number] = [c.center[0] + ux * c.radius, c.center[1] + uy * c.radius];
+      const gap = Math.max(6, Math.min(30, (len - c.radius) * c.scale));
+      this.dimCircle = null;
+      const existing = d.dimensions ?? [];
+      let n = existing.length + 1;
+      const used = new Set(existing.map((q) => q.id));
+      while (used.has(`dim${n}`)) n++;
+      this.update((doc) => {
+        doc.dimensions = [...(doc.dimensions ?? []), {
+          id: `dim${n}`, view: id, a: [...c.center] as [number, number], b: rim,
+          offset: gap, kind: this.dimMode,
+        }];
+      }, tr("Add dimension"));
+      this.app.setStatus(tr("Dimension added. Pick another circle, or press Esc to finish."));
+      return;
     }
-    if (!best || bestD > 5) { this.app.setStatus(tr("Pick a vertex of the projected geometry.")); return; }
+
+    const best = projectionNearest(pr, local);
+    if (!best || Math.hypot((best[0] - local[0]) * s, (best[1] - local[1]) * s) > 7) {
+      this.app.setStatus(tr("Pick a point on the projected geometry."));
+      return;
+    }
     if (!this.dimFirst) {
       this.dimFirst = { view: id, p: best };
       this.app.setStatus(tr("Pick the second point."));
@@ -554,7 +651,10 @@ export class DrawingWorkspace {
     while (used.has(`dim${n}`)) n++;
     const id2 = `dim${n}`;
     this.update((doc) => {
-      doc.dimensions = [...(doc.dimensions ?? []), { id: id2, view: id, a: [...a] as [number, number], b: [...best] as [number, number], offset: 9 }];
+      doc.dimensions = [...(doc.dimensions ?? []), {
+        id: id2, view: id, a: [...a] as [number, number], b: [...best] as [number, number],
+        offset: 9, kind: this.dimMode,
+      }];
     }, tr("Add dimension"));
     this.app.setStatus(tr("Dimension added. Pick two more points, or press Esc to finish."));
   }
@@ -564,6 +664,7 @@ export class DrawingWorkspace {
     this.calloutTool = !this.calloutTool;
     this.dimTool = false;
     this.dimFirst = null;
+    this.dimCircle = null;
     this.el.style.cursor = this.calloutTool ? 'crosshair' : '';
     this.app.setStatus(this.calloutTool
       ? tr("Callout: click a point in a view to attach a tolerance frame (Esc to finish).")
@@ -956,6 +1057,11 @@ export class DrawingPanel extends PropertyPanel {
     const scales = STANDARD_SCALES.map((s) => ({ value: String(s), label: scaleLabel(s) }));
     if (!scales.some((s) => Number(s.value) === d.scale)) scales.push({ value: String(d.scale), label: scaleLabel(d.scale) });
     const scale = selectField(tr("Scale"), String(d.scale), scales, (v) => ws.updateFromPanel((x) => { x.scale = Number(v); }, tr("Sheet scale")));
+    const frameValue: 'gb' | 'none' = d.frame ?? 'none';
+    const frame = selectField<'gb' | 'none'>(tr("Frame"), frameValue, [
+      { value: 'gb', label: tr("GB frame (binding edge)") },
+      { value: 'none', label: tr("No frame") },
+    ], (v) => ws.updateFromPanel((x) => { x.frame = v; }, tr("Frame")));
     const views = h('div', { class: 'relations-list' });
     for (const v of d.views) views.append(this.viewRow(v));
     const addSel = h('select', { class: 'input', 'aria-label': tr("View to add") }) as HTMLSelectElement;
@@ -973,6 +1079,7 @@ export class DrawingPanel extends PropertyPanel {
         sheet,
         checkbox(tr("Landscape"), d.landscape, (v) => ws.updateFromPanel((x) => { x.landscape = v; }, tr("Sheet orientation"))),
         scale,
+        frame,
         h('button', { class: 'btn small', type: 'button', onclick: () => ws.relayout() }, icon('reset', 14), tr("Arrange standard views")),
       ]),
       section(tr("Views"), [views, h('div', { class: 'row' }, h('div', { class: 'grow' }, addSel), add)]),
@@ -984,6 +1091,7 @@ export class DrawingPanel extends PropertyPanel {
         field(tr("Notes"), d.notes, (v) => ws.updateFromPanel((x) => { x.notes = v; }, tr("Notes"))),
         field(tr("DWG NO"), d.number ?? '', (v) => ws.updateFromPanel((x) => { x.number = v; }, tr("DWG NO"))),
         field(tr("REV"), d.revision ?? '', (v) => ws.updateFromPanel((x) => { x.revision = v; }, tr("REV"))),
+        field(tr("Company"), d.company ?? '', (v) => ws.updateFromPanel((x) => { x.company = v; }, tr("Company"))),
       ]),
       section(tr("Export"), [
         h('div', { class: 'row' },
@@ -1020,24 +1128,40 @@ export class DrawingPanel extends PropertyPanel {
     const ws = this.ws;
     const app = this.app;
     const u = UNIT_SYSTEMS[app.store.doc.units];
-    const add = h('button', { class: 'btn small', type: 'button' }, icon('smartDimension', 14), tr("Dimension"));
-    add.addEventListener('click', () => ws.toggleDimensionTool());
+    const tools = h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '4px' } });
+    const tool = (label: string, mode: DimensionMode) => {
+      const b = h('button', { class: 'btn small', type: 'button' }, icon('smartDimension', 14), label);
+      b.addEventListener('click', () => ws.toggleDimensionTool(mode));
+      tools.append(b);
+    };
+    tool(tr("Linear"), 'aligned');
+    tool(tr("Horizontal"), 'horizontal');
+    tool(tr("Vertical"), 'vertical');
+    tool(tr("Diameter"), 'diameter');
+    tool(tr("Radius"), 'radius');
     const list = h('div', { class: 'dimension-list' });
     const dims = d.dimensions ?? [];
-    if (!dims.length) list.append(h('div', { class: 'field-label' }, tr("Use the Dimension button, then pick two vertices of a view.")));
+    if (!dims.length) list.append(h('div', { class: 'field-label' }, tr("Pick two points for a linear dimension, or a circular edge for a diameter or radius.")));
     for (const dim of dims) {
       const view = d.views.find((q) => q.id === dim.view);
-      const length = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
+      const kind = dim.kind ?? 'aligned';
+      const span = kind === 'horizontal'
+        ? Math.abs(dim.b[0] - dim.a[0])
+        : kind === 'vertical'
+          ? Math.abs(dim.b[1] - dim.a[1])
+          : Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
+      const value = formatNumber((kind === 'diameter' ? span * 2 : span) / u.scale, app.store.doc.decimals);
+      const prefix = kind === 'diameter' ? 'Ø' : kind === 'radius' ? 'R' : '';
       const del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Delete dimension") }, icon('trash', 14));
       del.addEventListener('click', () => ws.updateFromPanel((doc) => {
         doc.dimensions = (doc.dimensions ?? []).filter((q) => q.id !== dim.id);
       }, tr("Delete dimension")));
       list.append(h('div', { class: 'rel-btn', style: { cursor: 'default' } },
         icon('smartDimension', 14),
-        h('span', { class: 'grow' }, `${view ? VIEW_LABELS[view.kind] : tr("View")} · ${formatNumber(length / u.scale, app.store.doc.decimals)} ${u.length}`),
+        h('span', { class: 'grow' }, `${view ? VIEW_LABELS[view.kind] : tr("View")} · ${prefix}${value} ${u.length}`),
         del));
     }
-    return section(tr("Dimensions"), [h('div', { class: 'row' }, h('div', { class: 'grow' }, add)), list]);
+    return section(tr("Dimensions"), [tools, list]);
   }
 
   /** Tolerance callouts on the sheet, with an editable frame text. */

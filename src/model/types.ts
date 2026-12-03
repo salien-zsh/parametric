@@ -944,16 +944,25 @@ export interface DrawingViewSection {
   flip?: boolean;
 }
 
-/** A manual linear dimension between two points of a view, placed in the sheet. */
+/** How a manually placed dimension measures its geometry. */
+export type DrawingDimensionKind = 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius';
+
+/** A manual dimension between two points of a view, placed in the sheet. */
 export interface DrawingDimension {
   id: Id;
   /** The view whose projected geometry the points belong to. */
   view: Id;
-  /** The two measured points, in the view's projection coordinates (model units). */
+  /**
+   * The two measured points, in the view's projection coordinates (model units).
+   * Diameter and radius dimensions store the circle centre in `a` and a point on
+   * the circle in `b`; the radius is the distance between them.
+   */
   a: [number, number];
   b: [number, number];
-  /** Offset of the dimension line from the measured line, in sheet millimetres. */
+  /** Offset of the dimension line or label from the measured geometry, in sheet millimetres. */
   offset: number;
+  /** Missing on older files, which are aligned linear dimensions. */
+  kind?: DrawingDimensionKind;
 }
 
 /** A tolerance callout: a framed note with a leader to a point of a view. */
@@ -996,6 +1005,10 @@ export interface DrawingDoc {
   number?: string;
   /** Revision code shown in the title block. */
   revision?: string;
+  /** Drawing company or department shown in the GB title block. */
+  company?: string;
+  /** Sheet border: GB/T 14689 binding-edge frame, or the plain 10 mm border. */
+  frame?: 'gb' | 'none';
   sheet: SheetSize;
   landscape: boolean;
   /** Model to paper scale, e.g. 0.5 for 1:2. */

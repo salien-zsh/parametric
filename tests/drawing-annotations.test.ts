@@ -138,6 +138,44 @@ describe('manual dimensions', () => {
     expect(sheet.items.filter((it) => it.t === 'tri').length).toBeGreaterThanOrEqual(2);
     expect(sheet.items.filter((it) => it.t === 'line').length).toBeGreaterThanOrEqual(3);
   });
+
+  it('measures only one axis for horizontal and vertical dimensions', () => {
+    const withDims: DrawingDoc = {
+      ...doc(),
+      dimensions: [
+        { id: 'dim1', view: 'v1', a: [0, 0], b: [60, -40], offset: 10, kind: 'horizontal' },
+        { id: 'dim2', view: 'v1', a: [0, 0], b: [60, -40], offset: 10, kind: 'vertical' },
+      ],
+    };
+    const texts = buildSheet(withDims, new Map([['v1', projection]]), info()).items
+      .filter((it) => it.t === 'text').map((it) => it.s);
+    expect(texts).toContain('60');
+    expect(texts).toContain('40');
+  });
+
+  it('draws diameter and radius dimensions from a centre and rim point', () => {
+    const withDims: DrawingDoc = {
+      ...doc(),
+      dimensions: [
+        { id: 'dim1', view: 'v1', a: [20, -20], b: [25, -20], offset: 10, kind: 'diameter' },
+        { id: 'dim2', view: 'v1', a: [40, -20], b: [45, -20], offset: 10, kind: 'radius' },
+      ],
+    };
+    const texts = buildSheet(withDims, new Map([['v1', projection]]), info()).items
+      .filter((it) => it.t === 'text').map((it) => it.s);
+    expect(texts).toContain('Ø10');
+    expect(texts).toContain('R5');
+  });
+});
+
+describe('GB sheet frame', () => {
+  it('draws the trim edge, a 25 mm binding edge and the 180 x 56 title block', () => {
+    const sheet = buildSheet({ ...doc(), frame: 'gb' }, new Map([['v1', projection]]), info());
+    const rects = sheet.items.filter((it) => it.t === 'rect');
+    expect(rects).toContainEqual({ t: 'rect', x: 0, y: 0, w: 297, h: 210, sw: 0.25 });
+    expect(rects).toContainEqual({ t: 'rect', x: 25, y: 5, w: 267, h: 200, sw: 0.7 });
+    expect(rects).toContainEqual({ t: 'rect', x: 112, y: 149, w: 180, h: 56, sw: 0.7 });
+  });
 });
 
 describe('tolerance callouts', () => {
