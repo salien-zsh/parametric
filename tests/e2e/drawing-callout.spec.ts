@@ -35,6 +35,7 @@ test('the Callout tool attaches a tolerance frame and its text can be edited', a
   });
   await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:callout'));
   await page.mouse.click(point[0], point[1]);
+  await page.mouse.click(point[0] + 46, point[1] - 38);
   await page.waitForTimeout(600);
   const added = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;

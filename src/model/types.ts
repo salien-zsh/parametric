@@ -1025,7 +1025,9 @@ export interface DrawingCallout {
   view: Id;
   /** The point the leader points at, in the view's projection coordinates. */
   p: [number, number];
-  /** The frame text, e.g. "POS 0.2 A". */
+  /** Where the leader meets the frame; missing on older files, which use a fixed offset. */
+  end?: [number, number];
+  /** The frame text, e.g. "位置度 0.2 A". */
   text: string;
 }
 
@@ -1041,6 +1043,8 @@ export interface DrawingRoughness {
   view: Id;
   /** The point the leader points at, in the view's projection coordinates. */
   p: [number, number];
+  /** Apex of the GB/T 131 symbol, at the free end of the leader; missing on older files. */
+  end?: [number, number];
   /** Leader length in sheet millimetres; negative puts the symbol below-left. */
   offset: number;
   symbol: DrawingRoughnessSymbol;
@@ -1059,6 +1063,8 @@ export interface DrawingDatum {
   view: Id;
   /** The point the triangle touches, in the view's projection coordinates. */
   p: [number, number];
+  /** Centre of the lettered box at the free end of the leader; missing on older files. */
+  end?: [number, number];
   /** Leader length in sheet millimetres; negative puts the box below-left. */
   offset: number;
   /** Datum letter, e.g. "A". */
@@ -1091,6 +1097,8 @@ export interface DrawingFeatureControl extends DrawingFeatureRow {
   view: Id;
   /** The point the leader points at, in the view's projection coordinates. */
   p: [number, number];
+  /** Edge of the frame at the free end of the leader; missing on older files. */
+  end?: [number, number];
   /** Leader length in sheet millimetres; negative puts the frame below-left. */
   offset: number;
   symbol: DrawingGdtSymbol;

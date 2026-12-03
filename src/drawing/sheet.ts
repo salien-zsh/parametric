@@ -352,21 +352,21 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     // Tolerance callouts on this view.
     for (const c of d.callouts ?? []) {
       if (c.view !== v.id) continue;
-      calloutBox(items, [tx + c.p[0] * scale, ty + c.p[1] * scale], c.text, style);
+      calloutBox(items, [tx + c.p[0] * scale, ty + c.p[1] * scale], c.end ? [tx + c.end[0] * scale, ty + c.end[1] * scale] : undefined, c.text, style);
     }
     // GB/T 131 surface-roughness symbols on this view.
     for (const r of d.roughness ?? []) {
       if (r.view !== v.id) continue;
-      surfaceFinish(items, [tx + r.p[0] * scale, ty + r.p[1] * scale], r.offset, r.symbol, r.parameter, r.value, info.units, style);
+      surfaceFinish(items, [tx + r.p[0] * scale, ty + r.p[1] * scale], r.offset, r.end ? [tx + r.end[0] * scale, ty + r.end[1] * scale] : undefined, r.symbol, r.parameter, r.value, info.units, style);
     }
     // Datum feature symbols and feature-control frames on this view.
     for (const s of d.datums ?? []) {
       if (s.view !== v.id) continue;
-      datumSymbol(items, [tx + s.p[0] * scale, ty + s.p[1] * scale], s.offset, s.label, style);
+      datumSymbol(items, [tx + s.p[0] * scale, ty + s.p[1] * scale], s.offset, s.end ? [tx + s.end[0] * scale, ty + s.end[1] * scale] : undefined, s.label, style);
     }
     for (const f of d.featureFrames ?? []) {
       if (f.view !== v.id) continue;
-      featureFrame(items, [tx + f.p[0] * scale, ty + f.p[1] * scale], f.offset, f, info.formatLength, style);
+      featureFrame(items, [tx + f.p[0] * scale, ty + f.p[1] * scale], f.offset, f.end ? [tx + f.end[0] * scale, ty + f.end[1] * scale] : undefined, f, info.formatLength, style);
     }
     // Manually placed centrelines and centre marks.
     for (const c of d.centerlines ?? []) {
@@ -444,67 +444,117 @@ function holeCallout(items: Item[], cx: number, cy: number, r: number, text: str
   items.push({ t: 'text', s: text, x: x2 + 1, y: y2 - 1, size: style.textHeight * 0.85, anchor: 'start' });
 }
 
-/** A framed tolerance note with a leader to the measured point. */
-function calloutBox(items: Item[], at: [number, number], text: string, style: ResolvedDrawingStyle) {
+/** A GB leader arrowhead whose tip touches the feature. */
+function leaderArrow(items: Item[], at: [number, number], end: [number, number], style: ResolvedDrawingStyle) {
+  const dx = end[0] - at[0], dy = end[1] - at[1];
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) return;
+  const ux = dx / len, uy = dy / len;
+  const nx = -uy, ny = ux;
+  const arrow = Math.max(style.arrowSize, style.textHeight * 0.9);
+  const half = arrow / 3.2;
+  items.push({
+    t: 'tri',
+    a: at,
+    b: [at[0] - ux * arrow + nx * half, at[1] - uy * arrow + ny * half],
+    c: [at[0] - ux * arrow - nx * half, at[1] - uy * arrow - ny * half],
+  });
+}
+
+/** The free end of a leader: the clicked point, or the legacy fixed offset. */
+function annotationEnd(at: [number, number], offset: number, end?: [number, number]): [number, number] {
+  if (end) {
+    const dx = end[0] - at[0], dy = end[1] - at[1];
+    if (Math.hypot(dx, dy) >= 2) return end;
+  }
+  const dist = Math.max(8, Math.abs(offset || 10));
+  const sign = offset < 0 ? -1 : 1;
+  return [at[0] + sign * dist * 0.62, at[1] - sign * dist * 0.78];
+}
+
+/** A framed tolerance note led to the measured point. */
+function calloutBox(items: Item[], at: [number, number], end: [number, number] | undefined, text: string, style: ResolvedDrawingStyle) {
   const size = style.textHeight * 0.92;
   const wid = textWidth(text, size) + 4;
-  const x = at[0] + 12;
-  const y = at[1] - 15;
   const h = Math.max(6, size * 2.3);
-  items.push({ t: 'line', x1: at[0], y1: at[1], x2: x, y2: y + h, w: style.lineWidth });
-  items.push({ t: 'circle', x: at[0], y: at[1], r: 0.5, sw: style.lineWidth });
+  const target = annotationEnd(at, 19, end);
+  const x = target[0] >= at[0] ? target[0] : target[0] - wid;
+  const y = target[1] - h / 2;
+  const edge: [number, number] = [target[0] >= at[0] ? x : x + wid, target[1]];
+  items.push({ t: 'line', x1: at[0], y1: at[1], x2: edge[0], y2: edge[1], w: style.lineWidth });
+  leaderArrow(items, at, edge, style);
   items.push({ t: 'rect', x, y, w: wid, h, sw: Math.max(style.lineWidth, 0.25) });
   items.push({ t: 'text', s: text, x: x + wid / 2, y: y + h * 0.7, size, anchor: 'middle' });
 }
 
 /**
- * A GB/T 131 surface-texture symbol: a 60° check mark at the end of a leader,
- * with the parameter above it. A bar marks required material removal, a
- * circle marks removal prohibited. Values are micrometres on metric sheets.
+ * A GB/T 131 surface-texture symbol. The two unequal legs meet at the apex on
+ * a 60° angle; its complete form adds a horizontal line along the top of the
+ * long leg, with the parameter above it. A short cross-bar marks required
+ * material removal, a circle marks removal prohibited.
  */
 function surfaceFinish(
   items: Item[],
   at: [number, number],
   offset: number,
+  end: [number, number] | undefined,
   symbol: DrawingRoughnessSymbol,
   parameter: 'Ra' | 'Rz',
   value: number,
   units: string,
   style: ResolvedDrawingStyle,
 ) {
-  const dist = Math.max(8, Math.abs(offset || 10));
-  const sign = offset < 0 ? -1 : 1;
-  const x = at[0] + sign * dist * 0.62;
-  const y = at[1] - sign * dist * 0.78;
-  items.push({ t: 'line', x1: at[0], y1: at[1], x2: x, y2: y, w: style.lineWidth });
-  items.push({ t: 'circle', x: at[0], y: at[1], r: 0.35, sw: style.lineWidth });
-  // The long leg carries the value; the short leg closes the 60° V.
-  const long: [number, number] = [x + 2.6, y - 4.5];
-  items.push({ t: 'line', x1: x, y1: y, x2: x - 1.25, y2: y - 2.2, w: Math.max(style.lineWidth * 1.6, 0.25) });
-  items.push({ t: 'line', x1: x, y1: y, x2: long[0], y2: long[1], w: Math.max(style.lineWidth * 1.6, 0.25) });
-  if (symbol === 'material') items.push({ t: 'line', x1: long[0], y1: long[1], x2: long[0] - 2.8, y2: long[1], w: Math.max(style.lineWidth * 1.6, 0.25) });
-  if (symbol === 'prohibited') items.push({ t: 'circle', x: x + 0.25, y: y - 1.15, r: 0.85, sw: Math.max(style.lineWidth, 0.25) });
+  const apex = annotationEnd(at, offset, end);
+  const h = Math.max(2.5, style.textHeight);
+  const h1 = h * 1.4; // short leg, GB/T 131 table A.1
+  const h2 = h * 3; // long leg
+  const run = 1 / Math.sqrt(3); // 60° to the surface
+  const short: [number, number] = [apex[0] - h1 * run, apex[1] - h1];
+  const top: [number, number] = [apex[0] + h2 * run, apex[1] - h2];
+  const stroke = Math.max(style.lineWidth * 1.6, 0.25);
+  items.push({ t: 'line', x1: at[0], y1: at[1], x2: apex[0], y2: apex[1], w: style.lineWidth });
+  leaderArrow(items, at, apex, style);
+  items.push({ t: 'line', x1: apex[0], y1: apex[1], x2: short[0], y2: short[1], w: stroke });
+  items.push({ t: 'line', x1: apex[0], y1: apex[1], x2: top[0], y2: top[1], w: stroke });
+  if (symbol === 'material') {
+    // The removal bar crosses the long leg at the short-leg height.
+    const yBar = apex[1] - h1;
+    const xBar = apex[0] + h1 * run;
+    items.push({ t: 'line', x1: xBar - h * 0.55, y1: yBar, x2: xBar + h * 0.85, y2: yBar, w: stroke });
+  }
+  if (symbol === 'prohibited') {
+    const centreY = apex[1] - h1 * 0.55;
+    items.push({ t: 'circle', x: apex[0], y: centreY, r: h1 * 0.48, sw: stroke });
+  }
   const display = units === 'in' ? value / 0.0254 : value;
   const number = String(Number(display.toFixed(2)));
   const label = `${parameter} ${number}${units === 'in' ? ' µin' : ''}`;
-  items.push({ t: 'text', s: label, x: long[0] + 0.7, y: long[1] - 1.1, size: style.textHeight * 0.88, anchor: 'start' });
+  // A complete symbol carries the value on a horizontal line along the long leg.
+  const size = h;
+  const lineLen = Math.max(8, textWidth(label, size) + 2);
+  items.push({ t: 'line', x1: top[0], y1: top[1], x2: top[0] + lineLen, y2: top[1], w: stroke });
+  items.push({ t: 'text', s: label, x: top[0] + 1, y: top[1] - h * 0.35, size, anchor: 'start' });
 }
 
-/** A datum feature symbol: filled triangle on the surface, leader and lettered box. */
-function datumSymbol(items: Item[], at: [number, number], offset: number, label: string, style: ResolvedDrawingStyle) {
-  const dist = Math.max(8, Math.abs(offset || 10));
-  const sign = offset < 0 ? -1 : 1;
-  const x = at[0] + sign * dist * 0.62;
-  const y = at[1] - sign * dist * 0.78;
-  const ux = (x - at[0]) / dist, uy = (y - at[1]) / dist;
-  const bx = at[0] + ux * 4, by = at[1] + uy * 4;
-  const nx = -uy, ny = ux;
+/** A GB/T 1182 datum feature symbol: filled triangle on the surface, leader and lettered box. */
+function datumSymbol(items: Item[], at: [number, number], offset: number, end: [number, number] | undefined, label: string, style: ResolvedDrawingStyle) {
   const box = Math.max(8, style.textHeight * 3);
+  const target = annotationEnd(at, offset || 12, end);
+  const dx = target[0] - at[0], dy = target[1] - at[1];
+  const dist = Math.hypot(dx, dy) || 1;
+  const ux = dx / dist, uy = dy / dist;
+  const height = Math.max(4, style.textHeight * 1.8);
+  const halfBase = height / Math.sqrt(3);
+  const base: [number, number] = [at[0] + ux * height, at[1] + uy * height];
+  const nx = -uy, ny = ux;
+  items.push({ t: 'tri', a: at, b: [base[0] + nx * halfBase, base[1] + ny * halfBase], c: [base[0] - nx * halfBase, base[1] - ny * halfBase] });
+  const right = target[0] >= at[0];
+  const boxX = right ? target[0] : target[0] - box;
+  const edge: [number, number] = [target[0], target[1]];
+  items.push({ t: 'line', x1: base[0], y1: base[1], x2: edge[0], y2: edge[1], w: style.lineWidth });
+  items.push({ t: 'rect', x: boxX, y: target[1] - box / 2, w: box, h: box, sw: Math.max(style.lineWidth, 0.25) });
   const letter = Math.max(style.textHeight * 1.3, 2.6);
-  items.push({ t: 'tri', a: at, b: [bx + nx * 1.6, by + ny * 1.6], c: [bx - nx * 1.6, by - ny * 1.6] });
-  items.push({ t: 'line', x1: bx, y1: by, x2: x - ux * 4, y2: y - uy * 4, w: style.lineWidth });
-  items.push({ t: 'rect', x: x - box / 2, y: y - box / 2, w: box, h: box, sw: Math.max(style.lineWidth, 0.25) });
-  items.push({ t: 'text', s: label, x, y: y + letter * 0.35, size: letter, bold: true, anchor: 'middle' });
+  items.push({ t: 'text', s: label, x: boxX + box / 2, y: target[1] + letter * 0.35, size: letter, bold: true, anchor: 'middle' });
 }
 
 interface FrameRow {
@@ -532,14 +582,12 @@ function featureFrame(
   items: Item[],
   at: [number, number],
   offset: number,
+  end: [number, number] | undefined,
   f: FrameLike,
   formatValue: (mm: number) => string,
   style: ResolvedDrawingStyle,
 ) {
-  const dist = Math.max(9, Math.abs(offset || 12));
-  const sign = offset < 0 ? -1 : 1;
-  const labelX = at[0] + sign * dist * 0.62;
-  const labelY = at[1] - sign * dist * 0.78;
+  const target = annotationEnd(at, offset || 12, end);
   const rows = [f, ...(f.rows ?? [])];
   const size = style.textHeight * 0.96;
   const h = Math.round(Math.max(8, style.textHeight * 3.1) * 2) / 2;
@@ -551,11 +599,12 @@ function featureFrame(
   const w2 = Math.max(16, ...labels.map((label, i) => textWidth(label, size) + (rows[i].modifier ? markR * 3.3 : 0) + 6));
   const total = w1 + w2 + maxDatums * dw;
   const boxH = h * rows.length;
-  const x = sign > 0 ? labelX : labelX - total;
-  const y = labelY - boxH / 2;
-  const edge: [number, number] = [sign > 0 ? x : x + total, labelY];
+  const right = target[0] >= at[0];
+  const x = right ? target[0] : target[0] - total;
+  const y = target[1] - boxH / 2;
+  const edge: [number, number] = [right ? x : x + total, target[1]];
   items.push({ t: 'line', x1: at[0], y1: at[1], x2: edge[0], y2: edge[1], w: style.lineWidth });
-  items.push({ t: 'circle', x: at[0], y: at[1], r: 0.35, sw: style.lineWidth });
+  leaderArrow(items, at, edge, style);
   items.push({ t: 'rect', x, y, w: total, h: boxH, sw: Math.max(style.lineWidth, 0.25) });
   items.push({ t: 'line', x1: x + w1, y1: y, x2: x + w1, y2: y + boxH, w: Math.max(style.lineWidth, 0.25) });
   gdtIcon(items, f.symbol, x + w1 / 2, y + boxH / 2);
@@ -582,30 +631,30 @@ function featureFrame(
   });
 }
 /** Ghost of a callout at the point a click will attach it to. */
-export function calloutPreviewItems(at: [number, number], text: string, style: ResolvedDrawingStyle): Item[] {
+export function calloutPreviewItems(at: [number, number], text: string, style: ResolvedDrawingStyle, end?: [number, number]): Item[] {
   const items: Item[] = [];
-  calloutBox(items, at, text, style);
+  calloutBox(items, at, end, text, style);
   return items;
 }
 
 /** Ghost of a surface-roughness symbol, matching the one a click adds. */
-export function roughnessPreviewItems(at: [number, number], offset: number, style: ResolvedDrawingStyle): Item[] {
+export function roughnessPreviewItems(at: [number, number], offset: number, style: ResolvedDrawingStyle, end?: [number, number]): Item[] {
   const items: Item[] = [];
-  surfaceFinish(items, at, offset, 'material', 'Ra', 3.2, 'mm', style);
+  surfaceFinish(items, at, offset, end, 'material', 'Ra', 3.2, 'mm', style);
   return items;
 }
 
 /** Ghost of a datum feature symbol, matching the one a click adds. */
-export function datumPreviewItems(at: [number, number], offset: number, label: string, style: ResolvedDrawingStyle): Item[] {
+export function datumPreviewItems(at: [number, number], offset: number, label: string, style: ResolvedDrawingStyle, end?: [number, number]): Item[] {
   const items: Item[] = [];
-  datumSymbol(items, at, offset, label, style);
+  datumSymbol(items, at, offset, end, label, style);
   return items;
 }
 
 /** Ghost of a feature-control frame, matching the one a click adds. */
-export function framePreviewItems(at: [number, number], offset: number, style: ResolvedDrawingStyle): Item[] {
+export function framePreviewItems(at: [number, number], offset: number, style: ResolvedDrawingStyle, end?: [number, number]): Item[] {
   const items: Item[] = [];
-  featureFrame(items, at, offset, { symbol: 'position', tolerance: 0.2, diameter: true, datum: 'A' }, String, style);
+  featureFrame(items, at, offset, end, { symbol: 'position', tolerance: 0.2, diameter: true, datum: 'A' }, String, style);
   return items;
 }
 

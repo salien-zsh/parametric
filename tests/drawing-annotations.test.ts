@@ -321,7 +321,22 @@ describe('manual dimensions', () => {
     const items = buildSheet(withRoughness, new Map([['v1', projection]]), info()).items;
     const texts = items.filter((it) => it.t === 'text').map((it) => it.s);
     expect(texts).toContain('Ra 3.2');
-    expect(items.filter((it) => it.t === 'line').length).toBeGreaterThanOrEqual(6);
+    // Leader, short and long legs, material bar and the horizontal value line.
+    expect(items.filter((it) => it.t === 'line').length).toBeGreaterThanOrEqual(5);
+    expect(items.some((it) => it.t === 'tri')).toBe(true);
+  });
+
+  it('places a GB roughness symbol at the chosen leader end', () => {
+    const withRoughness: DrawingDoc = {
+      ...doc(),
+      roughness: [{ id: 'r1', view: 'v1', p: [0, 0], end: [30, -20], offset: 10, symbol: 'material', parameter: 'Ra', value: 3.2 }],
+    };
+    const items = buildSheet(withRoughness, new Map([['v1', projection]]), info()).items;
+    // The view origin is at (70, 100); the leader must end at the free point, not the default offset.
+    const leader = items.find((it) => it.t === 'line'
+      && Math.abs(it.x1 - 70) < 0.01 && Math.abs(it.y1 - 100) < 0.01
+      && Math.abs(it.x2 - 100) < 0.01 && Math.abs(it.y2 - 80) < 0.01);
+    expect(leader).toBeTruthy();
   });
 
   it('draws the prohibition circle and converts roughness values for inch sheets', () => {
@@ -330,7 +345,7 @@ describe('manual dimensions', () => {
       roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'prohibited', parameter: 'Ra', value: 3.2 }],
     };
     const items = buildSheet(withRoughness, new Map([['v1', projection]]), info({ units: 'in' })).items;
-    expect(items.filter((it) => it.t === 'circle')).toHaveLength(2);
+    expect(items.filter((it) => it.t === 'circle')).toHaveLength(1);
     expect(items.filter((it) => it.t === 'text').map((it) => it.s)).toContain('Ra 125.98 µin');
   });
 
@@ -353,8 +368,9 @@ describe('manual dimensions', () => {
     const items = buildSheet(framed, new Map([['v1', projection]]), info()).items;
     expect(items.some((it) => it.t === 'rect' && it.h === 8)).toBe(true);
     expect(items.filter((it) => it.t === 'text').map((it) => it.s)).toEqual(expect.arrayContaining(['A', 'C']));
-    // The position icon is a circle crossed by two lines.
-    expect(items.filter((it) => it.t === 'circle').length).toBeGreaterThanOrEqual(2);
+    // The position icon is a circle crossed by two lines; the leader carries an arrowhead.
+    expect(items.filter((it) => it.t === 'circle').length).toBeGreaterThanOrEqual(1);
+    expect(items.filter((it) => it.t === 'tri').length).toBeGreaterThanOrEqual(1);
   });
 
   it('renders every supported geometric characteristic', () => {
@@ -391,7 +407,7 @@ describe('manual dimensions', () => {
     expect(items.some((it) => it.t === 'rect' && it.h === 16)).toBe(true);
     expect(items.filter((it) => it.t === 'text').map((it) => it.s)).toEqual(expect.arrayContaining(['L']));
     // One position icon, not one per row.
-    expect(items.filter((it) => it.t === 'circle').length).toBeGreaterThanOrEqual(3);
+    expect(items.filter((it) => it.t === 'circle').length).toBeGreaterThanOrEqual(2);
   });
 });
 

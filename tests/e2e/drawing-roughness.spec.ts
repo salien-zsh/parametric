@@ -42,6 +42,9 @@ test('the Surface Roughness tool attaches a GB symbol and edits its value', asyn
 
   await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:roughness'));
   await page.mouse.click(edge.x, edge.y);
+  await page.mouse.move(edge.x + 42, edge.y - 36);
+  await page.waitForTimeout(300);
+  await page.mouse.click(edge.x + 42, edge.y - 36);
   await page.waitForTimeout(500);
   const added = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.roughness ?? []);
   expect(added).toHaveLength(1);

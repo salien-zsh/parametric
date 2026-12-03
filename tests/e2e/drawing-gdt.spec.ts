@@ -42,6 +42,7 @@ test('the Datum and Feature Control Frame tools annotate a GB drawing', async ({
 
   await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:datum'));
   await page.mouse.click(edge.x, edge.y);
+  await page.mouse.click(edge.x + 44, edge.y - 34);
   await page.waitForTimeout(500);
   const datum = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.datums ?? []);
   expect(datum).toHaveLength(1);
@@ -56,6 +57,7 @@ test('the Datum and Feature Control Frame tools annotate a GB drawing', async ({
 
   await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:frame'));
   await page.mouse.click(edge.x, edge.y);
+  await page.mouse.click(edge.x + 44, edge.y - 34);
   await page.waitForTimeout(500);
   const frame = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.featureFrames ?? []);
   expect(frame).toHaveLength(1);

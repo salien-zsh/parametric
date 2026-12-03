@@ -23,17 +23,6 @@ import { tr } from '../i18n';
  * Where a drawing view looks from, and for a section view the plane it cuts at.
  * `center` is the middle of the model, so the section offset reads from there.
  */
-/** Vertices of a projection's polylines, in projection coordinates. */
-function projectionVertices(proj: ProjectionResult): [number, number][] {
-  const out: [number, number][] = [];
-  for (const path of [...proj.visible, ...proj.hidden]) {
-    const numbers = path.match(/-?\d+(?:\.\d+)?/g);
-    if (!numbers) continue;
-    for (let i = 0; i + 1 < numbers.length; i += 2) out.push([Number(numbers[i]), Number(numbers[i + 1])]);
-  }
-  return out;
-}
-
 /** Closest point on the projected polylines, so a dimension can snap to an edge, not just a vertex. */
 function projectionNearest(proj: ProjectionResult, p: [number, number]): [number, number] | null {
   let best: [number, number] | null = null;
@@ -250,6 +239,15 @@ export class DrawingWorkspace {
   private datumTool = false;
   /** Feature-control-frame tool. */
   private frameTool = false;
+  /** A symbol whose feature point is chosen and is waiting for the click that places its leader end. */
+  private annotationPending: {
+    kind: 'callout' | 'roughness' | 'datum' | 'frame';
+    view: string;
+    p: [number, number];
+    end: [number, number];
+    label?: string;
+    text?: string;
+  } | null = null;
   private pending = false;
   /** A refresh was asked for while views were being projected. */
   private refreshAgain = false;
@@ -853,8 +851,22 @@ export class DrawingWorkspace {
       if (d2 < endpointD) { endpointD = d2; endpoint = p; }
     }
     if (endpoint && endpointD <= 8) return { kind: 'endpoint', view: id, p: endpoint };
-    // Callouts deliberately stay on the projected vertices.
-    if (this.calloutActive) return null;
+    // A symbol led to a hole meets the circular edge, not its centre.
+    let circle: { x: number; y: number; r: number } | null = null;
+    let circleD = Infinity;
+    for (const c of this.projectedCircles(view)) {
+      const dd = Math.abs(Math.hypot(local[0] - c.x, local[1] - c.y) - c.r) * s * zoom;
+      if (dd < circleD) { circleD = dd; circle = c; }
+    }
+    if (circle && circleD <= 7) {
+      const ux = (local[0] - circle.x) / (circle.r || 1);
+      const uy = (local[1] - circle.y) / (circle.r || 1);
+      const len = Math.hypot(ux, uy) || 1;
+      return {
+        kind: 'circle', view: id, center: [circle.x, circle.y], radius: circle.r,
+        p: [circle.x + ux / len * circle.r, circle.y + uy / len * circle.r],
+      };
+    }
     const edge = projectionEdgeNearest(pr, local);
     return edge && edge.d * s * zoom <= 7 ? { kind: 'edge', view: id, a: edge.a, b: edge.b, p: edge.hit } : null;
   }
@@ -867,8 +879,42 @@ export class DrawingWorkspace {
   private updateAnnotationHover(clientX: number, clientY: number) {
     const [x, y] = this.toSheet(clientX, clientY);
     this.hoverAt = [x, y];
-    this.hoverHit = this.annotationHitAt(x, y);
+    // Once the feature is picked, the pointer only moves the free end of the leader.
+    if (!this.annotationPending) this.hoverHit = this.annotationHitAt(x, y);
     this.drawHints();
+  }
+
+  /** The leader end a first click would use, matching the placed symbol's default. */
+  private defaultAnnotationEnd(kind: 'callout' | 'roughness' | 'datum' | 'frame', p: [number, number]): [number, number] {
+    if (kind === 'callout') return [p[0] + 12, p[1] - 15];
+    const dist = kind === 'roughness' ? 10 : kind === 'datum' ? 12 : 14;
+    return [p[0] + dist * 0.62, p[1] - dist * 0.78];
+  }
+
+  /** A pointer position in a view's projection coordinates, even outside its outline. */
+  private viewLocal(view: DrawingDoc['views'][number], x: number, y: number): [number, number] | null {
+    const pr = this.cache.get(view.id)?.result;
+    if (!pr?.bounds) return null;
+    const s = this.effectiveScale(view);
+    const [bx0, by0, bx1, by1] = pr.bounds;
+    return [(x - view.x) / s + (bx0 + bx1) / 2, (y - view.y) / s + (by0 + by1) / 2];
+  }
+
+  displayedLeaderOffset(p: [number, number], end: [number, number] | undefined, fallback: number): number {
+    if (!end) return fallback;
+    return Math.hypot(end[0] - p[0], end[1] - p[1]) * (end[1] <= p[1] ? 1 : -1);
+  }
+
+  leaderEndForOffset(p: [number, number], end: [number, number] | undefined, offset: number): [number, number] | undefined {
+    if (!end) return undefined;
+    const dx = end[0] - p[0], dy = end[1] - p[1];
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-6) return undefined;
+    const dist = Math.abs(offset);
+    const currentSign = end[1] <= p[1] ? 1 : -1;
+    const wantedSign = offset < 0 ? -1 : 1;
+    const flip = currentSign === wantedSign ? 1 : -1;
+    return [p[0] + dx / len * dist * flip, p[1] + dy / len * dist * flip];
   }
 
 
@@ -1058,10 +1104,16 @@ export class DrawingWorkspace {
     const label = (p: [number, number], text: string) => {
       items.push({ t: 'text', s: text, x: p[0] + 9 * px, y: p[1] - 8 * px, size: 10 * px });
     };
-    const view = this.hoverHit ? d.views.find((v) => v.id === this.hoverHit!.view) : null;
+    const pending = this.annotationPending;
+    const view = pending
+      ? d.views.find((v) => v.id === pending.view) ?? null
+      : this.hoverHit ? d.views.find((v) => v.id === this.hoverHit!.view) ?? null : null;
     const hover = this.hoverHit;
     let at: [number, number] | null = null;
-    if (view && hover) {
+    if (view && pending) {
+      at = this.sheetPoint(view, pending.p);
+      if (at) marker(at, true);
+    } else if (view && hover) {
       if (hover.kind === 'endpoint' && hover.p) {
         at = this.sheetPoint(view, hover.p);
         if (at) { marker(at, true); label(at, tr("Endpoint")); }
@@ -1078,7 +1130,7 @@ export class DrawingWorkspace {
         if (c) {
           items.push({ t: 'circle', x: c[0], y: c[1], r: (hover.radius ?? 0) * this.effectiveScale(view), sw: 2.2 * px });
           label(c, tr("Circular edge"));
-          at = c;
+          at = this.centerActive ? c : hover.p ? this.sheetPoint(view, hover.p) : c;
         }
       }
     }
@@ -1091,11 +1143,20 @@ export class DrawingWorkspace {
         items.push({ t: 'line', x1: first[0], y1: first[1], x2: at[0], y2: at[1], w: 1 * px, dash: [4 * px, 2 * px] });
       }
     }
+    // A picked symbol's leader follows the pointer until the second click.
+    let end: [number, number] | undefined;
+    if (pending && view) {
+      const local = this.hoverAt ? this.viewLocal(view, this.hoverAt[0], this.hoverAt[1]) : null;
+      const near = local && Math.hypot(local[0] - pending.p[0], local[1] - pending.p[1]) >= 2 ? local : null;
+      const localEnd = near ?? pending.end;
+      end = this.sheetPoint(view, localEnd) ?? undefined;
+      if (end) marker(end);
+    }
     if (at) {
-      if (this.calloutActive) items.push(...calloutPreviewItems(at, tr("POS 0.2 A"), style));
-      else if (this.roughnessActive) items.push(...roughnessPreviewItems(at, 10, style));
-      else if (this.datumActive) items.push(...datumPreviewItems(at, 12, this.nextDatumLabel(), style));
-      else if (this.frameActive) items.push(...framePreviewItems(at, 14, style));
+      if (this.calloutActive) items.push(...calloutPreviewItems(at, pending?.text ?? tr("Position 0.2 A"), style, end));
+      else if (this.roughnessActive) items.push(...roughnessPreviewItems(at, 10, style, end));
+      else if (this.datumActive) items.push(...datumPreviewItems(at, 12, pending?.label ?? this.nextDatumLabel(), style, end));
+      else if (this.frameActive) items.push(...framePreviewItems(at, 14, style, end));
       else if (this.centerActive && (this.centerTool === 'mark' || this.centerTool === 'circular') && hover?.radius) {
         const arm = this.centerTool === 'circular'
           ? hover.radius * this.effectiveScale(view!) * 1.2 + 4
@@ -1172,6 +1233,7 @@ export class DrawingWorkspace {
     this.roughnessTool = false;
     this.datumTool = false;
     this.frameTool = false;
+    this.annotationPending = null;
     this.centerTool = null;
     this.centerFirst = null;
     this.pendingView = null;
@@ -1226,6 +1288,7 @@ export class DrawingWorkspace {
     this.roughnessTool = false;
     this.datumTool = false;
     this.frameTool = false;
+    this.annotationPending = null;
     this.centerTool = null;
     this.centerFirst = null;
     this.pendingView = null;
@@ -1686,6 +1749,7 @@ export class DrawingWorkspace {
     this.roughnessTool = false;
     this.datumTool = false;
     this.frameTool = false;
+    this.annotationPending = null;
     this.dimFirst = null;
     this.dimCircle = null;
     this.dimPending = null;
@@ -1695,7 +1759,7 @@ export class DrawingWorkspace {
     this.detailPick = null;
     this.el.style.cursor = this.calloutTool ? 'crosshair' : '';
     this.app.setStatus(this.calloutTool
-      ? tr("Callout: click a point in a view to attach a tolerance frame (Esc to finish).")
+      ? tr("Callout: click the feature, then click to place the frame (Esc to finish).")
       : this.defaultDrawingStatus());
     this.hoverHit = null;
     this.drawHints();
@@ -1706,35 +1770,98 @@ export class DrawingWorkspace {
     return this.calloutTool;
   }
 
+  /** Snap the feature point, then let the next click set the leader end. */
+  private startAnnotation(kind: 'callout' | 'roughness' | 'datum' | 'frame', x: number, y: number): boolean {
+    const d = this.doc;
+    if (!d) return false;
+    const hit = this.annotationHitAt(x, y);
+    if (!hit?.p) {
+      this.app.setStatus(tr("Pick a point on the projected geometry."));
+      return false;
+    }
+    const p: [number, number] = [...hit.p] as [number, number];
+    this.hoverHit = hit;
+    this.hoverAt = [x, y];
+    this.annotationPending = {
+      kind, view: hit.view, p,
+      end: this.defaultAnnotationEnd(kind, p),
+      label: kind === 'datum' ? this.nextDatumLabel() : undefined,
+      text: kind === 'callout' ? tr("Position 0.2 A") : undefined,
+    };
+    this.app.setStatus(tr("Feature picked. Move the pointer and click again to place the annotation."));
+    this.drawHints();
+    return true;
+  }
+
+  /** Second click: saves the symbol at the picked leader end. */
+  private finishAnnotation(x: number, y: number) {
+    const pending = this.annotationPending;
+    const d = this.doc;
+    if (!pending || !d) return;
+    const view = d.views.find((v) => v.id === pending.view);
+    if (!view) { this.annotationPending = null; return; }
+    const local = this.viewLocal(view, x, y) ?? pending.end;
+    let end = local;
+    if (Math.hypot(local[0] - pending.p[0], local[1] - pending.p[1]) < 3) end = pending.end;
+    const offset = Math.hypot(end[0] - pending.p[0], end[1] - pending.p[1]) * (end[1] <= pending.p[1] ? 1 : -1);
+    this.browserFocus = 'symbols';
+    this.annotationPending = null;
+    if (pending.kind === 'callout') {
+      const existing = d.callouts ?? [];
+      let n = existing.length + 1;
+      const used = new Set(existing.map((q) => q.id));
+      while (used.has(`note${n}`)) n++;
+      this.update((doc) => {
+        doc.callouts = [...(doc.callouts ?? []), {
+          id: `note${n}`, view: pending.view, p: pending.p, end, text: pending.text ?? tr("Position 0.2 A"),
+        }];
+      }, tr("Add callout"));
+      this.app.setStatus(tr("Callout added. Edit its text in the panel."));
+    } else if (pending.kind === 'roughness') {
+      const existing = d.roughness ?? [];
+      let n = existing.length + 1;
+      const used = new Set(existing.map((q) => q.id));
+      while (used.has(`rough${n}`)) n++;
+      this.update((doc) => {
+        doc.roughness = [...(doc.roughness ?? []), {
+          id: `rough${n}`, view: pending.view, p: pending.p, end, offset,
+          symbol: 'material', parameter: 'Ra', value: 3.2,
+        }];
+      }, tr("Add surface roughness"));
+      this.app.setStatus(tr("Surface roughness added. Edit its value in the panel."));
+    } else if (pending.kind === 'datum') {
+      const existing = d.datums ?? [];
+      let n = existing.length + 1;
+      const used = new Set(existing.map((q) => q.id));
+      while (used.has(`datum${n}`)) n++;
+      const label = pending.label ?? this.nextDatumLabel();
+      this.update((doc) => {
+        doc.datums = [...(doc.datums ?? []), {
+          id: `datum${n}`, view: pending.view, p: pending.p, end, offset, label,
+        }];
+      }, tr("Add datum"));
+      this.app.setStatus(tr("Datum added. Edit its letter in the panel."));
+    } else {
+      const existing = d.featureFrames ?? [];
+      let n = existing.length + 1;
+      const used = new Set(existing.map((q) => q.id));
+      while (used.has(`frame${n}`)) n++;
+      this.update((doc) => {
+        doc.featureFrames = [...(doc.featureFrames ?? []), {
+          id: `frame${n}`, view: pending.view, p: pending.p, end, offset,
+          symbol: 'position', tolerance: 0.2, diameter: true, datum: 'A',
+        }];
+      }, tr("Add feature control frame"));
+      this.app.setStatus(tr("Feature control frame added. Edit it in the panel."));
+    }
+    this.hoverAt = null;
+    this.hoverHit = null;
+    this.drawHints();
+  }
+
   /** Adds a tolerance frame whose leader points at the picked projected vertex. */
   private pickCalloutPoint(x: number, y: number) {
-    const d = this.doc;
-    const id = d ? this.viewAt(x, y) : null;
-    if (!d || !id) { this.app.setStatus(tr("Pick a point inside a view.")); return; }
-    const view = d.views.find((q) => q.id === id)!;
-    const pr = this.cache.get(id)?.result;
-    if (!pr?.bounds) { this.app.setStatus(tr("This view has not been projected yet.")); return; }
-    const s = this.effectiveScale(view);
-    const [bx0, by0, bx1, by1] = pr.bounds;
-    const local: [number, number] = [(x - view.x) / s + (bx0 + bx1) / 2, (y - view.y) / s + (by0 + by1) / 2];
-    let best: [number, number] | null = null;
-    let bestD = Infinity;
-    for (const p of projectionVertices(pr)) {
-      const dd = Math.hypot((p[0] - local[0]) * s, (p[1] - local[1]) * s);
-      if (dd < bestD) { bestD = dd; best = p; }
-    }
-    if (!best || bestD > 5) { this.app.setStatus(tr("Pick a vertex of the projected geometry.")); return; }
-    const existing = d.callouts ?? [];
-    let n = existing.length + 1;
-    const used = new Set(existing.map((q) => q.id));
-    while (used.has(`note${n}`)) n++;
-    const calloutId = `note${n}`;
-    const text = tr("POS 0.2 A");
-    this.browserFocus = 'symbols';
-    this.update((doc) => {
-      doc.callouts = [...(doc.callouts ?? []), { id: calloutId, view: id, p: [...best] as [number, number], text }];
-    }, tr("Add callout"));
-    this.app.setStatus(tr("Callout added. Edit its text in the panel."));
+    this.startAnnotation('callout', x, y);
   }
 
   /** Starts or ends the surface-roughness symbol tool. */
@@ -1744,6 +1871,7 @@ export class DrawingWorkspace {
     this.calloutTool = false;
     this.datumTool = false;
     this.frameTool = false;
+    this.annotationPending = null;
     this.dimFirst = null;
     this.dimCircle = null;
     this.dimPending = null;
@@ -1753,7 +1881,7 @@ export class DrawingWorkspace {
     this.detailPick = null;
     this.el.style.cursor = this.roughnessTool ? 'crosshair' : '';
     this.app.setStatus(this.roughnessTool
-      ? tr("Surface roughness: click a point on the projected geometry (Esc to finish).")
+      ? tr("Surface roughness: click the feature, then click to place the symbol (Esc to finish).")
       : this.defaultDrawingStatus());
     this.hoverHit = null;
     this.drawHints();
@@ -1766,33 +1894,7 @@ export class DrawingWorkspace {
 
   /** Adds a GB/T 131 symbol whose leader points at the picked projected edge. */
   private pickRoughnessPoint(x: number, y: number) {
-    const d = this.doc;
-    const id = d ? this.viewAt(x, y) : null;
-    if (!d || !id) { this.app.setStatus(tr("Pick a point inside a view.")); return; }
-    const view = d.views.find((q) => q.id === id)!;
-    const pr = this.cache.get(id)?.result;
-    if (!pr?.bounds) { this.app.setStatus(tr("This view has not been projected yet.")); return; }
-    const s = this.effectiveScale(view);
-    const [bx0, by0, bx1, by1] = pr.bounds;
-    const local: [number, number] = [(x - view.x) / s + (bx0 + bx1) / 2, (y - view.y) / s + (by0 + by1) / 2];
-    const best = projectionNearest(pr, local);
-    if (!best || Math.hypot((best[0] - local[0]) * s, (best[1] - local[1]) * s) > 7) {
-      this.app.setStatus(tr("Pick a point on the projected geometry."));
-      return;
-    }
-    const existing = d.roughness ?? [];
-    let n = existing.length + 1;
-    const used = new Set(existing.map((q) => q.id));
-    while (used.has(`rough${n}`)) n++;
-    const roughnessId = `rough${n}`;
-    this.browserFocus = 'symbols';
-    this.update((doc) => {
-      doc.roughness = [...(doc.roughness ?? []), {
-        id: roughnessId, view: id, p: [...best] as [number, number],
-        offset: 10, symbol: 'material', parameter: 'Ra', value: 3.2,
-      }];
-    }, tr("Add surface roughness"));
-    this.app.setStatus(tr("Surface roughness added. Edit its value in the panel."));
+    this.startAnnotation('roughness', x, y);
   }
 
   /** Starts or ends the datum feature-symbol tool. */
@@ -1802,6 +1904,7 @@ export class DrawingWorkspace {
     this.calloutTool = false;
     this.roughnessTool = false;
     this.frameTool = false;
+    this.annotationPending = null;
     this.dimFirst = null;
     this.dimCircle = null;
     this.dimPending = null;
@@ -1811,7 +1914,7 @@ export class DrawingWorkspace {
     this.detailPick = null;
     this.el.style.cursor = this.datumTool ? 'crosshair' : '';
     this.app.setStatus(this.datumTool
-      ? tr("Datum: click a point on the projected geometry (Esc to finish).")
+      ? tr("Datum: click the feature, then click to place the symbol (Esc to finish).")
       : this.defaultDrawingStatus());
     this.hoverHit = null;
     this.drawHints();
@@ -1836,21 +1939,7 @@ export class DrawingWorkspace {
 
   /** Adds a datum triangle and lettered box led from the picked edge. */
   private pickDatumPoint(x: number, y: number) {
-    const target = this.pickProjectedPoint(x, y);
-    if (!target) return;
-    const d = this.doc!;
-    const existing = d.datums ?? [];
-    let n = existing.length + 1;
-    const used = new Set(existing.map((q) => q.id));
-    while (used.has(`datum${n}`)) n++;
-    const label = this.nextDatumLabel();
-    this.browserFocus = 'symbols';
-    this.update((doc) => {
-      doc.datums = [...(doc.datums ?? []), {
-        id: `datum${n}`, view: target.id, p: [...target.point] as [number, number], offset: 12, label,
-      }];
-    }, tr("Add datum"));
-    this.app.setStatus(tr("Datum added. Edit its letter in the panel."));
+    this.startAnnotation('datum', x, y);
   }
 
   /** Starts or ends the feature-control-frame tool. */
@@ -1860,6 +1949,7 @@ export class DrawingWorkspace {
     this.calloutTool = false;
     this.roughnessTool = false;
     this.datumTool = false;
+    this.annotationPending = null;
     this.dimFirst = null;
     this.dimCircle = null;
     this.dimPending = null;
@@ -1869,7 +1959,7 @@ export class DrawingWorkspace {
     this.detailPick = null;
     this.el.style.cursor = this.frameTool ? 'crosshair' : '';
     this.app.setStatus(this.frameTool
-      ? tr("Feature control frame: click a point on the projected geometry (Esc to finish).")
+      ? tr("Feature control frame: click the feature, then click to place the frame (Esc to finish).")
       : this.defaultDrawingStatus());
     this.hoverHit = null;
     this.drawHints();
@@ -1882,40 +1972,7 @@ export class DrawingWorkspace {
 
   /** Adds a geometric-tolerance frame led from the picked edge. */
   private pickFramePoint(x: number, y: number) {
-    const target = this.pickProjectedPoint(x, y);
-    if (!target) return;
-    const d = this.doc!;
-    const existing = d.featureFrames ?? [];
-    let n = existing.length + 1;
-    const used = new Set(existing.map((q) => q.id));
-    while (used.has(`frame${n}`)) n++;
-    this.browserFocus = 'symbols';
-    this.update((doc) => {
-      doc.featureFrames = [...(doc.featureFrames ?? []), {
-        id: `frame${n}`, view: target.id, p: [...target.point] as [number, number], offset: 14,
-        symbol: 'position', tolerance: 0.2, diameter: true, datum: 'A',
-      }];
-    }, tr("Add feature control frame"));
-    this.app.setStatus(tr("Feature control frame added. Edit it in the panel."));
-  }
-
-  /** The projected edge point under the cursor, or null after reporting why. */
-  private pickProjectedPoint(x: number, y: number): { id: string; point: [number, number] } | null {
-    const d = this.doc;
-    const id = d ? this.viewAt(x, y) : null;
-    if (!d || !id) { this.app.setStatus(tr("Pick a point inside a view.")); return null; }
-    const view = d.views.find((q) => q.id === id)!;
-    const pr = this.cache.get(id)?.result;
-    if (!pr?.bounds) { this.app.setStatus(tr("This view has not been projected yet.")); return null; }
-    const s = this.effectiveScale(view);
-    const [bx0, by0, bx1, by1] = pr.bounds;
-    const local: [number, number] = [(x - view.x) / s + (bx0 + bx1) / 2, (y - view.y) / s + (by0 + by1) / 2];
-    const best = projectionNearest(pr, local);
-    if (!best || Math.hypot((best[0] - local[0]) * s, (best[1] - local[1]) * s) > 7) {
-      this.app.setStatus(tr("Pick a point on the projected geometry."));
-      return null;
-    }
-    return { id, point: best as [number, number] };
+    this.startAnnotation('frame', x, y);
   }
 
   /** Starts or ends a centreline tool. */
@@ -1924,6 +1981,7 @@ export class DrawingWorkspace {
       this.centerTool = null;
       this.centerFirst = null;
       this.centerSecond = null;
+      this.annotationPending = null;
       this.el.style.cursor = '';
       this.hoverHit = null;
       this.drawHints();
@@ -1933,6 +1991,7 @@ export class DrawingWorkspace {
     this.centerTool = kind;
     this.centerFirst = null;
     this.centerSecond = null;
+    this.annotationPending = null;
     this.dimTool = false;
     this.calloutTool = false;
     this.roughnessTool = false;
@@ -2180,6 +2239,12 @@ export class DrawingWorkspace {
         this.el.focus({ preventScroll: true });
         return;
       }
+      if (this.annotationPending && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.finishAnnotation(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
       if (this.centerActive && e.button === 0) {
         this.el.setPointerCapture(e.pointerId);
         this.pickCenterPoint(x, y);
@@ -2373,6 +2438,15 @@ export class DrawingWorkspace {
         if (join) store.squash(mark, 'Move view');
         nudge = { id, mark, last: store.undoMark };
       };
+      if (e.key === 'Escape' && this.annotationPending) {
+        e.preventDefault();
+        this.annotationPending = null;
+        this.hoverHit = null;
+        this.hoverAt = null;
+        this.drawHints();
+        this.app.setStatus(tr("Annotation placement cancelled. Pick its feature again (Esc to finish)."));
+        return;
+      }
       if (e.key === 'Escape' && this.pendingView) {
         e.preventDefault();
         this.pendingView = null;
@@ -2461,6 +2535,7 @@ export class DrawingWorkspace {
     this.roughnessTool = false;
     this.datumTool = false;
     this.frameTool = false;
+    this.annotationPending = null;
     this.centerTool = null;
     this.centerFirst = null;
     this.dimPending = null;
@@ -3181,7 +3256,7 @@ export class DrawingPanel extends PropertyPanel {
       }
       symbol.value = selected.symbol;
       const offset = h('input', {
-        class: 'input', type: 'number', step: '1', value: String(selected.offset),
+        class: 'input', type: 'number', step: '1', value: String(ws.displayedLeaderOffset(selected.p, selected.end, selected.offset)),
         'aria-label': tr("Leader length"),
       }) as HTMLInputElement;
       const commit = () => {
@@ -3202,6 +3277,7 @@ export class DrawingPanel extends PropertyPanel {
           target.symbol = symbol.value as DrawingRoughnessSymbol;
           target.value = v;
           target.offset = leader;
+          target.end = ws.leaderEndForOffset(target.p, target.end, leader);
         }, tr("Edit surface roughness"));
       };
       parameter.addEventListener('change', commit);
@@ -3250,7 +3326,7 @@ export class DrawingPanel extends PropertyPanel {
     let editor: HTMLElement | null = null;
     if (selected) {
       const label = h('input', { class: 'input', maxlength: '3', value: selected.label, 'aria-label': tr("Datum letter") }) as HTMLInputElement;
-      const offset = h('input', { class: 'input', type: 'number', step: '1', value: String(selected.offset), 'aria-label': tr("Leader length") }) as HTMLInputElement;
+      const offset = h('input', { class: 'input', type: 'number', step: '1', value: String(ws.displayedLeaderOffset(selected.p, selected.end, selected.offset)), 'aria-label': tr("Leader length") }) as HTMLInputElement;
       const commit = () => {
         const text = label.value.trim().toUpperCase();
         if (!/^[A-Z0-9]{1,3}$/.test(text)) { app.setStatus(tr("Enter a datum letter (A-Z or 0-9, up to 3 characters).")); return; }
@@ -3259,7 +3335,7 @@ export class DrawingPanel extends PropertyPanel {
         label.value = text;
         ws.updateFromPanel((doc) => {
           const target = (doc.datums ?? []).find((q) => q.id === selected.id);
-          if (target) { target.label = text; target.offset = leader; }
+          if (target) { target.label = text; target.offset = leader; target.end = ws.leaderEndForOffset(target.p, target.end, leader); }
         }, tr("Edit datum"));
       };
       label.addEventListener('change', commit);
@@ -3334,7 +3410,7 @@ export class DrawingPanel extends PropertyPanel {
       const modifier = makeSelect(tr("Material condition"), modifierOptions, selected.modifier ?? '');
       const datum = h('input', { class: 'input', maxlength: '11', value: selected.datum ?? '', 'aria-label': tr("Datum references") }) as HTMLInputElement;
       const datumModifier = makeSelect(tr("Datum modifier"), datumModifierOptions, selected.datumModifier ?? '');
-      const offset = h('input', { class: 'input', type: 'number', step: '1', value: String(selected.offset), 'aria-label': tr("Leader length") }) as HTMLInputElement;
+      const offset = h('input', { class: 'input', type: 'number', step: '1', value: String(ws.displayedLeaderOffset(selected.p, selected.end, selected.offset)), 'aria-label': tr("Leader length") }) as HTMLInputElement;
       const commit = () => {
         const value = Number(tolerance.value) * u.scale;
         if (!Number.isFinite(value) || value <= 0) { app.setStatus(tr("Enter a tolerance value greater than zero.")); return; }
@@ -3352,6 +3428,7 @@ export class DrawingPanel extends PropertyPanel {
           target.datum = refs.join('|') || undefined;
           target.datumModifier = (datumModifier.value || undefined) as DrawingDatumModifier | undefined;
           target.offset = leader;
+          target.end = ws.leaderEndForOffset(target.p, target.end, leader);
         }, tr("Edit feature control frame"));
       };
       symbol.addEventListener('change', commit);

@@ -76,12 +76,18 @@ test('symbol tools share edge, vertex and circle snapping with a live leader pre
   await expect(page.locator('.drawing-hints')).toContainText('Ra 3.2');
   await expect(page.locator('.drawing-hints svg')).toBeVisible();
   await page.mouse.click(p.edge[0], p.edge[1]);
+  await page.mouse.move(p.edge[0] + 36, p.edge[1] - 30, { steps: 4 });
+  await expect(page.locator('.drawing-hints')).toContainText('Ra 3.2');
+  await page.mouse.click(p.edge[0] + 36, p.edge[1] - 30);
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.roughness?.length ?? 0)).toBe(1);
+  await expect.poll(() => page.evaluate(() => !!(window as unknown as W).__parametric.store.doc.drawing!.roughness?.[0]?.end)).toBe(true);
 
   await page.evaluate(() => (window as unknown as W).__parametric.drawing.toggleDatumTool());
   await page.mouse.move(p.vertex[0], p.vertex[1]);
   await expect(page.locator('.drawing-hints')).toContainText('Endpoint');
   await page.mouse.click(p.vertex[0], p.vertex[1]);
+  await page.mouse.move(p.vertex[0] + 42, p.vertex[1] - 32, { steps: 4 });
+  await page.mouse.click(p.vertex[0] + 42, p.vertex[1] - 32);
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.datums?.length ?? 0)).toBe(1);
 
   await page.evaluate(() => (window as unknown as W).__parametric.drawing.toggleFrameTool());
@@ -89,13 +95,19 @@ test('symbol tools share edge, vertex and circle snapping with a live leader pre
   await expect(page.locator('.drawing-hints')).toContainText('Edge');
   await expect(page.locator('.drawing-hints')).toContainText('0.2');
   await page.mouse.click(p.edge[0], p.edge[1]);
+  await page.mouse.move(p.edge[0] + 40, p.edge[1] - 34, { steps: 4 });
+  await expect(page.locator('.drawing-hints')).toContainText('0.2');
+  await page.mouse.click(p.edge[0] + 40, p.edge[1] - 34);
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.featureFrames?.length ?? 0)).toBe(1);
 
   await page.evaluate(() => (window as unknown as W).__parametric.drawing.toggleCalloutTool());
   await page.mouse.move(p.vertex[0], p.vertex[1]);
   await expect(page.locator('.drawing-hints')).toContainText('Endpoint');
-  await expect(page.locator('.drawing-hints')).toContainText('POS 0.2 A');
+  await expect(page.locator('.drawing-hints')).toContainText('Position 0.2 A');
   await page.mouse.click(p.vertex[0], p.vertex[1]);
+  await page.mouse.move(p.vertex[0] + 46, p.vertex[1] - 36, { steps: 4 });
+  await expect(page.locator('.drawing-hints')).toContainText('Position 0.2 A');
+  await page.mouse.click(p.vertex[0] + 46, p.vertex[1] - 36);
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.callouts?.length ?? 0)).toBe(1);
 
   await page.evaluate(() => (window as unknown as W).__parametric.drawing.toggleCenterTool('mark'));
