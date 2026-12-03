@@ -947,6 +947,17 @@ export interface DrawingViewSection {
 /** How a manually placed dimension measures its geometry. */
 export type DrawingDimensionKind = 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius';
 
+/**
+ * Deviations and fit class printed after a dimension value.
+ * Upper and lower are signed deviations in model millimetres; a fit such as
+ * "H7/g6" is printed as text.
+ */
+export interface DrawingTolerance {
+  upper?: number;
+  lower?: number;
+  fit?: string;
+}
+
 /** A manual dimension between two points of a view, placed in the sheet. */
 export interface DrawingDimension {
   id: Id;
@@ -963,6 +974,8 @@ export interface DrawingDimension {
   offset: number;
   /** Missing on older files, which are aligned linear dimensions. */
   kind?: DrawingDimensionKind;
+  /** Optional upper/lower deviation and fit class. */
+  tolerance?: DrawingTolerance;
 }
 
 /** A tolerance callout: a framed note with a leader to a point of a view. */

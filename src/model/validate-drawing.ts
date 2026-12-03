@@ -35,6 +35,13 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
       const pair = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
       if (!pair(dim.a) || !pair(dim.b) || typeof dim.offset !== 'number' || !Number.isFinite(dim.offset)) return false;
       if (dim.kind != null && (!dimensionKinds.has(dim.kind as string))) return false;
+      if (dim.tolerance != null) {
+        if (!object(dim.tolerance)) return false;
+        const tol = dim.tolerance as Record<string, unknown>;
+        if (tol.upper != null && !finite(tol.upper)) return false;
+        if (tol.lower != null && !finite(tol.lower)) return false;
+        if (tol.fit != null && (typeof tol.fit !== 'string' || tol.fit.length > 24)) return false;
+      }
     }
   }
   if (value.sheets != null) {

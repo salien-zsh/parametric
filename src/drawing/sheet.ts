@@ -4,7 +4,7 @@
 
 import type { ProjectionResult } from '../kernel/protocol';
 import { type Vec3, cross, normalize } from '../math/vec';
-import type { DrawingDoc, DrawingView, DrawingViewKind, SheetSize } from '../model/types';
+import type { DrawingDoc, DrawingTolerance, DrawingView, DrawingViewKind, SheetSize } from '../model/types';
 import { PdfPage, buildPdf, textWidth } from './pdf';
 import { tr } from '../i18n';
 
@@ -295,7 +295,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       const kind = dim.kind ?? 'aligned';
       if (kind === 'diameter' || kind === 'radius') {
         const radius = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
-        const text = `${kind === 'radius' ? 'R' : 'Ø'}${info.formatLength(radius * (kind === 'radius' ? 1 : 2))}`;
+        const text = `${kind === 'radius' ? 'R' : 'Ø'}${info.formatLength(radius * (kind === 'radius' ? 1 : 2))}${toleranceSuffix(dim.tolerance, info.formatLength)}`;
         radialDimension(
           items,
           [tx + dim.a[0] * scale, ty + dim.a[1] * scale],
@@ -310,11 +310,11 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       const p2: [number, number] = [tx + dim.b[0] * scale, ty + dim.b[1] * scale];
       if (kind === 'horizontal' || kind === 'vertical') {
         const length = Math.abs(kind === 'horizontal' ? dim.b[0] - dim.a[0] : dim.b[1] - dim.a[1]);
-        orthogonalDimension(items, p1, p2, kind, dim.offset, info.formatLength(length));
+        orthogonalDimension(items, p1, p2, kind, dim.offset, info.formatLength(length) + toleranceSuffix(dim.tolerance, info.formatLength));
         continue;
       }
       const length = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
-      linearDimension(items, p1, p2, dim.offset, info.formatLength(length));
+      linearDimension(items, p1, p2, dim.offset, info.formatLength(length) + toleranceSuffix(dim.tolerance, info.formatLength));
     }
   }
   const notesLines = d.notes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -349,6 +349,24 @@ function calloutBox(items: Item[], at: [number, number], text: string) {
   items.push({ t: 'circle', x: at[0], y: at[1], r: 0.5, sw: 0.18 });
   items.push({ t: 'rect', x, y, w: wid, h, sw: 0.25 });
   items.push({ t: 'text', s: text, x: x + wid / 2, y: y + 4.2, size, anchor: 'middle' });
+}
+
+/** Text after a dimension value: fit class and upper/lower deviations. */
+export function toleranceSuffix(tol: DrawingTolerance | undefined, formatValue: (mm: number) => string): string {
+  if (!tol) return '';
+  let out = '';
+  const fit = tol.fit?.trim();
+  if (fit) out += ` ${fit}`;
+  const upper = tol.upper;
+  const lower = tol.lower;
+  // Two equal and opposite deviations are the usual symmetric tolerance.
+  if (upper != null && lower != null && Math.abs(upper + lower) < 1e-9) {
+    if (Math.abs(upper) > 1e-9) out += ` ±${formatValue(Math.abs(upper))}`;
+  } else {
+    if (upper != null) out += ` ${upper >= 0 ? '+' : ''}${formatValue(upper)}`;
+    if (lower != null) out += `/${lower >= 0 ? '+' : ''}${formatValue(lower)}`;
+  }
+  return out;
 }
 
 /** An aligned linear dimension with arrows, extension lines and its value. */

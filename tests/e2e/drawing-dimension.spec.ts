@@ -51,6 +51,19 @@ test('the Dimension tool picks two vertices and places a linear dimension', asyn
   expect(added[0].length).toBeGreaterThan(1);
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
     .toContain(added[0].length.toFixed(2));
+  await page.getByLabel('Tolerance for dimension').click();
+  await page.getByLabel('Fit class').fill('H7');
+  await page.getByLabel('Fit class').press('Tab');
+  await page.getByLabel('Upper deviation').fill('0.02');
+  await page.getByLabel('Upper deviation').press('Tab');
+  await page.getByLabel('Lower deviation').fill('-0.01');
+  await page.getByLabel('Lower deviation').press('Tab');
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
+    .toContain('H7 +0.02/-0.01');
+  const tolerance = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.dimensions![0].tolerance);
+  expect(tolerance).toEqual({ upper: 0.02, lower: -0.01, fit: 'H7' });
+  await page.getByRole('button', { name: 'Clear tolerance' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.dimensions![0].tolerance)).toBeUndefined();
   await page.keyboard.press('Escape');
   expect(errors).toEqual([]);
 });

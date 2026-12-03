@@ -2607,5 +2607,15 @@
   "CHECK": "审核",
   "APPROVE": "批准",
   "Frame": "图框",
-  "Center Marks": "中心标记"
+  "Center Marks": "中心标记",
+  "Clear tolerance": "清除公差",
+  "Dimension tolerance": "尺寸公差",
+  "Edit dimension tolerance": "编辑尺寸公差",
+  "Enter a number for the tolerance.": "请输入数字形式的公差值。",
+  "Fit class": "配合代号",
+  "Lower deviation": "下偏差",
+  "Tolerance": "公差",
+  "Tolerance for dimension": "设置该尺寸的公差",
+  "Upper deviation": "上偏差",
+  "DESIGN": "设计"
 }

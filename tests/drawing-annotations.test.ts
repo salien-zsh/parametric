@@ -166,6 +166,26 @@ describe('manual dimensions', () => {
     expect(texts).toContain('Ø10');
     expect(texts).toContain('R5');
   });
+
+  it('prints a symmetric tolerance and fit class after the value', () => {
+    const withDim: DrawingDoc = {
+      ...doc(),
+      dimensions: [{ id: 'dim1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, tolerance: { upper: 0.02, lower: -0.02, fit: 'H7' } }],
+    };
+    const texts = buildSheet(withDim, new Map([['v1', projection]]), info()).items
+      .filter((it) => it.t === 'text').map((it) => it.s);
+    expect(texts).toContain('60 H7 ±0.02');
+  });
+
+  it('prints unequal upper and lower deviations', () => {
+    const withDim: DrawingDoc = {
+      ...doc(),
+      dimensions: [{ id: 'dim1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, tolerance: { upper: 0.02, lower: -0.01 } }],
+    };
+    const texts = buildSheet(withDim, new Map([['v1', projection]]), info()).items
+      .filter((it) => it.t === 'text').map((it) => it.s);
+    expect(texts).toContain('60 +0.02/-0.01');
+  });
 });
 
 describe('GB sheet frame', () => {

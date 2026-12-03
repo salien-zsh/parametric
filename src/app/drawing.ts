@@ -6,7 +6,7 @@ import type { ProjectionResult } from '../kernel/protocol';
 import type { DrawingDoc, DrawingView, DrawingViewKind, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
-import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, buildSheet, projectedSize, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
+import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, buildSheet, projectedSize, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
 import { cross, dot, normalize, toWorld } from '../math/vec';
 import { THREAD_PRESETS } from '../model/features';
 import { componentInstanceCount } from '../model/assembly';
@@ -112,6 +112,8 @@ export class DrawingWorkspace {
   private dimFirst: { view: string; p: [number, number] } | null = null;
   /** Diameter/radius tool: the circle picked by the first click. */
   private dimCircle: { view: string; center: [number, number]; radius: number; scale: number } | null = null;
+  /** Dimension whose tolerance editor is open in the PropertyManager. */
+  selectedDimension: string | null = null;
   /** Tolerance callout tool: one click adds a framed note with a leader. */
   private calloutTool = false;
   private pending = false;
@@ -289,7 +291,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.selected, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.notes, d.number, d.revision, d.dimensions, d.callouts, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.notes, d.number, d.revision, d.dimensions, d.callouts, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -521,6 +523,18 @@ export class DrawingWorkspace {
     if (!f) return;
     const pad = 3;
     Object.assign(this.selBox.style, { left: `${f.x0 - pad}px`, top: `${f.y0 - pad}px`, width: `${f.x1 - f.x0 + 2 * pad}px`, height: `${f.y1 - f.y0 + 2 * pad}px` });
+  }
+
+  /** Opens or closes the tolerance editor for a manual dimension. */
+  selectDimension(id: string | null) {
+    this.selectedDimension = id;
+    this.syncPanel();
+  }
+
+  /** Rebuilds the PropertyManager even when its data key did not change. */
+  refreshPanel() {
+    this.panelKey = '';
+    this.syncPanel();
   }
 
   /** Starts or ends a manual dimension tool. */
@@ -1141,6 +1155,7 @@ export class DrawingPanel extends PropertyPanel {
     tool(tr("Radius"), 'radius');
     const list = h('div', { class: 'dimension-list' });
     const dims = d.dimensions ?? [];
+    const selected = dims.find((q) => q.id === ws.selectedDimension) ?? null;
     if (!dims.length) list.append(h('div', { class: 'field-label' }, tr("Pick two points for a linear dimension, or a circular edge for a diameter or radius.")));
     for (const dim of dims) {
       const view = d.views.find((q) => q.id === dim.view);
@@ -1152,16 +1167,81 @@ export class DrawingPanel extends PropertyPanel {
           : Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
       const value = formatNumber((kind === 'diameter' ? span * 2 : span) / u.scale, app.store.doc.decimals);
       const prefix = kind === 'diameter' ? 'Ø' : kind === 'radius' ? 'R' : '';
+      const tol = toleranceSuffix(dim.tolerance, (mm) => formatNumber(mm / u.scale, Math.max(app.store.doc.decimals, 3)));
+      const edit = h('button', {
+        class: `icon-btn${selected?.id === dim.id ? ' primary' : ''}`, type: 'button',
+        'aria-label': tr("Tolerance for dimension"), title: tr("Tolerance"),
+      }, icon('settings', 14));
+      edit.addEventListener('click', () => {
+        ws.selectDimension(ws.selectedDimension === dim.id ? null : dim.id);
+      });
       const del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Delete dimension") }, icon('trash', 14));
-      del.addEventListener('click', () => ws.updateFromPanel((doc) => {
-        doc.dimensions = (doc.dimensions ?? []).filter((q) => q.id !== dim.id);
-      }, tr("Delete dimension")));
+      del.addEventListener('click', () => {
+        if (ws.selectedDimension === dim.id) ws.selectedDimension = null;
+        ws.updateFromPanel((doc) => {
+          doc.dimensions = (doc.dimensions ?? []).filter((q) => q.id !== dim.id);
+        }, tr("Delete dimension"));
+      });
       list.append(h('div', { class: 'rel-btn', style: { cursor: 'default' } },
         icon('smartDimension', 14),
-        h('span', { class: 'grow' }, `${view ? VIEW_LABELS[view.kind] : tr("View")} · ${prefix}${value} ${u.length}`),
+        h('span', { class: 'grow' }, `${view ? VIEW_LABELS[view.kind] : tr("View")} · ${prefix}${value}${tol} ${u.length}`),
+        edit,
         del));
     }
-    return section(tr("Dimensions"), [tools, list]);
+    let editor: HTMLElement | null = null;
+    if (selected) {
+      const cached = selected.tolerance ?? {};
+      const field = (label: string, value: string, maxlength?: string) => {
+        const input = h('input', { class: 'input', value, 'aria-label': label, ...(maxlength ? { maxlength } : {}) }) as HTMLInputElement;
+        input.addEventListener('change', () => commit());
+        return input;
+      };
+      const fit = field(tr("Fit class"), cached.fit ?? '', '24');
+      const upper = field(tr("Upper deviation"), cached.upper == null ? '' : formatNumber(cached.upper / u.scale, Math.max(app.store.doc.decimals, 3)));
+      const lower = field(tr("Lower deviation"), cached.lower == null ? '' : formatNumber(cached.lower / u.scale, Math.max(app.store.doc.decimals, 3)));
+      const parse = (text: string): number | null | undefined => {
+        const s = text.trim();
+        if (!s) return null;
+        const n = Number(s);
+        return Number.isFinite(n) ? n * u.scale : undefined;
+      };
+      const commit = () => {
+        const fitText = fit.value.trim();
+        const a = parse(upper.value);
+        const b = parse(lower.value);
+        if (a === undefined || b === undefined) {
+          this.app.setStatus(tr("Enter a number for the tolerance."));
+          return;
+        }
+        let high = a, low = b;
+        if (high != null && low != null && high < low) { high = b; low = a; }
+        ws.updateFromPanel((doc) => {
+          const target = (doc.dimensions ?? []).find((q) => q.id === selected.id);
+          if (!target) return;
+          target.tolerance = fitText || high != null || low != null
+            ? { ...(high != null ? { upper: high } : {}), ...(low != null ? { lower: low } : {}), ...(fitText ? { fit: fitText } : {}) }
+            : undefined;
+        }, tr("Edit dimension tolerance"));
+      };
+      const clear = h('button', { class: 'btn small', type: 'button' }, icon('trash', 14), tr("Clear tolerance"));
+      clear.addEventListener('click', () => {
+        ws.updateFromPanel((doc) => {
+          const target = (doc.dimensions ?? []).find((q) => q.id === selected.id);
+          if (target) target.tolerance = undefined;
+        }, tr("Clear tolerance"));
+        fit.value = '';
+        upper.value = '';
+        lower.value = '';
+        ws.refreshPanel();
+      });
+      editor = h('div', { class: 'dimension-tolerance' },
+        h('div', { class: 'field-label' }, tr("Dimension tolerance")),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Fit class")), fit),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Upper deviation")), upper),
+        h('div', {}, h('div', { class: 'field-label' }, tr("Lower deviation")), lower),
+        clear);
+    }
+    return section(tr("Dimensions"), [tools, list, ...(editor ? [editor] : [])]);
   }
 
   /** Tolerance callouts on the sheet, with an editable frame text. */

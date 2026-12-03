@@ -527,6 +527,8 @@ describe('drawing file validation', () => {
     { views: [view, view] }, { title: {} }, { drawnBy: 5 }, { notes: [] },
     { frame: 'iso' }, { frame: 1 }, { company: 5 },
     { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, kind: 'angular' }] },
+    { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, tolerance: { upper: '0.1' } }] },
+    { dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [1, 0], offset: 10, tolerance: { fit: 7 } }] },
   ])('rejects damaged drawing data %j before opening', (broken) => {
     expect(() => parseDocument(JSON.stringify({ ...newDocument(), drawing: { ...drawing, ...broken } }))).toThrow(/damaged.*drawing/);
   });
@@ -539,6 +541,8 @@ describe('drawing file validation', () => {
     }
     const gb = { ...drawing, frame: 'gb', company: 'Works', dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, kind: 'horizontal' }] };
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: gb })).drawing).toEqual(gb);
+    const toleranced = { ...drawing, dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, tolerance: { upper: 0.02, lower: -0.01, fit: 'H7/g6' } }] };
+    expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: toleranced })).drawing).toEqual(toleranced);
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: { ...drawing, views: [] } })).drawing?.views).toEqual([]);
   });
 });
