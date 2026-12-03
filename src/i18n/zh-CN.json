@@ -2746,5 +2746,6 @@
   "Dimension added. Pick another circle, or press Esc to finish.": "尺寸已添加。可继续单击圆边，或按 Esc 结束。",
   "Centre Mark": "中心标记",
   "Centrelines": "中心线",
-  "Use Centreline between two points, or Centre mark on a circular edge.": "使用“中心线”在两点间创建，或使用“中心标记”单击圆边。"
+  "Use Centreline between two points, or Centre mark on a circular edge.": "使用“中心线”在两点间创建，或使用“中心标记”单击圆边。",
+  "Auto Center Marks": "自动中心标记"
 }

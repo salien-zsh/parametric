@@ -610,7 +610,7 @@ export function registerCommands(app: App, files: FileOps) {
     { id: 'drawing:radius', label: tr("Radius Dimension"), icon: 'circle', keywords: tr("radius dimension arc circle"), description: tr("Click a circular edge, then the label position."), enabled: () => app.inDrawing, run: () => app.drawing.toggleDimensionTool('radius') },
     { id: 'drawing:centerline', label: tr("Centreline"), icon: 'centerline', keywords: tr("centre line axis symmetry drawing"), description: tr("Click two points on a projected view to add a centreline."), enabled: () => app.inDrawing, run: () => app.drawing.toggleCenterTool('line') },
     { id: 'drawing:centermark', label: tr("Centre Mark"), icon: 'origin', keywords: tr("centre mark circle hole cross drawing"), description: tr("Click a circular edge to add a centre mark."), enabled: () => app.inDrawing, run: () => app.drawing.toggleCenterTool('mark') },
-    { id: 'drawing:centers', label: tr("Center Marks"), icon: 'origin', enabled: () => app.inDrawing, run: () => app.drawing.toggleAllViewFlags('centers') },
+    { id: 'drawing:centers', label: tr("Auto Center Marks"), icon: 'origin', enabled: () => app.inDrawing, run: () => app.drawing.toggleAllViewFlags('centers') },
     { id: 'drawing:balloons', label: tr("Balloons"), icon: 'point', enabled: () => app.inDrawing && app.store.doc.kind === 'assembly', run: () => app.drawing.toggleAllViewFlags('balloons') },
     { id: 'drawing:pdf', label: tr("Export PDF"), icon: 'download', keywords: tr("print drawing"), enabled: () => !!app.store.doc.drawing && app.inDrawing, run: () => app.drawing.exportPdf() },
     { id: 'drawing:svg', label: tr("Export SVG"), icon: 'download', enabled: () => !!app.store.doc.drawing && app.inDrawing, run: () => app.drawing.exportSvg() },
