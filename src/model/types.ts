@@ -994,7 +994,7 @@ export interface DrawingCenterline {
   a: [number, number];
   b: [number, number];
   /** Missing on older files, which are centrelines between two points. */
-  kind?: 'line' | 'mark';
+  kind?: 'line' | 'mark' | 'symmetry' | 'circular';
 }
 
 /** A tolerance callout: a framed note with a leader to a point of a view. */
@@ -1165,6 +1165,8 @@ export interface DrawingDoc {
   dimensions?: DrawingDimension[];
   /** Manually placed centrelines and centre marks. */
   centerlines?: DrawingCenterline[];
+  /** Draw the assembly parts list on the sheet; missing means shown. */
+  showBom?: boolean;
   /** Place new views immediately at the first free spot instead of by clicking. */
   autoPlaceViews?: boolean;
   /** Place dimensions at a default offset instead of clicking their line position. */

@@ -5,7 +5,7 @@ export async function openApp(page: Page): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/js\.puter\.com|Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  await page.goto('/');
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
   return errors;
 }
 

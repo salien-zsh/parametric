@@ -9,7 +9,7 @@ const gdtSymbols = new Set(['straightness', 'flatness', 'circularity', 'cylindri
 const gdtModifiers = new Set(['maximum', 'minimum', 'protrusion']);
 const datumModifiers = new Set(['maximum', 'minimum']);
 const fonts = new Set(['gb', 'sans']);
-const centerlineKinds = new Set(['line', 'mark']);
+const centerlineKinds = new Set(['line', 'mark', 'symmetry', 'circular']);
 const kinds = new Set(['front', 'back', 'left', 'right', 'top', 'bottom', 'isometric', 'section', 'detail', 'auxiliary']);
 const axes = new Set(['x', 'y', 'z']);
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -56,6 +56,7 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
     || (value.style != null && (!object(value.style) || !validStyle(value.style)))
     || (value.autoPlaceViews != null && typeof value.autoPlaceViews !== 'boolean')
     || (value.autoPlaceDimensions != null && typeof value.autoPlaceDimensions !== 'boolean')
+    || (value.showBom != null && typeof value.showBom !== 'boolean')
     || (value.frame != null && (!frames.has(value.frame as string)))
     || !Array.isArray(value.views)) return false;
   if (value.centerlines != null) {

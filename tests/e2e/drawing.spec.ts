@@ -12,6 +12,7 @@ test('makes a drawing with standard views and exports a PDF', async ({ page }) =
   await expect(page.locator('.relations-list > *')).toHaveCount(4, { timeout: 30_000 });
   await expect(paper.locator('svg path').first()).toBeAttached({ timeout: 30_000 });
   const download = page.waitForEvent('download');
+  await page.getByRole('tab', { name: 'Review', exact: true }).click();
   await page.getByRole('button', { name: 'PDF', exact: true }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('Mounting Bracket.pdf');
@@ -279,6 +280,7 @@ test('removing the solid clears its old drawing projections', async ({ page }) =
   await expect(page.locator('.drawing-empty')).toBeVisible();
   await expect(page.locator('.paper g[data-view]')).toHaveCount(0);
   const downloaded = page.waitForEvent('download');
+  await page.getByRole('tab', { name: 'Review', exact: true }).click();
   await page.getByRole('button', { name: 'SVG', exact: true }).click();
   const file = await downloaded;
   const { readFileSync } = await import('node:fs');
@@ -474,6 +476,7 @@ test('exports the sheet as DXF', async ({ page }) => {
   await page.getByRole('tab', { name: 'Drawing' }).click();
   await expect(page.locator('.paper g[data-view]')).toHaveCount(4, { timeout: 30_000 });
   const download = page.waitForEvent('download');
+  await page.getByRole('tab', { name: 'Review', exact: true }).click();
   await page.getByRole('button', { name: 'DXF', exact: true }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('Mounting Bracket.dxf');

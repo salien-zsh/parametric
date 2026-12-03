@@ -530,7 +530,7 @@ describe('drawing file validation', () => {
     { changeRows: [{ count: 'x'.repeat(121) }] },
     { style: [] }, { style: { font: 'serif' } }, { style: { arrowSize: 0 } },
     { style: { textHeight: 20 } }, { style: { lineGap: -1 } }, { style: { lineWidth: '0.2' } },
-    { autoPlaceViews: 'yes' }, { autoPlaceDimensions: 1 },
+    { autoPlaceViews: 'yes' }, { autoPlaceDimensions: 1 }, { showBom: 'no' },
     { views: [{ ...view, kind: 'section', section: { axis: 'x', offset: 0, source: 5 } }] },
     { centerlines: {} }, { centerlines: [{ id: 'c1', view: 'v1', a: [0, 0] }] },
     { centerlines: [{ id: 'c1', view: 'v1', a: [0, 0], b: [1, 0], kind: 'axis' }] },
@@ -569,9 +569,13 @@ describe('drawing file validation', () => {
     const styled = { ...drawing, style: { font: 'gb', arrowSize: 4, textHeight: 5, lineGap: 2, lineWidth: 0.5 }, dimensions: [{ id: 'd1', view: 'v1', a: [0, 0], b: [60, 0], offset: 10, text: '60 REF' }] };
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: styled })).drawing).toEqual(styled);
     const annotated = {
-      ...drawing, autoPlaceViews: false, autoPlaceDimensions: true,
+      ...drawing, autoPlaceViews: false, autoPlaceDimensions: true, showBom: false,
       views: [{ ...view, kind: 'section', section: { axis: 'x', offset: 0, flip: false, source: 'v1' } }],
-      centerlines: [{ id: 'cl1', view: 'v1', a: [0, 0], b: [60, 0], kind: 'mark' }],
+      centerlines: [
+        { id: 'cl1', view: 'v1', a: [0, 0], b: [60, 0], kind: 'mark' },
+        { id: 'cl2', view: 'v1', a: [0, 10], b: [60, 10], kind: 'symmetry' },
+        { id: 'cl3', view: 'v1', a: [20, -20], b: [25, -20], kind: 'circular' },
+      ],
     };
     expect(parseDocument(JSON.stringify({ ...newDocument(), drawing: annotated })).drawing).toEqual(annotated);
     const rough = { ...drawing, roughness: [{ id: 'r1', view: 'v1', p: [0, 0], offset: 10, symbol: 'prohibited', parameter: 'Rz', value: 6.3 }] };

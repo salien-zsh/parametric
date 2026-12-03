@@ -20,6 +20,8 @@ test('drawings have several sheets and export one PDF page each', async ({ page 
   // Put a front view on it.
   await page.getByRole('combobox', { name: 'View to add' }).selectOption('front');
   await page.getByRole('button', { name: 'Add view' }).click();
+  const paper = await page.locator('.paper').boundingBox();
+  await page.mouse.click(paper!.x + paper!.width * 0.55, paper!.y + paper!.height * 0.45);
   await expect(page.locator('.paper g[data-view]')).toHaveCount(1, { timeout: 30_000 });
 
   // Switching back to the first sheet shows its four views again.
@@ -28,6 +30,7 @@ test('drawings have several sheets and export one PDF page each', async ({ page 
 
   // The PDF has both sheets.
   const download = page.waitForEvent('download');
+  await page.getByRole('tab', { name: 'Review', exact: true }).click();
   await page.getByRole('button', { name: 'PDF', exact: true }).click();
   const file = await download;
   const bytes = await readFile((await file.path())!);

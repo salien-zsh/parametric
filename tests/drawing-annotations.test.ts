@@ -51,6 +51,30 @@ describe('manual annotations and derived-view marks', () => {
     expect(dashed.some((it) => it.t === 'line' && it.x1 < 80)).toBe(true);
   });
 
+  it('draws a symmetry centreline and a circular centreline', () => {
+    const d = doc();
+    d.centerlines = [
+      { id: 'cl1', view: 'v1', a: [10, -10], b: [50, -10], kind: 'symmetry' },
+      { id: 'cl2', view: 'v1', a: [20, -20], b: [25, -20], kind: 'circular' },
+    ];
+    const sheet = buildSheet(d, new Map([['v1', projection]]), info());
+    const dashed = sheet.items.filter((it) => it.t === 'line' && it.dash);
+    expect(dashed).toHaveLength(3);
+    // The circular centreline runs well past the 5 mm rim.
+    const horizontal = dashed.find((it) => it.t === 'line' && Math.abs(it.y1 - it.y2) < 0.01 && it.x2 - it.x1 > 18);
+    expect(horizontal).toBeTruthy();
+  });
+
+  it('hides the parts list without dropping the rows', () => {
+    const d = doc();
+    d.showBom = false;
+    const rows = [{ item: 1, part: 'A', quantity: 1, material: 'Steel' }];
+    const hidden = buildSheet(d, new Map([['v1', projection]]), info({ bom: rows }));
+    expect(hidden.items.some((it) => it.t === 'text' && it.s === 'ITEM')).toBe(false);
+    const shown = buildSheet({ ...d, showBom: true }, new Map([['v1', projection]]), info({ bom: rows }));
+    expect(shown.items.some((it) => it.t === 'text' && it.s === 'ITEM')).toBe(true);
+  });
+
   it('marks the cutting line and letters on the section source view', () => {
     const d = doc();
     d.views.push({ id: 'v2', kind: 'section', x: 160, y: 60, hidden: false, dims: false, section: { axis: 'x', offset: 0, flip: false, source: 'v1' } });

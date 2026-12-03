@@ -609,11 +609,16 @@ export function registerCommands(app: App, files: FileOps) {
     { id: 'drawing:diameter', label: tr("Diameter Dimension"), icon: 'circle', keywords: tr("diameter dimension circle hole"), description: tr("Click a circular edge, then the label position."), enabled: () => app.inDrawing, run: () => app.drawing.toggleDimensionTool('diameter') },
     { id: 'drawing:radius', label: tr("Radius Dimension"), icon: 'circle', keywords: tr("radius dimension arc circle"), description: tr("Click a circular edge, then the label position."), enabled: () => app.inDrawing, run: () => app.drawing.toggleDimensionTool('radius') },
     { id: 'drawing:centerline', label: tr("Centreline"), icon: 'centerline', keywords: tr("centre line axis symmetry drawing"), description: tr("Click two points on a projected view to add a centreline."), enabled: () => app.inDrawing, run: () => app.drawing.toggleCenterTool('line') },
+    { id: 'drawing:centersym', label: tr("Symmetry Centreline"), icon: 'centerline', keywords: tr("symmetry centre line bisector midpoint drawing"), description: tr("Click two points on one edge, then a point on the parallel opposite edge to run a centreline halfway between them."), enabled: () => app.inDrawing, run: () => app.drawing.toggleCenterTool('symmetry') },
+    { id: 'drawing:circlecenter', label: tr("Circular Centreline"), icon: 'circle', keywords: tr("circular centre line hole axis drawing"), description: tr("Click a circular edge to run a centreline past both sides of the hole."), enabled: () => app.inDrawing, run: () => app.drawing.toggleCenterTool('circular') },
     { id: 'drawing:centermark', label: tr("Centre Mark"), icon: 'origin', keywords: tr("centre mark circle hole cross drawing"), description: tr("Click a circular edge to add a centre mark."), enabled: () => app.inDrawing, run: () => app.drawing.toggleCenterTool('mark') },
     { id: 'drawing:centers', label: tr("Auto Center Marks"), icon: 'origin', enabled: () => app.inDrawing, run: () => app.drawing.toggleAllViewFlags('centers') },
+    { id: 'drawing:tidy', label: tr("Tidy Dimensions"), icon: 'centerline', keywords: tr("arrange tidy spacing dimensions"), description: tr("Spread the dimensions of each view outward in even rows."), enabled: () => app.inDrawing && (app.store.doc.drawing?.dimensions?.length ?? 0) > 0, run: () => app.drawing.tidyDimensions() },
+    { id: 'drawing:bom', label: tr("Parts List"), icon: 'files', keywords: tr("bill of materials bom table parts list"), description: tr("Show or hide the assembly parts list on the sheet."), enabled: () => app.inDrawing && app.store.doc.kind === 'assembly', checked: () => app.store.doc.drawing?.showBom !== false, run: () => app.drawing.toggleBom() },
     { id: 'drawing:balloons', label: tr("Balloons"), icon: 'point', enabled: () => app.inDrawing && app.store.doc.kind === 'assembly', run: () => app.drawing.toggleAllViewFlags('balloons') },
     { id: 'drawing:pdf', label: tr("Export PDF"), icon: 'download', keywords: tr("print drawing"), enabled: () => !!app.store.doc.drawing && app.inDrawing, run: () => app.drawing.exportPdf() },
     { id: 'drawing:svg', label: tr("Export SVG"), icon: 'download', enabled: () => !!app.store.doc.drawing && app.inDrawing, run: () => app.drawing.exportSvg() },
+    { id: 'drawing:dxf', label: tr("Export DXF"), icon: 'download', enabled: () => !!app.store.doc.drawing && app.inDrawing, run: () => app.drawing.exportDxf() },
     { id: 'zoomIn', label: tr("Zoom In"), icon: 'zoomIn', shortcut: 'Shift+Z', run: () => app.viewport.zoomBy(0.8) },
     { id: 'zoomOut', label: tr("Zoom Out"), icon: 'zoomOut', shortcut: 'Z', run: () => app.viewport.zoomBy(1.25) },
     // No shortcut: Ctrl+Shift+Z is Redo.
@@ -790,15 +795,54 @@ export const RIBBON: RibbonTab[] = [
     labels: [tr("Inspect"), tr("Manage"), tr("Library")],
   },
   {
-    id: 'drawing', label: tr("Drawing"),
+    id: 'drawing-layout', label: tr("Layout"),
     groups: [
-      [{ cmd: 'drawing:arrange' }, { stack: [{ cmd: 'drawing:add:front' }, { cmd: 'drawing:add:top' }, { cmd: 'drawing:add:right' }] }, { stack: [{ cmd: 'drawing:add:isometric' }, { cmd: 'drawing:add:left' }, { cmd: 'drawing:add:back' }] }],
+      [
+        { cmd: 'drawing:add:front' },
+        { stack: [{ cmd: 'drawing:add:top' }, { cmd: 'drawing:add:left' }, { cmd: 'drawing:add:bottom' }] },
+        { stack: [{ cmd: 'drawing:add:right' }, { cmd: 'drawing:add:back' }, { cmd: 'drawing:add:isometric' }] },
+      ],
       [{ cmd: 'drawing:add:section' }, { stack: [{ cmd: 'drawing:add:detail' }, { cmd: 'drawing:add:auxiliary' }] }],
-      [{ cmd: 'drawing:dimension' }, { stack: [{ cmd: 'drawing:hdimension' }, { cmd: 'drawing:vdimension' }] }, { stack: [{ cmd: 'drawing:diameter' }, { cmd: 'drawing:radius' }] }, { cmd: 'drawing:roughness' }, { stack: [{ cmd: 'drawing:datum' }, { cmd: 'drawing:frame' }] }, { cmd: 'drawing:callout' }, { cmd: 'drawing:centerline' }, { cmd: 'drawing:centermark' }, { cmd: 'drawing:centers' }, { cmd: 'drawing:balloons' }],
-      [{ cmd: 'drawing:pdf' }, { cmd: 'drawing:svg' }],
-      [{ cmd: 'zoomFit' }, { cmd: 'backToModel' }],
+      [{ cmd: 'drawing:arrange' }, { cmd: 'zoomFit' }],
     ],
-    labels: [tr("Views"), tr("Derived views"), tr("Annotations"), tr("Export"), tr("Exit")],
+    labels: [tr("Views"), tr("Derived views"), tr("Arrange")],
+  },
+  {
+    id: 'drawing-annotate', label: tr("Annotate"),
+    groups: [
+      [
+        { cmd: 'drawing:dimension' },
+        { stack: [{ cmd: 'drawing:hdimension' }, { cmd: 'drawing:vdimension' }] },
+        { stack: [{ cmd: 'drawing:diameter' }, { cmd: 'drawing:radius' }] },
+      ],
+      [
+        { cmd: 'drawing:centerline' },
+        { stack: [{ cmd: 'drawing:centersym' }, { cmd: 'drawing:circlecenter' }] },
+        { cmd: 'drawing:centermark' },
+        { cmd: 'drawing:centers' },
+        { cmd: 'drawing:roughness' },
+        { stack: [{ cmd: 'drawing:datum' }, { cmd: 'drawing:frame' }] },
+      ],
+      [{ cmd: 'drawing:callout' }],
+      [{ cmd: 'drawing:tidy' }],
+    ],
+    labels: [tr("Dimensions"), tr("Symbols"), tr("Notes"), tr("Arrange")],
+  },
+  {
+    id: 'drawing-parts', label: tr("Parts & Tables"),
+    groups: [
+      [{ cmd: 'drawing:balloons' }, { cmd: 'drawing:bom' }],
+    ],
+    labels: [tr("Parts and BOM")],
+  },
+  {
+    id: 'drawing-review', label: tr("Review"),
+    groups: [
+      [{ cmd: 'drawing:arrange' }, { cmd: 'zoomFit' }],
+      [{ cmd: 'drawing:pdf' }, { cmd: 'drawing:svg' }, { cmd: 'drawing:dxf' }],
+      [{ cmd: 'backToModel' }],
+    ],
+    labels: [tr("Check"), tr("Output"), tr("Exit")],
   },
   {
     id: 'view', label: tr("View"),

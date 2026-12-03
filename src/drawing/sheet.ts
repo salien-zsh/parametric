@@ -409,7 +409,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
   const notesLines = d.notes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   // One note fits the title block cell; several become a notes list at the top left.
   if (notesLines.length > 1) notesBlock(items, d, frame);
-  bomTable(items, frame, info.bom ?? []);
+  if (d.showBom !== false) bomTable(items, frame, info.bom ?? []);
   if (frame.gb) gbTitleBlock(items, frame, d, info);
   else titleBlock(items, frame, d, info);
   return { items, frames, w, h };
@@ -621,10 +621,11 @@ function derivedMarkers(
     if (v.kind === 'section' && v.section?.source) {
       const src = byId.get(v.section.source);
       const letter = letters.get(v.id) ?? 'A';
-      if (!src || src.v.kind !== 'front') continue;
+      if (!src) continue;
       const sec = v.section;
       if (sec.axis !== 'x' && sec.axis !== 'y') continue;
-      const w = Math.max(style.lineWidth, 0.3);
+      const w = Math.max(style.lineWidth, 0.18);
+      const endW = Math.max(style.lineWidth * 3, 0.6);
       const arrow = Math.max(2.5, style.arrowSize);
       const dir = sec.flip ? -1 : 1;
       const labelSize = Math.max(3, style.textHeight * 1.2);
@@ -632,7 +633,10 @@ function derivedMarkers(
         const x = src.v.x + sec.offset * src.scale;
         const y0 = src.f.y0 - 4;
         const y1 = src.f.y1 + 4;
-        items.push({ t: 'line', x1: x, y1: y0, x2: x, y2: y1, w });
+        const endLen = Math.min(8, Math.max(4, (y1 - y0) * 0.18));
+        items.push({ t: 'line', x1: x, y1: y0, x2: x, y2: y1, w, dash: [6, 2, 1.5, 2] });
+        items.push({ t: 'line', x1: x, y1: y0, x2: x, y2: y0 + endLen, w: endW });
+        items.push({ t: 'line', x1: x, y1: y1, x2: x, y2: y1 - endLen, w: endW });
         for (const y of [y0, y1]) {
           items.push({ t: 'line', x1: x, y1: y, x2: x + dir * arrow, y2: y, w });
           items.push({
@@ -648,7 +652,10 @@ function derivedMarkers(
         const y = src.v.y - sec.offset * src.scale;
         const x0 = src.f.x0 - 4;
         const x1 = src.f.x1 + 4;
-        items.push({ t: 'line', x1: x0, y1: y, x2: x1, y2: y, w });
+        const endLen = Math.min(8, Math.max(4, (x1 - x0) * 0.18));
+        items.push({ t: 'line', x1: x0, y1: y, x2: x1, y2: y, w, dash: [6, 2, 1.5, 2] });
+        items.push({ t: 'line', x1: x0, y1: y, x2: x0 + endLen, y2: y, w: endW });
+        items.push({ t: 'line', x1: x1, y1: y, x2: x1 - endLen, y2: y, w: endW });
         const screenDir = sec.flip ? 1 : -1;
         for (const x of [x0, x1]) {
           items.push({ t: 'line', x1: x, y1: y, x2: x, y2: y + screenDir * arrow, w });
@@ -902,14 +909,16 @@ function centreline(
   items: Item[],
   a: [number, number],
   b: [number, number],
-  kind: 'line' | 'mark',
+  kind: 'line' | 'mark' | 'symmetry' | 'circular',
   scale: number,
   style: ResolvedDrawingStyle,
 ) {
   const w = Math.max(style.lineWidth, 0.18);
   const dash = [5, 1.5, 1.5, 1.5];
-  if (kind === 'mark') {
-    const arm = Math.max(2.5, Math.hypot(b[0] - a[0], b[1] - a[1]) + 2);
+  if (kind === 'mark' || kind === 'circular') {
+    const radius = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    // A circular centreline runs past the rim; the plain mark stops just outside it.
+    const arm = kind === 'circular' ? radius * 1.2 + 4 : Math.max(2.5, radius + 2);
     items.push({ t: 'line', x1: a[0] - arm, y1: a[1], x2: a[0] + arm, y2: a[1], w, dash });
     items.push({ t: 'line', x1: a[0], y1: a[1] - arm, x2: a[0], y2: a[1] + arm, w, dash });
     return;

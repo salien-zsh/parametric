@@ -398,14 +398,17 @@ export class App {
     // Assembly commands live on their own tab, as in Fusion.
     if (id === 'assembly' && !this.isAssembly) id = 'features';
     if (id === 'features' && this.isAssembly) id = 'assembly';
+    // Older code and files called the drawing's first tab simply "drawing".
+    if (id === 'drawing') id = 'drawing-layout';
     this.ribbonTab = id;
     this.viewCube?.sync();
     for (const b of this.shell.cmTabs.querySelectorAll<HTMLElement>('[role="tab"]')) {
       b.setAttribute('aria-selected', String(b.dataset.tab === id));
-      // The drawing has its own tab; model tabs are hidden while it is open.
+      // The drawing has four contextual tabs; model tabs are hidden while it is open.
       // The assembly tab only shows for assemblies.
-      const drawing = id === 'drawing';
-      b.hidden = (b.dataset.tab === 'drawing') !== drawing
+      const drawing = id.startsWith('drawing-');
+      const drawingTab = b.dataset.tab?.startsWith('drawing-') ?? false;
+      b.hidden = drawingTab !== drawing
         || (b.dataset.tab === 'assembly' && !this.isAssembly)
         || (b.dataset.tab === 'sheetmetal' && this.isAssembly);
     }
@@ -1701,9 +1704,9 @@ export class App {
     this.selection.clear();
     this.drawing.open();
     this.syncSheetTabs();
-    this.setRibbonTab('drawing');
+    this.setRibbonTab('drawing-layout');
     this.showDrawingPanel();
-    this.setStatus(tr("Drawing. Drag views to arrange them; export to PDF or SVG from the Drawing tab."));
+    this.setStatus(tr("Drawing. Drag views to arrange them; use Layout, Annotate, Parts & Tables and Review for drawing commands."));
     this.commands.changed();
   }
 
