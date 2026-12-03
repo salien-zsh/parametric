@@ -120,6 +120,21 @@ test('baseline and chain dimensions share datum and line rules', async ({ page }
   expect(errors).toEqual([]);
 });
 
+test('title block and change table can be shown or inserted separately', async ({ page }) => {
+  const errors = await ready(page);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:titleblock'));
+  expect(await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.showTitleBlock)).toBe(false);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:revisions'));
+  expect(await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.showRevisionTable)).toBe(true);
+  await expect.poll(() => page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return a.drawing.sheet().items.some((it: any) => it.t === 'text' && it.s === 'CHANGE NO');
+  })).toBe(true);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:titleblock'));
+  expect(await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.showTitleBlock)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('a manually placed detail view takes its window from the source view', async ({ page }) => {
   const errors = await ready(page);
   const paper = await page.locator('.paper').boundingBox();

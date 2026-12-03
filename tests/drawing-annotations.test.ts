@@ -75,6 +75,16 @@ describe('manual annotations and derived-view marks', () => {
     expect(shown.items.some((it) => it.t === 'text' && it.s === 'ITEM')).toBe(true);
   });
 
+  it('hides the title block and inserts a separate change table', () => {
+    const d = doc();
+    const noTitle = buildSheet({ ...d, showTitleBlock: false }, new Map([['v1', projection]]), info());
+    expect(noTitle.items.some((it) => it.t === 'text' && it.s === 'DRAWN BY')).toBe(false);
+    const withRev = buildSheet({ ...d, showTitleBlock: false, showRevisionTable: true }, new Map([['v1', projection]]), info());
+    expect(withRev.items.some((it) => it.t === 'text' && it.s === 'CHANGE NO')).toBe(true);
+    const titled = buildSheet({ ...d, showTitleBlock: true }, new Map([['v1', projection]]), info());
+    expect(titled.items.some((it) => it.t === 'text' && it.s === 'DRAWN BY')).toBe(true);
+  });
+
   it('marks the cutting line and letters on the section source view', () => {
     const d = doc();
     d.views.push({ id: 'v2', kind: 'section', x: 160, y: 60, hidden: false, dims: false, section: { axis: 'x', offset: 0, flip: false, source: 'v1' } });

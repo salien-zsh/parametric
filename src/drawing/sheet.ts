@@ -294,7 +294,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
   // What a view label must stay clear of: every view with its dimensions,
   // the labels already placed and the title block.
   const taken: Box[] = placed.map(({ v, f }) => (hasDims(v) ? [f.x0 - DIM_LEFT, f.y0, f.x1, f.y1 + DIM_BELOW] : [f.x0, f.y0, f.x1, f.y1]));
-  taken.push([frame.x1 - TITLE_W, frame.y1 - TITLE_H, frame.x1, frame.y1]);
+  if (d.showTitleBlock !== false) taken.push([frame.x1 - TITLE_W, frame.y1 - TITLE_H, frame.x1, frame.y1]);
   // Section views are lettered in the order they appear: A-A, B-B, ...
   let sectionLetter = 0;
   let detailLetter = 0;
@@ -409,9 +409,18 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
   const notesLines = d.notes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   // One note fits the title block cell; several become a notes list at the top left.
   if (notesLines.length > 1) notesBlock(items, d, frame);
-  if (d.showBom !== false) bomTable(items, frame, info.bom ?? []);
-  if (frame.gb) gbTitleBlock(items, frame, d, info);
-  else titleBlock(items, frame, d, info);
+  const showTitle = d.showTitleBlock !== false;
+  let bottom = frame.y1 - (showTitle ? TITLE_H + 4 : 3);
+  let bomHeight = 0;
+  if (d.showBom !== false) {
+    bomHeight = bomTable(items, frame, info.bom ?? [], bottom);
+    if (bomHeight) bottom -= bomHeight + 3;
+  }
+  if (d.showRevisionTable === true) revisionTable(items, frame, d, info, bottom);
+  if (showTitle) {
+    if (frame.gb) gbTitleBlock(items, frame, d, info);
+    else titleBlock(items, frame, d, info);
+  }
   return { items, frames, w, h };
 }
 
@@ -1318,9 +1327,46 @@ function gbTitleBlock(items: Item[], frame: SheetFrame, d: DrawingDoc, info: She
   titleValue(items, `${index}/${total}`, mid, y + 42, 20, 14, 2.6);
 }
 
+/** A change table that stands apart from the title block, as Inventor and SolidCraft insert it. */
+function revisionTable(items: Item[], frame: SheetFrame, d: DrawingDoc, info: SheetInfo, bottom: number) {
+  const first = { mark: d.revision || '', count: '', zone: '', fileNo: '', sign: '', date: info.date };
+  const rows = [first, ...(d.changeRows ?? [])].filter((r) => r.mark || r.count || r.zone || r.fileNo || r.sign || r.date).slice(0, 4);
+  const rowH = 4.4, headerH = 5;
+  const tableW = Math.min(108, frame.x1 - frame.x0 - 6);
+  const cols = [12, 10, 12, 34, 16, tableW - 84];
+  const x0 = frame.x1 - tableW;
+  const top = bottom - headerH - rows.length * rowH;
+  items.push({ t: 'line', x1: x0, y1: top, x2: x0 + tableW, y2: top, w: 0.25 });
+  for (let i = 0; i <= rows.length; i++) {
+    const y = top + headerH + i * rowH;
+    items.push({ t: 'line', x1: x0, y1: y, x2: x0 + tableW, y2: y, w: 0.2 });
+  }
+  items.push({ t: 'line', x1: x0, y1: top + headerH, x2: x0 + tableW, y2: top + headerH, w: 0.25 });
+  let x = x0;
+  for (const c of cols) {
+    items.push({ t: 'line', x1: x, y1: top, x2: x, y2: bottom, w: 0.2 });
+    x += c;
+  }
+  items.push({ t: 'line', x1: x, y1: top, x2: x, y2: bottom, w: 0.2 });
+  const cell = (text: string, col: number, row: number, bold = false) => {
+    if (!text) return;
+    let size = bold ? 1.6 : 1.8;
+    const room = cols[col] - 2;
+    const w = textWidth(text, size, bold);
+    if (w > room) size = Math.max(1.1, size * room / w);
+    let cx = x0;
+    for (let i = 0; i < col; i++) cx += cols[i];
+    items.push({ t: 'text', s: text, x: cx + 1, y: row === 0 ? top + 3.5 : top + headerH + (row - 1) * rowH + rowH - 1.1, size, bold });
+  };
+  [tr("MARK"), tr("COUNT"), tr("ZONE"), tr("CHANGE NO"), tr("SIGN"), tr("DATE")].forEach((key, i) => cell(key, i, 0, true));
+  rows.forEach((r, i) => {
+    [r.mark || '', r.count || '', r.zone || '', r.fileNo || '', r.sign || '', r.date || ''].forEach((v, c) => cell(v, c, i + 1));
+  });
+}
+
 /** Compact assembly bill of materials immediately above the title block. */
-function bomTable(items: Item[], frame: SheetFrame, rows: NonNullable<SheetInfo['bom']>) {
-  if (!rows.length) return;
+function bomTable(items: Item[], frame: SheetFrame, rows: NonNullable<SheetInfo['bom']>, bottom = frame.y1 - TITLE_H - 4): number {
+  if (!rows.length) return 0;
   const rowH = 4;
   const innerW = frame.x1 - frame.x0;
   const innerH = frame.y1 - frame.y0;
@@ -1328,7 +1374,6 @@ function bomTable(items: Item[], frame: SheetFrame, rows: NonNullable<SheetInfo[
   // more than that or the table climbs into the views above it.
   const room = Math.max(1, Math.floor((innerH - TITLE_H - 35) / rowH));
   const shown = rows.slice(0, Math.min(10, room));
-  const bottom = frame.y1 - TITLE_H - 4;
   const top = bottom - (shown.length + 1) * rowH;
   const tableW = Math.min(165, innerW - 6);
   const descW = 42;
@@ -1360,6 +1405,7 @@ function bomTable(items: Item[], frame: SheetFrame, rows: NonNullable<SheetInfo[
     cell(String(row.quantity), 3, i + 1);
     cell(row.material, 4, i + 1);
   }
+  return (shown.length + 1) * rowH;
 }
 
 // ---------- renderers ----------

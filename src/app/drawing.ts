@@ -332,7 +332,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -867,6 +867,24 @@ export class DrawingWorkspace {
     this.app.setStatus(shown ? tr("Parts list hidden.") : tr("Parts list shown."));
   }
 
+  /** Shows or hides the title block without dropping its fields. */
+  toggleTitleBlock() {
+    const d = this.doc;
+    if (!d) return;
+    const shown = d.showTitleBlock !== false;
+    this.update((doc) => { doc.showTitleBlock = !shown; }, tr("Title block"));
+    this.app.setStatus(shown ? tr("Title block hidden.") : tr("Title block shown."));
+  }
+
+  /** Inserts or removes the change table that stands apart from the title block. */
+  toggleRevisionTable() {
+    const d = this.doc;
+    if (!d) return;
+    const shown = d.showRevisionTable === true;
+    this.update((doc) => { doc.showRevisionTable = !shown; }, tr("Change table"));
+    this.app.setStatus(shown ? tr("Change table removed.") : tr("Change table inserted."));
+  }
+
   /** Third click of a linear dimension: converts the click to the line offset. */
   private placePendingDimension(x: number, y: number) {
     const pending = this.dimPending;
@@ -1281,7 +1299,7 @@ export class DrawingWorkspace {
     const yKinds = new Set<DrawingViewKind>(['front', 'left', 'right', 'back']);
     if (!xKinds.has(kind) && !yKinds.has(kind)) return undefined;
     return this.doc?.views
-      .filter((v) => !v.hidden && (xKinds.has(v.kind) || yKinds.has(v.kind)))
+      .filter((v) => xKinds.has(v.kind) || yKinds.has(v.kind))
       .map((v) => ({ id: v.id, x: v.x, y: v.y, mx: xKinds.has(kind) && xKinds.has(v.kind), my: yKinds.has(kind) && yKinds.has(v.kind) }));
   }
 
@@ -1869,6 +1887,8 @@ export class DrawingPanel extends PropertyPanel {
     const alignViews = checkbox(tr("Keep projection alignment"), d.alignViews !== false, (v) => ws.updateFromPanel((x) => { x.alignViews = v; }, tr("Align views")));
     const alignButton = h('button', { class: 'btn small', type: 'button' }, icon('axis', 14), tr("Align views"));
     alignButton.addEventListener('click', () => ws.alignStandardViews());
+    const showTitle = checkbox(tr("Show title block"), d.showTitleBlock !== false, (v) => ws.updateFromPanel((x) => { x.showTitleBlock = v; }, tr("Title block")));
+    const showChanges = checkbox(tr("Insert change table"), d.showRevisionTable === true, (v) => ws.updateFromPanel((x) => { x.showRevisionTable = v; }, tr("Change table")));
     const field = (label: string, value: string, set: (v: string) => void) => {
       const input = h('input', { class: 'input', value, 'aria-label': label }) as HTMLInputElement;
       input.addEventListener('change', () => set(input.value));
@@ -1884,6 +1904,8 @@ export class DrawingPanel extends PropertyPanel {
         ...(this.app.store.doc.kind === 'assembly'
           ? [checkbox(tr("Show parts list"), d.showBom !== false, (v) => ws.updateFromPanel((x) => { x.showBom = v; }, tr("Parts list")))]
           : []),
+        showTitle,
+        showChanges,
         h('button', { class: 'btn small', type: 'button', onclick: () => ws.relayout() }, icon('reset', 14), tr("Arrange standard views")),
       ]),
       this.styleSection(d),

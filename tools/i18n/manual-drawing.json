@@ -203,5 +203,17 @@
   "Chain dimension: click the next point, or press Esc to finish.": "尺寸链：继续单击下一点，或按 Esc 结束。",
   "Baseline dimension: click another feature point, or press Esc to finish.": "基线尺寸：继续单击其它特征点，或按 Esc 结束。",
   "Keep the points inside the same view.": "请在同一个视图内取点。",
-  "Pick a different point.": "请选择不同的点。"
+  "Pick a different point.": "请选择不同的点。",
+  "Show title block": "显示标题栏",
+  "Insert change table": "插入更改栏",
+  "Change Table": "更改栏",
+  "Sheet tables": "图纸表格",
+  "Title block": "标题栏",
+  "Title block hidden.": "标题栏已隐藏。",
+  "Title block shown.": "标题栏已显示。",
+  "Change table": "更改栏",
+  "Change table removed.": "更改栏已移除。",
+  "Change table inserted.": "更改栏已插入。",
+  "Show or hide the title block independently of the drawing views.": "独立显示或隐藏标题栏，不改变视图位置。",
+  "Insert a change table separate from the title block.": "插入与标题栏分离的更改栏表格。"
 }

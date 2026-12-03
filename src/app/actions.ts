@@ -618,6 +618,8 @@ export function registerCommands(app: App, files: FileOps) {
     { id: 'drawing:centers', label: tr("Auto Center Marks"), icon: 'origin', enabled: () => app.inDrawing, run: () => app.drawing.toggleAllViewFlags('centers') },
     { id: 'drawing:tidy', label: tr("Tidy Dimensions"), icon: 'centerline', keywords: tr("arrange tidy spacing dimensions"), description: tr("Spread the dimensions of each view outward in even rows."), enabled: () => app.inDrawing && (app.store.doc.drawing?.dimensions?.length ?? 0) > 0, run: () => app.drawing.tidyDimensions() },
     { id: 'drawing:bom', label: tr("Parts List"), icon: 'files', keywords: tr("bill of materials bom table parts list"), description: tr("Show or hide the assembly parts list on the sheet."), enabled: () => app.inDrawing && app.store.doc.kind === 'assembly', checked: () => app.store.doc.drawing?.showBom !== false, run: () => app.drawing.toggleBom() },
+    { id: 'drawing:titleblock', label: tr("Title Block"), icon: 'files', keywords: tr("title block insert remove sheet"), description: tr("Show or hide the title block independently of the drawing views."), enabled: () => app.inDrawing, checked: () => app.store.doc.drawing?.showTitleBlock !== false, run: () => app.drawing.toggleTitleBlock() },
+    { id: 'drawing:revisions', label: tr("Change Table"), icon: 'files', keywords: tr("revision change table insert remove"), description: tr("Insert a change table separate from the title block."), enabled: () => app.inDrawing, checked: () => app.store.doc.drawing?.showRevisionTable === true, run: () => app.drawing.toggleRevisionTable() },
     { id: 'drawing:balloons', label: tr("Balloons"), icon: 'point', enabled: () => app.inDrawing && app.store.doc.kind === 'assembly', run: () => app.drawing.toggleAllViewFlags('balloons') },
     { id: 'drawing:pdf', label: tr("Export PDF"), icon: 'download', keywords: tr("print drawing"), enabled: () => !!app.store.doc.drawing && app.inDrawing, run: () => app.drawing.exportPdf() },
     { id: 'drawing:svg', label: tr("Export SVG"), icon: 'download', enabled: () => !!app.store.doc.drawing && app.inDrawing, run: () => app.drawing.exportSvg() },
@@ -836,8 +838,9 @@ export const RIBBON: RibbonTab[] = [
     id: 'drawing-parts', label: tr("Parts & Tables"),
     groups: [
       [{ cmd: 'drawing:balloons' }, { cmd: 'drawing:bom' }],
+      [{ cmd: 'drawing:titleblock' }, { cmd: 'drawing:revisions' }],
     ],
-    labels: [tr("Parts and BOM")],
+    labels: [tr("Parts and BOM"), tr("Sheet tables")],
   },
   {
     id: 'drawing-review', label: tr("Review"),

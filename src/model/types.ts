@@ -1169,6 +1169,10 @@ export interface DrawingDoc {
   alignViews?: boolean;
   /** Draw the assembly parts list on the sheet; missing means shown. */
   showBom?: boolean;
+  /** Draw the title block; missing means shown. */
+  showTitleBlock?: boolean;
+  /** Draw a change table separate from the title block; missing means not inserted. */
+  showRevisionTable?: boolean;
   /** Place new views immediately at the first free spot instead of by clicking. */
   autoPlaceViews?: boolean;
   /** Place dimensions at a default offset instead of clicking their line position. */
