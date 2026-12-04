@@ -60,6 +60,7 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
     || (value.showTitleBlock != null && typeof value.showTitleBlock !== 'boolean')
     || (value.showRevisionTable != null && typeof value.showRevisionTable !== 'boolean')
     || (value.alignViews != null && typeof value.alignViews !== 'boolean')
+    || (value.projectionAngle != null && !['first', 'third'].includes(value.projectionAngle as string))
     || (value.frame != null && (!frames.has(value.frame as string)))
     || !Array.isArray(value.views)) return false;
   if (value.centerlines != null) {

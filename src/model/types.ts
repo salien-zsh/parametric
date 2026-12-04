@@ -1201,6 +1201,8 @@ export interface DrawingDoc {
   centerlines?: DrawingCenterline[];
   /** Standard views keep their projection axes linked while dragged; missing means linked. */
   alignViews?: boolean;
+  /** Orthographic projection convention: first angle (GB/ISO) or third angle (ASME). */
+  projectionAngle?: 'first' | 'third';
   /** Draw the assembly parts list on the sheet; missing means shown. */
   showBom?: boolean;
   /** Draw the title block; missing means shown. */

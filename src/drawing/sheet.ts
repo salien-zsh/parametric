@@ -160,10 +160,11 @@ function zoneMarks(items: Item[], frame: SheetFrame) {
 }
 
 /**
- * Standard three views (third-angle: top above front, right to the right)
- * plus an isometric view, at the largest standard scale that fits.
+ * Standard three views plus an isometric view, at the largest standard scale
+ * that fits. Third angle puts the top view above the front and the right view
+ * to its right; first angle mirrors that: top below, right on the left.
  */
-export function standardLayout(sheet: { w: number; h: number }, min: Vec3, max: Vec3, bottomReserve = 0): { scale: number; views: Omit<DrawingView, 'id'>[] } {
+export function standardLayout(sheet: { w: number; h: number }, min: Vec3, max: Vec3, bottomReserve = 0, angle: 'first' | 'third' = 'third'): { scale: number; views: Omit<DrawingView, 'id'>[] } {
   const f = projectedSize('front', min, max), t = projectedSize('top', min, max), r = projectedSize('right', min, max), i = projectedSize('isometric', min, max);
   const c1 = Math.max(f[0], t[0]), c2 = Math.max(r[0], i[0]);
   const r1 = Math.max(t[1], i[1]), r2 = Math.max(f[1], r[1]);
@@ -176,6 +177,22 @@ export function standardLayout(sheet: { w: number; h: number }, min: Vec3, max: 
   const availH = sheet.h - 2 * MARGIN - TITLE_H - bottomReserve - 3 * gap;
   const fit = Math.min(availW / Math.max(c1 + c2, 1e-6), availH / Math.max(r1 + r2, 1e-6));
   const scale = STANDARD_SCALES.find((s) => s <= fit) ?? STANDARD_SCALES[STANDARD_SCALES.length - 1];
+  if (angle === 'first') {
+    // Mirrored 180°: front above, top below; right view left, isometric right.
+    const xLeft = MARGIN + gap + (c2 * scale) / 2;
+    const xRight = MARGIN + 2 * gap + c2 * scale + (c1 * scale) / 2;
+    const yTop = MARGIN + top + (r2 * scale) / 2;
+    const yBottom = MARGIN + top + below + r2 * scale + (r1 * scale) / 2;
+    return {
+      scale,
+      views: [
+        { kind: 'front', x: xRight, y: yTop, hidden: true, dims: false },
+        { kind: 'top', x: xRight, y: yBottom, hidden: true, dims: false },
+        { kind: 'right', x: xLeft, y: yTop, hidden: true, dims: false },
+        { kind: 'isometric', x: xLeft, y: yBottom, hidden: false, dims: false },
+      ],
+    };
+  }
   const x1 = MARGIN + gap + (c1 * scale) / 2;
   const x2 = MARGIN + 2 * gap + c1 * scale + (c2 * scale) / 2;
   const y1 = MARGIN + top + (r1 * scale) / 2;

@@ -356,7 +356,7 @@ export class DrawingWorkspace {
       this.app.setStatus(tr("Waiting for the model to finish building, then standard views are placed."));
       return;
     }
-    const layout = standardLayout(sheetDims(d), b.min, b.max, d.showBom === false ? 0 : bomReserve(this.bomRows().length));
+    const layout = standardLayout(sheetDims(d), b.min, b.max, d.showBom === false ? 0 : bomReserve(this.bomRows().length), d.projectionAngle ?? 'third');
     const ids = this.freshViewIds(layout.views.length);
     this.update((doc) => {
       doc.scale = layout.scale;
@@ -445,7 +445,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -2670,21 +2670,24 @@ export class DrawingWorkspace {
     const parent = d.views.find((v) => v.id === parentId);
     if (!parent) return null;
     const dx = x - parent.x, dy = y - parent.y;
-    const kind = Math.abs(dx) >= Math.abs(dy)
+    const side = Math.abs(dx) >= Math.abs(dy)
       ? (dx >= 0 ? 'right' : 'left')
       : (dy >= 0 ? 'bottom' : 'top');
+    // First angle places the view from the opposite side on this sheet side.
+    const opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const;
+    const kind = this.doc?.projectionAngle === 'first' ? opposite[side] : side;
     const [mw, mh] = projectedSize(kind, b.min, b.max);
     const scale = parent.scale ?? d.scale;
     const w = mw * scale, h = mh * scale;
     const sheet = sheetDims(d);
     const margin = 12;
-    const cx = kind === 'right' || kind === 'left'
+    const cx = side === 'right' || side === 'left'
       ? Math.max(margin + w / 2, Math.min(sheet.w - margin - w / 2, x))
       : parent.x;
-    const cy = kind === 'top' || kind === 'bottom'
+    const cy = side === 'top' || side === 'bottom'
       ? Math.max(margin + h / 2, Math.min(sheet.h - margin - h / 2, y))
       : parent.y;
-    return { kind, projection: kind, x: cx, y: cy, w, h };
+    return { kind, projection: side, x: cx, y: cy, w, h };
   }
 
   /** Starts the Fusion-style projected-view command from the selected view. */
@@ -3334,6 +3337,10 @@ export class DrawingPanel extends PropertyPanel {
     const scales = STANDARD_SCALES.map((s) => ({ value: String(s), label: scaleLabel(s) }));
     if (!scales.some((s) => Number(s.value) === d.scale)) scales.push({ value: String(d.scale), label: scaleLabel(d.scale) });
     const scale = selectField(tr("Scale"), String(d.scale), scales, (v) => ws.updateFromPanel((x) => { x.scale = Number(v); }, tr("Sheet scale")));
+    const angle = selectField<'first' | 'third'>(tr("Projection angle"), d.projectionAngle ?? 'third', [
+      { value: 'third', label: tr("Third angle") },
+      { value: 'first', label: tr("First angle") },
+    ], (v) => ws.updateFromPanel((x) => { x.projectionAngle = v; }, tr("Projection angle")));
     const frameValue: 'gb' | 'none' = d.frame ?? 'none';
     const frame = selectField<'gb' | 'none'>(tr("Frame"), frameValue, [
       { value: 'gb', label: tr("GB frame (binding edge)") },
@@ -3348,6 +3355,7 @@ export class DrawingPanel extends PropertyPanel {
       sheet,
       checkbox(tr("Landscape"), d.landscape, (v) => ws.updateFromPanel((x) => { x.landscape = v; }, tr("Sheet orientation"))),
       scale,
+      angle,
       frame,
       ...(this.app.store.doc.kind === 'assembly'
         ? [checkbox(tr("Show parts list"), d.showBom !== false, (v) => ws.updateFromPanel((x) => { x.showBom = v; }, tr("Parts list")))]
@@ -4101,8 +4109,23 @@ export class DrawingPanel extends PropertyPanel {
       scaleSel.addEventListener('change', () => ws.updateFromPanel((x) => {
         const q = x.views.find((r) => r.id === v.id);
         if (!q) return;
-        if (scaleSel.value === '') delete q.scale;
-        else q.scale = Number(scaleSel.value);
+        const next = scaleSel.value === '' ? undefined : Number(scaleSel.value);
+        if (next == null) delete q.scale;
+        else q.scale = next;
+        // A projected view inherits the scale of its base view, including
+        // projected grandchildren, so changing the base keeps the chain true.
+        const queue = [q.id];
+        const seen = new Set([q.id]);
+        while (queue.length) {
+          const parent = queue.shift()!;
+          for (const c of x.views) {
+            if (c.parent !== parent || seen.has(c.id)) continue;
+            seen.add(c.id);
+            if (next == null) delete c.scale;
+            else c.scale = next;
+            queue.push(c.id);
+          }
+        }
       }, tr("View scale")));
       const centers = checkbox(tr("Center marks"), v.centers !== false, (value) => ws.updateFromPanel((x) => {
         const q = x.views.find((r) => r.id === v.id);

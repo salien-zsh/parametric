@@ -203,6 +203,16 @@ describe('sheet layout', () => {
     expect(y).toBeLessThan(top.y - 22.5);
   });
 
+  it('lays out first-angle views mirrored from third angle', () => {
+    const min: Vec3 = [-45, 0, -45], max: Vec3 = [45, 26, 45];
+    const layout = standardLayout(sheetDims({ sheet: 'A4', landscape: true }), min, max, 0, 'first');
+    const front = layout.views.find((v) => v.kind === 'front')!;
+    const top = layout.views.find((v) => v.kind === 'top')!;
+    const right = layout.views.find((v) => v.kind === 'right')!;
+    expect(top.y).toBeGreaterThan(front.y);
+    expect(right.x).toBeLessThan(front.x);
+  });
+
   it('lays out standard views with their labels clear of each other on every sheet', () => {
     const parts: [Vec3, Vec3][] = [[[0, 0, 0], [40, 20, 10]], [[-45, 0, -45], [45, 26, 45]], [[0, 0, 0], [800, 300, 200]], [[0, 0, 0], [10, 120, 10]], [[0, 0, 0], [200, 5, 200]]];
     for (const sheet of Object.keys(SHEETS) as SheetSize[]) {
