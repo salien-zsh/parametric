@@ -32,6 +32,7 @@ test('a view can be shortened with a break band', async ({ page }) => {
   });
 
   await page.evaluate(() => (window as unknown as W).__parametric.drawing.startBreakView());
+  await expect(page.locator('.hint').filter({ hasText: 'Break view: click the view to shorten (Esc to cancel).' })).toBeVisible();
   const source = await screenOf(page, base.x, base.y);
   await page.mouse.click(source[0], source[1]);
   const bandStart = await screenOf(page, base.x - 8, base.y);
