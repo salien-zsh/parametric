@@ -445,7 +445,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -2179,7 +2179,7 @@ export class DrawingWorkspace {
     const yKinds = new Set<DrawingViewKind>(['front', 'left', 'right', 'back']);
     if (!xKinds.has(kind) && !yKinds.has(kind)) return undefined;
     return this.doc?.views
-      .filter((v) => xKinds.has(v.kind) || yKinds.has(v.kind))
+      .filter((v) => (xKinds.has(v.kind) || yKinds.has(v.kind)) && !v.breakAlignment)
       .map((v) => ({ id: v.id, x: v.x, y: v.y, mx: xKinds.has(kind) && xKinds.has(v.kind), my: yKinds.has(kind) && yKinds.has(v.kind) }));
   }
 
@@ -2212,6 +2212,7 @@ export class DrawingWorkspace {
     }
     this.update((doc) => {
       for (const v of doc.views) {
+        if (v.breakAlignment) continue;
         if (v.kind === 'top' || v.kind === 'bottom') v.x = ref.x;
         if (v.kind === 'left' || v.kind === 'right' || v.kind === 'back') v.y = ref.y;
         if (v.kind === 'front') { v.x = ref.x; v.y = ref.y; }
@@ -2402,13 +2403,24 @@ export class DrawingWorkspace {
         this.syncPanel();
         drag = {
           kind: 'view', sx: e.clientX, sy: e.clientY, ox: v.x, oy: v.y, id, moved: false,
-          viewParent: v.parent,
-          viewAxis: v.projection === 'left' || v.projection === 'right' ? 'x' : v.projection === 'top' || v.projection === 'bottom' ? 'y' : undefined,
-          followers: this.dependentIds(v.id).map((fid) => {
-            const q = this.doc!.views.find((r) => r.id === fid)!;
-            return { id: fid, x: q.x, y: q.y };
-          }),
-          align: this.doc?.alignViews === false ? undefined : this.viewAlignTargets(v.kind),
+          viewParent: v.breakAlignment ? undefined : v.parent,
+          viewAxis: v.breakAlignment ? undefined : (v.projection === 'left' || v.projection === 'right' ? 'x' : v.projection === 'top' || v.projection === 'bottom' ? 'y' : undefined),
+          followers: this.dependentIds(v.id)
+            .filter((fid) => {
+              // A broken projected view and everything under it stays put.
+              let q = this.doc!.views.find((r) => r.id === fid);
+              let depth = 0;
+              while (q && depth++ < 64) {
+                if (q.breakAlignment) return false;
+                q = q.parent ? this.doc!.views.find((r) => r.id === q!.parent) : undefined;
+              }
+              return q == null;
+            })
+            .map((fid) => {
+              const q = this.doc!.views.find((r) => r.id === fid)!;
+              return { id: fid, x: q.x, y: q.y };
+            }),
+          align: v.breakAlignment ? undefined : (this.doc?.alignViews === false ? undefined : this.viewAlignTargets(v.kind)),
         };
       } else {
         if (e.button === 0 && this.selected) { this.selected = null; this.drawSelection(); this.syncPanel(); }
@@ -3292,7 +3304,7 @@ export class DrawingPanel extends PropertyPanel {
     const emit = (v: DrawingView, depth: number) => {
       const i = d.views.indexOf(v) + 1;
       root.append(row(
-        `${tr("View {0}", [String(i)])}: ${VIEW_LABELS[v.kind]}${v.parent ? ` · ${tr("Projected")}` : ''}`,
+        `${tr("View {0}", [String(i)])}: ${VIEW_LABELS[v.kind]}${v.parent ? ` · ${tr("Projected")}` : ''}${v.breakAlignment ? ` · ${tr("Alignment broken")}` : ''}`,
         `view:${v.id}`, v.kind === 'isometric' ? 'viewIso' : 'viewFront',
         v.scale ? scaleLabel(v.scale) : '', depth,
       ));
@@ -4052,6 +4064,19 @@ export class DrawingPanel extends PropertyPanel {
     if (extra && v.parent) {
       const parent = ws.doc?.views.find((q) => q.id === v.parent);
       if (parent) extra.append(h('div', { class: 'field-label' }, tr("Projected from {0}; it follows the base view.", [`${tr("View")} ${VIEW_LABELS[parent.kind]}`])));
+      const broken = checkbox(tr("Break alignment"), v.breakAlignment === true, (value) => ws.updateFromPanel((x) => {
+        const q = x.views.find((r) => r.id === v.id);
+        if (!q) return;
+        q.breakAlignment = value;
+        // Re-attaching lines the view back up with its base immediately, as Fusion does.
+        if (!value && q.parent) {
+          const p = x.views.find((r) => r.id === q.parent);
+          if (p && (q.projection === 'left' || q.projection === 'right')) q.y = p.y;
+          else if (p) q.x = p.x;
+        }
+      }, tr("Break alignment")));
+      extra.append(broken);
+      if (v.breakAlignment) extra.append(h('div', { class: 'field-label' }, tr("The view no longer follows or lines up with its base view.")));
     }
     if (extra && v.kind === 'detail' && v.detail) {
       const det = v.detail;

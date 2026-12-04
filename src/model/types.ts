@@ -1113,6 +1113,8 @@ export interface DrawingView {
   parent?: Id;
   /** Side of the parent this projected view sits on. */
   projection?: 'left' | 'right' | 'top' | 'bottom';
+  /** Fusion's Break Alignment: the projected view no longer follows or lines up with its base. */
+  breakAlignment?: boolean;
   /** Centre of the view on the sheet, in sheet millimetres (y down). */
   x: number;
   y: number;

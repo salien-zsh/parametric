@@ -151,6 +151,7 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
     if (v.scale != null && (!finite(v.scale) || v.scale <= 0)) return false;
     if (v.parent != null && (typeof v.parent !== 'string' || !v.parent)) return false;
     if (v.projection != null && (typeof v.projection !== 'string' || !['left', 'right', 'top', 'bottom'].includes(v.projection))) return false;
+    if (v.breakAlignment != null && typeof v.breakAlignment !== 'boolean') return false;
     if (v.centers != null && typeof v.centers !== 'boolean') return false;
     if (v.holes != null && typeof v.holes !== 'boolean') return false;
     if (v.balloons != null && typeof v.balloons !== 'boolean') return false;
