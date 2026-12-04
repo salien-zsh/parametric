@@ -334,6 +334,13 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       const loops = parseLoops(pr.section).map((loop) => loop.map(([x, y]) => [tx + x * scale, ty + y * scale] as [number, number]));
       hatchLoops(items, loops, Math.max(1.6, 2.4 / Math.max(0.25, scale)));
     }
+    for (const band of pr.breakBands ?? []) {
+      if (band.orientation === 'horizontal') {
+        for (const q of [band.start, band.end]) breakLine(items, true, [tx + q * scale, f.y0], [tx + q * scale, f.y1]);
+      } else {
+        for (const q of [band.start, band.end]) breakLine(items, false, [f.x0, ty + q * scale], [f.x1, ty + q * scale]);
+      }
+    }
     const { x0: fx0, x1: fx1, y0: fy0, y1: fy1 } = f;
     const letter = letters.get(v.id);
     const base = v.kind === 'section' && letter
@@ -1342,6 +1349,22 @@ export function parseLoops(paths: string[]): [number, number][][] {
     finish();
   }
   return out;
+}
+
+/** A freehand-looking break line across a view (Fusion's shortened-view mark). */
+function breakLine(items: Item[], vertical: boolean, a: [number, number], b: [number, number]) {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const steps = Math.max(4, Math.round(length / 5));
+  const amp = 1.1;
+  const nx = vertical ? 1 : 0, ny = vertical ? 0 : 1;
+  let prev = a;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const w = i === steps || i === 1 ? 0 : (i % 2 ? amp : -amp);
+    const p: [number, number] = [a[0] + (b[0] - a[0]) * t + nx * w, a[1] + (b[1] - a[1]) * t + ny * w];
+    items.push({ t: 'line', x1: prev[0], y1: prev[1], x2: p[0], y2: p[1], w: 0.5 });
+    prev = p;
+  }
 }
 
 /**

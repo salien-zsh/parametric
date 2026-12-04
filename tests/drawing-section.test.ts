@@ -60,6 +60,21 @@ describe('section views', () => {
     expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(20, 1);
   });
 
+  it('supports Fusion section depth: cut only and a limited distance', async () => {
+    const builder = await box();
+    const n = [0, 0, 1] as [number, number, number];
+    const [cutOnly] = builder.project([{ id: 'v5', dir: n, x: [1, 0, 0], cut: { p: [30, 20, 10], n, depthMode: 'cutOnly' } }]);
+    expect(cutOnly.section?.length).toBe(1);
+    expect(cutOnly.visible).toEqual(cutOnly.section);
+    expect(cutOnly.hidden).toEqual([]);
+    const [near] = builder.project([{ id: 'v6', dir: n, x: [1, 0, 0], cut: { p: [30, 20, 10], n, depthMode: 'distance', depth: 6 } }]);
+    // The slab still has the same 60 x 40 outline when looking down Z, but it
+    // is a much thinner solid, so its section face and bounds stay intact.
+    expect(near.section?.length).toBe(1);
+    expect(near.bounds![2] - near.bounds![0]).toBeCloseTo(60, 1);
+    expect(near.bounds![3] - near.bounds![1]).toBeCloseTo(40, 1);
+  });
+
   it('keeps holes clear when hatching', () => {
     // Outer 20 x 20 square with a 6 x 6 hole: hatch lines must not cross the hole.
     const outer = parseLoops(['M 0 0 L 20 0 L 20 20 L 0 20 Z']);

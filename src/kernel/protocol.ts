@@ -167,7 +167,11 @@ export interface ProjectionRequest {
   /** Paper x axis in model space. */
   x: Vec3;
   /** Section view: remove the half in front of this plane before projecting. */
-  cut?: { p: Vec3; n: Vec3 };
+  cut?: { p: Vec3; n: Vec3; depthMode?: 'full' | 'cutOnly' | 'distance'; depth?: number };
+  /** Break view: remove these bands, then close the remaining parts up. */
+  breaks?: { orientation: 'horizontal' | 'vertical'; start: number; end: number; gap: number }[];
+  /** Projection-coordinate origin the relative break starts are measured from. */
+  breakOrigin?: number;
 }
 
 export interface ProjectionResult {
@@ -177,6 +181,8 @@ export interface ProjectionResult {
   hidden: string[];
   /** Section views: the cut face outlines, in the same space as the visible paths. */
   section?: string[];
+  /** Break views: the closed-up bands, in the same space as the visible paths. */
+  breakBands?: { orientation: 'horizontal' | 'vertical'; start: number; end: number }[];
   /** [minX, minY, maxX, maxY] of the visible lines (y down). */
   bounds: [number, number, number, number] | null;
 }

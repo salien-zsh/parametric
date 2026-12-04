@@ -152,6 +152,11 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
     if (v.parent != null && (typeof v.parent !== 'string' || !v.parent)) return false;
     if (v.projection != null && (typeof v.projection !== 'string' || !['left', 'right', 'top', 'bottom'].includes(v.projection))) return false;
     if (v.breakAlignment != null && typeof v.breakAlignment !== 'boolean') return false;
+    if (v.breaks != null && (!Array.isArray(v.breaks) || v.breaks.some((b, i) => !object(b)
+      || (b.orientation !== 'horizontal' && b.orientation !== 'vertical')
+      || (i > 0 && b.orientation !== (v.breaks as { orientation: string }[])[0].orientation)
+      || !finite(b.start) || !finite(b.end) || !finite(b.gap)
+      || b.end <= b.start || b.gap < 0 || b.gap >= b.end - b.start))) return false;
     if (v.centers != null && typeof v.centers !== 'boolean') return false;
     if (v.holes != null && typeof v.holes !== 'boolean') return false;
     if (v.balloons != null && typeof v.balloons !== 'boolean') return false;
@@ -163,6 +168,9 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
       || (v.section.arrow != null && (!Array.isArray(v.section.arrow) || v.section.arrow.length !== 2 || !v.section.arrow.every(finite)))
       || (v.section.normal != null && (!Array.isArray(v.section.normal) || v.section.normal.length !== 3 || !v.section.normal.every(finite)))
       || (v.section.line != null && (!Array.isArray(v.section.line) || v.section.line.length !== 3 || !v.section.line.every(finite)))
+      || (v.section.depthMode != null && !['full', 'cutOnly', 'distance'].includes(v.section.depthMode as string))
+      || (v.section.depth != null && (!finite(v.section.depth) || v.section.depth <= 0))
+      || (v.section.depthMode === 'distance' && v.section.depth == null)
     )) return false;
     if (v.auxiliary != null && (!object(v.auxiliary) || !object(v.auxiliary.face) || typeof v.auxiliary.face.name !== 'string' || !v.auxiliary.face.name)) return false;
     if (v.detail != null && (!object(v.detail) || typeof v.detail.source !== 'string' || !v.detail.source

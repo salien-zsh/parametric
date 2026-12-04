@@ -165,6 +165,25 @@ export function hashString(s: string, seed = 0): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
+/**
+ * A huge half-space solid occupying the positive side of a plane. Cutting a
+ * body with it removes exactly the material in front of that plane, which is
+ * what section and break views need for any plane orientation.
+ */
+function halfSpaceBox(p: Vec3, n: Vec3, size: number): Sh {
+  const normal = normalize(n);
+  let box = R.makeBox([-size, -size, 0], [size, size, size]) as unknown as Sh;
+  const axis = cross([0, 0, 1], normal);
+  const axisLen = len(axis);
+  if (axisLen > 1e-9) {
+    const angle = (Math.acos(Math.max(-1, Math.min(1, normal[2]))) * 180) / Math.PI;
+    box = (box as unknown as { rotate(a: number, c: Vec3, d: Vec3): Sh }).rotate(angle, [0, 0, 0], scale(axis, 1 / axisLen));
+  } else if (normal[2] < 0) {
+    box = (box as unknown as { rotate(a: number, c: Vec3, d: Vec3): Sh }).rotate(180, [0, 0, 0], [1, 0, 0]);
+  }
+  return (box as unknown as { translate(x: number, y: number, z: number): Sh }).translate(p[0], p[1], p[2]);
+}
+
 export class ModelBuilder {
   private steps: Step[] = [];
   private current: State = emptyState();
@@ -2373,40 +2392,103 @@ export class ModelBuilder {
       // A section view removes the material in front of the cut plane, then
       // projects what is left and hatches the face the cut left behind.
       let shape = body;
-      let section: string[] = [];
-      if (v.cut) {
-        const cutSpec = v.cut;
+      const cutSpec = v.cut;
+      if (cutSpec) {
         const n = normalize(cutSpec.n);
         const b = bbox(body);
         if (b) {
-          // Any cutting plane, not just an axis-aligned one: build a very
-          // large half-space box in the plane's own frame (z >= 0) and turn
-          // its +Z face onto the requested normal. A single rotation about
-          // cross(Z, n) maps +Z to n, which keeps the box a rigid solid.
           const size = Math.max(10, len(sub(b.max, b.min))) * 4;
-          let tool = R.makeBox([-size, -size, 0], [size, size, size]) as unknown as Sh;
-          const axis = cross([0, 0, 1], n);
-          const axisLen = len(axis);
-          if (axisLen > 1e-9) {
-            const angle = (Math.acos(Math.max(-1, Math.min(1, n[2]))) * 180) / Math.PI;
-            tool = (tool as unknown as { rotate(a: number, c: Vec3, d: Vec3): Sh }).rotate(angle, [0, 0, 0], scale(axis, 1 / axisLen));
-          } else if (n[2] < 0) {
-            tool = (tool as unknown as { rotate(a: number, c: Vec3, d: Vec3): Sh }).rotate(180, [0, 0, 0], [1, 0, 0]);
+          shape = cut(body, halfSpaceBox(cutSpec.p, n, size));
+          // Fusion's Section depth: only a slab behind the cut plane stays.
+          if (cutSpec.depthMode === 'distance' && cutSpec.depth != null) {
+            const back = scale(n, cutSpec.depth);
+            shape = cut(shape, halfSpaceBox(sub(cutSpec.p, back), scale(n, -1), size));
           }
-          tool = (tool as unknown as { translate(x: number, y: number, z: number): Sh }).translate(cutSpec.p[0], cutSpec.p[1], cutSpec.p[2]);
-          shape = cut(body, tool);
-          const cutFaces = subShapes(shape, 'face').filter((face) => {
-            const d = describeFace(face);
-            return d.type === 'plane' && dot(d.d, n) > 0.999 && Math.abs(dot(sub(d.center, cutSpec.p), n)) < 1e-4;
-          });
-          if (cutFaces.length) {
-            // The cut face is flat: project its wires straight onto the paper
-            // (the hidden-line projector needs a solid, not a face).
-            const u = normalize(v.x);
-            const up = cross(v.dir, u);
-            const flat2 = (p: Vec3): [number, number] => [dot(p, u), -dot(p, up)];
-            type WireLike = { edges: { pointAt(t?: number): { x: number; y: number; z: number } }[]; delete(): void };
-            type FaceLike = { clone(): { outerWire(): WireLike; innerWires(): WireLike[]; delete(): void } };
+        }
+      }
+      const u = normalize(v.x);
+      const up = normalize(cross(v.dir, u));
+      const breakSpecs = v.breaks?.length ? v.breaks : null;
+      const verticalBreak = breakSpecs?.[0]?.orientation === 'vertical';
+      const axis = verticalBreak ? up : u;
+      const breakBands: { orientation: 'horizontal' | 'vertical'; start: number; end: number }[] = [];
+      const pieces: { shape: Sh; shift: number }[] = [];
+      const boundsSource = bbox(shape);
+      if (breakSpecs && boundsSource) {
+        let spanMin = Infinity, spanMax = -Infinity;
+        for (const x of [boundsSource.min[0], boundsSource.max[0]])
+          for (const y of [boundsSource.min[1], boundsSource.max[1]])
+            for (const z of [boundsSource.min[2], boundsSource.max[2]]) {
+              const q = x * axis[0] + y * axis[1] + z * axis[2];
+              spanMin = Math.min(spanMin, q); spanMax = Math.max(spanMax, q);
+            }
+        const size = Math.max(10, len(sub(boundsSource.max, boundsSource.min))) * 4;
+        // Kept bands and how far each one has to slide to close the removed
+        // material up to the requested gap. Starts are relative to the view
+        // centre; adding the centre's projection makes them absolute.
+        const origin = v.breakOrigin ?? 0;
+        const sorted = [...breakSpecs].map((b) => ({ ...b, start: b.start + origin, end: b.end + origin })).sort((a, b) => a.start - b.start);
+        let cursor = spanMin, shift = 0;
+        const bands: [number, number, number][] = [];
+        for (const br of sorted) {
+          const a = Math.max(spanMin, br.start), z = Math.min(spanMax, br.end);
+          if (z <= cursor) continue;
+          if (a > cursor) bands.push([cursor, a, shift]);
+          const width = z - a;
+          const gap = Math.min(br.gap, Math.max(0, width - 1e-4));
+          if (verticalBreak) breakBands.push({ orientation: 'vertical', start: -a + shift - gap, end: -a + shift });
+          else breakBands.push({ orientation: 'horizontal', start: a - shift, end: a - shift + gap });
+          shift += width - gap;
+          cursor = z;
+        }
+        if (cursor < spanMax) bands.push([cursor, spanMax, shift]);
+        for (const [lo, hi, s] of bands) {
+          let piece = shape;
+          if (lo > spanMin + 1e-6) piece = cut(piece, halfSpaceBox(scale(axis, lo), scale(axis, -1), size));
+          if (hi < spanMax - 1e-6) piece = cut(piece, halfSpaceBox(scale(axis, hi), axis, size));
+          pieces.push({ shape: piece, shift: s });
+        }
+      } else {
+        pieces.push({ shape, shift: 0 });
+      }
+      const visible: string[] = [];
+      const hidden: string[] = [];
+      const section: string[] = [];
+      let bounds: [number, number, number, number] | null = null;
+      const mergeBounds = (b: [number, number, number, number] | null) => {
+        if (!b) return;
+        bounds = bounds
+          ? [Math.min(bounds[0], b[0]), Math.min(bounds[1], b[1]), Math.max(bounds[2], b[2]), Math.max(bounds[3], b[3])]
+          : b;
+      };
+      type WireLike = { edges: { pointAt(t?: number): { x: number; y: number; z: number } }[]; delete(): void };
+      type FaceLike = { clone(): { outerWire(): WireLike; innerWires(): WireLike[]; delete(): void } };
+      for (const piece of pieces) {
+        const cam = new R.ProjectionCamera(
+          [axis[0] * piece.shift, axis[1] * piece.shift, axis[2] * piece.shift],
+          v.dir,
+          v.x,
+        );
+        try {
+          const projection = R.drawProjection(piece.shape as unknown as R.AnyShape, cam);
+          visible.push(...flat(projection.visible.toSVGPaths()));
+          hidden.push(...flat(projection.hidden.toSVGPaths()));
+          try {
+            const b = projection.visible.boundingBox.bounds;
+            // Drawing y is up; SVG paths are emitted with y down.
+            mergeBounds([b[0][0], -b[1][1], b[1][0], -b[0][1]]);
+          } catch {
+            // A piece may collapse to nothing; its bounds are simply ignored.
+          }
+          if (cutSpec) {
+            const n = normalize(cutSpec.n);
+            const cutFaces = subShapes(piece.shape, 'face').filter((face) => {
+              const d = describeFace(face);
+              return d.type === 'plane' && dot(d.d, n) > 0.999 && Math.abs(dot(sub(d.center, cutSpec.p), n)) < 1e-4;
+            });
+            const shiftX = verticalBreak ? 0 : piece.shift;
+            const shiftY = verticalBreak ? piece.shift : 0;
+            const flat2 = (p: Vec3): [number, number] => [dot(p, u) - shiftX, -dot(p, up) + shiftY];
             for (const face of cutFaces) {
               // subShapes hands back replicad faces; outerWire()/innerWires()
               // consume the face they are called on, so each call gets a clone.
@@ -2429,23 +2511,29 @@ export class ModelBuilder {
               }
             }
           }
+        } finally {
+          cam.delete();
         }
       }
-      const cam = new R.ProjectionCamera([0, 0, 0], v.dir, v.x);
-      try {
-        const { visible, hidden } = R.drawProjection(shape as unknown as R.AnyShape, cam);
-        let bounds: ProjectionResult['bounds'] = null;
-        try {
-          const b = visible.boundingBox.bounds;
-          // Drawing y is up; SVG paths are emitted with y down.
-          bounds = [b[0][0], -b[1][1], b[1][0], -b[0][1]];
-        } catch {
+      if (cutSpec?.depthMode === 'cutOnly') {
+        // Fusion's "Cut only" depth shows the section face and nothing behind it.
+        visible.length = 0;
+        hidden.length = 0;
+        visible.push(...section);
+        const nums = section.join(' ').match(/-?\d+(?:\.\d+)?/g);
+        if (nums?.length && nums.length % 2 === 0) {
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          for (let i = 0; i < nums.length; i += 2) {
+            const x = Number(nums[i]), y = Number(nums[i + 1]);
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+            minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+          }
+          bounds = [minX, minY, maxX, maxY];
+        } else {
           bounds = null;
         }
-        return { id: v.id, visible: flat(visible.toSVGPaths()), hidden: flat(hidden.toSVGPaths()), section, bounds };
-      } finally {
-        cam.delete();
       }
+      return { id: v.id, visible, hidden, section, breakBands, bounds };
     });
   }
 

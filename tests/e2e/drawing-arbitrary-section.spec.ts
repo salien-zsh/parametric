@@ -75,5 +75,23 @@ test('a section can be cut along an arbitrary angled line', async ({ page }) => 
   });
   expect(Math.abs(after.offset - before.offset)).toBeGreaterThan(3);
   expect(Math.hypot(after.at[0] - before.at[0], after.at[1] - before.at[1])).toBeGreaterThan(3);
+
+  // Section depth follows the panel, as Fusion's Full / Cut only / Distance options do.
+  await page.locator('.browser-row').filter({ hasText: /View 2: Section/ }).click();
+  await expect(page.getByLabel('Section depth')).toBeVisible();
+  await page.getByLabel('Section depth').selectOption('cutOnly');
+  await expect.poll(() => page.evaluate(() => {
+    const d = (window as unknown as W).__parametric.store.doc.drawing!;
+    return d.views.find((q) => q.kind === 'section')!.section!.depthMode;
+  })).toBe('cutOnly');
+  await page.getByLabel('Section depth').selectOption('distance');
+  const depth = page.getByLabel('Depth', { exact: true });
+  await expect(depth).toBeVisible();
+  await depth.fill('12');
+  await depth.blur();
+  await expect.poll(() => page.evaluate(() => {
+    const d = (window as unknown as W).__parametric.store.doc.drawing!;
+    return d.views.find((q) => q.kind === 'section')!.section!.depth;
+  })).toBeCloseTo(12, 1);
   expect(errors).toEqual([]);
 });

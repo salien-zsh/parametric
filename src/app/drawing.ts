@@ -3,7 +3,7 @@
 // added and removed; the sheet exports to PDF and SVG.
 
 import type { ProjectionResult } from '../kernel/protocol';
-import type { DrawingAngleLine, DrawingAnchor, DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewKind, EdgeRef, FaceRef, SectionAxis, SheetSize } from '../model/types';
+import type { DrawingAngleLine, DrawingAnchor, DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewBreak, DrawingViewKind, EdgeRef, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
 import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, calloutPreviewItems, datumPreviewItems, dimensionAngleDegrees, dimensionPreviewItems, drawingFontFamily, framePreviewItems, projectedSize, resolveDrawingStyle, roughnessPreviewItems, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
@@ -180,7 +180,8 @@ function viewRequest(
   v: DrawingView,
   center: Vec3,
   face?: { type: string; normal?: Vec3; frame?: { x: Vec3 } } | null,
-): { dir: Vec3; x: Vec3; cut?: { p: Vec3; n: Vec3 } } {
+): { dir: Vec3; x: Vec3; cut?: { p: Vec3; n: Vec3; depthMode?: 'full' | 'cutOnly' | 'distance'; depth?: number }; breaks?: DrawingViewBreak[]; breakOrigin?: number } {
+  let request: { dir: Vec3; x: Vec3; cut?: { p: Vec3; n: Vec3; depthMode?: 'full' | 'cutOnly' | 'distance'; depth?: number } };
   // An auxiliary view looks square on at a planar face.
   if (v.kind === 'auxiliary' && face?.normal) {
     const dir = face.normal;
@@ -188,33 +189,43 @@ function viewRequest(
     // A paper x axis in the face plane: the face frame unless it is parallel to the normal.
     const perp = fx && Math.abs(dot(fx, dir)) < 0.999 ? fx : (Math.abs(dir[0]) > 0.9 ? [0, 1, 0] as Vec3 : [1, 0, 0] as Vec3);
     const x = normalize(cross(perp, dir));
-    return { dir, x };
+    request = { dir, x };
+  } else if (v.kind !== 'section') {
+    request = VIEW_DIRS[v.kind];
+  } else {
+    const s = v.section ?? { axis: 'x' as SectionAxis, offset: 0, flip: false };
+    if (s.normal && s.line) {
+      // An arbitrary cutting line keeps its plane and in-plane direction in model space.
+      const sign = s.flip ? -1 : 1;
+      const dir: Vec3 = [s.normal[0] * sign, s.normal[1] * sign, s.normal[2] * sign];
+      const p: Vec3 = [
+        center[0] + s.normal[0] * s.offset,
+        center[1] + s.normal[1] * s.offset,
+        center[2] + s.normal[2] * s.offset,
+      ];
+      request = { dir, x: normalize(s.line), cut: { p, n: dir, depthMode: s.depthMode, depth: s.depth } };
+    } else {
+      const axis: Vec3 = s.axis === 'x' ? [1, 0, 0] : s.axis === 'y' ? [0, 1, 0] : [0, 0, 1];
+      const sign = s.flip ? -1 : 1;
+      const dir: Vec3 = [axis[0] * sign, axis[1] * sign, axis[2] * sign];
+      const x: Vec3 = s.axis === 'x' ? [0, 1, 0] : [1, 0, 0];
+      const p: Vec3 = [center[0] + axis[0] * s.offset, center[1] + axis[1] * s.offset, center[2] + axis[2] * s.offset];
+      request = { dir, x, cut: { p, n: dir, depthMode: s.depthMode, depth: s.depth } };
+    }
   }
-  if (v.kind !== 'section') return VIEW_DIRS[v.kind];
-  const s = v.section ?? { axis: 'x' as SectionAxis, offset: 0, flip: false };
-  if (s.normal && s.line) {
-    // An arbitrary cutting line keeps its plane and in-plane direction in model space.
-    const sign = s.flip ? -1 : 1;
-    const dir: Vec3 = [s.normal[0] * sign, s.normal[1] * sign, s.normal[2] * sign];
-    const p: Vec3 = [
-      center[0] + s.normal[0] * s.offset,
-      center[1] + s.normal[1] * s.offset,
-      center[2] + s.normal[2] * s.offset,
-    ];
-    return { dir, x: normalize(s.line), cut: { p, n: dir } };
-  }
-  const axis: Vec3 = s.axis === 'x' ? [1, 0, 0] : s.axis === 'y' ? [0, 1, 0] : [0, 0, 1];
-  const sign = s.flip ? -1 : 1;
-  const dir: Vec3 = [axis[0] * sign, axis[1] * sign, axis[2] * sign];
-  const x: Vec3 = s.axis === 'x' ? [0, 1, 0] : [1, 0, 0];
-  const p: Vec3 = [center[0] + axis[0] * s.offset, center[1] + axis[1] * s.offset, center[2] + axis[2] * s.offset];
-  return { dir, x, cut: { p, n: dir } };
+  if (!v.breaks?.length) return request;
+  const u = normalize(request.x);
+  const up = normalize(cross(request.dir, u));
+  const breakAxis = v.breaks[0].orientation === 'vertical' ? up : u;
+  return { ...request, breaks: v.breaks, breakOrigin: dot(center, breakAxis) };
 }
 
 /** What a view's projection depends on, besides the model version. */
-const viewSig = (v: DrawingView) => v.kind === 'section'
-  ? JSON.stringify(v.section ?? { axis: 'x', offset: 0, flip: false })
-  : v.kind === 'auxiliary' ? JSON.stringify(v.auxiliary ?? null) : '';
+const viewSig = (v: DrawingView) => JSON.stringify([
+  v.kind === 'section' ? v.section ?? { axis: 'x', offset: 0, flip: false } : null,
+  v.kind === 'auxiliary' ? v.auxiliary ?? null : null,
+  v.breaks ?? null,
+]);
 
 /** YYYY-MM-DD in the user's time zone (toISOString gives the UTC day, a day off in the evening or morning). */
 function localDate(ms: number): string {
@@ -250,6 +261,8 @@ export class DrawingWorkspace {
   private dimPending: { view: string; a: [number, number]; b: [number, number]; anchors?: [DrawingAnchor, DrawingAnchor] } | null = null;
   /** A view command waiting for the user to click where it should sit. */
   private pendingView: DrawingViewKind | null = null;
+  /** Break View command: pick the view, then the band start and end. */
+  private breakCreate: { step: 'source' | 'start' | 'end'; source?: string; orientation?: 'horizontal' | 'vertical'; start?: number } | null = null;
   /** Centreline tools: line/symmetry pick two or three points, mark/circular pick a circle. */
   private centerTool: 'line' | 'mark' | 'symmetry' | 'circular' | null = null;
   private centerFirst: { view: string; p: [number, number] } | null = null;
@@ -494,7 +507,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -1013,6 +1026,10 @@ export class DrawingWorkspace {
       }
       if ((this.pendingView === 'detail' && this.detailCreate) || (this.pendingView === 'section' && this.sectionCreate)) {
         this.drawDerivedHint();
+        return;
+      }
+      if (this.breakCreate) {
+        this.drawBreakHint();
         return;
       }
       if (this.pendingView || this.detailPick) {
@@ -2397,6 +2414,12 @@ export class DrawingWorkspace {
         this.el.focus({ preventScroll: true });
         return;
       }
+      if (this.breakCreate && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickBreakCreate(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
       if (this.pendingView && e.button === 0) {
         const kind = this.pendingView;
         this.pendingView = null;
@@ -2545,7 +2568,7 @@ export class DrawingWorkspace {
         return;
       }
       if (!drag && this.projectedParent) { this.updateProjectedHover(e.clientX, e.clientY); return; }
-      if (!drag && ((this.pendingView === 'detail' && this.detailCreate) || (this.pendingView === 'section' && this.sectionCreate))) {
+      if (!drag && ((this.pendingView === 'detail' && this.detailCreate) || (this.pendingView === 'section' && this.sectionCreate) || this.breakCreate)) {
         this.hoverAt = this.toSheet(e.clientX, e.clientY);
         this.drawHints();
         return;
@@ -2682,6 +2705,15 @@ export class DrawingWorkspace {
         this.hoverAt = null;
         this.drawHints();
         this.app.setStatus(tr("Annotation placement cancelled. Pick its feature again (Esc to finish)."));
+        return;
+      }
+      if (e.key === 'Escape' && this.breakCreate) {
+        e.preventDefault();
+        this.breakCreate = null;
+        this.hoverAt = null;
+        this.el.style.cursor = '';
+        this.drawHints();
+        this.app.setStatus(this.defaultDrawingStatus());
         return;
       }
       if (e.key === 'Escape' && this.pendingView) {
@@ -2833,6 +2865,7 @@ export class DrawingWorkspace {
     }
     this.projectedParent = base.id;
     this.pendingView = null;
+    this.breakCreate = null;
     this.detailPick = null;
     this.detailCreate = null;
     this.sectionCreate = null;
@@ -2926,6 +2959,7 @@ export class DrawingWorkspace {
       return;
     }
     this.pendingView = kind;
+    this.breakCreate = null;
     this.projectedParent = null;
     this.detailCreate = null;
     this.sectionCreate = null;
@@ -2972,6 +3006,121 @@ export class DrawingWorkspace {
     this.el.style.cursor = 'crosshair';
     this.app.setStatus(tr("Click on the sheet where the view should sit (Esc to cancel)."));
     this.el.focus({ preventScroll: true });
+  }
+
+  /** Fusion Break View: pick a view, then a band to remove and close up. */
+  startBreakView(id?: string) {
+    const d = this.doc;
+    if (!d) return;
+    const views = d.views.filter((v) => v.kind !== 'detail');
+    if (!views.length) {
+      toast({ kind: 'warning', message: tr("Add a view before breaking it.") });
+      return;
+    }
+    this.pendingView = null;
+    this.detailCreate = null;
+    this.sectionCreate = null;
+    this.sectionSeed = null;
+    this.breakCreate = id && views.some((v) => v.id === id) ? { step: 'start', source: id } : { step: 'source' };
+    this.el.style.cursor = 'crosshair';
+    this.app.setStatus(id
+      ? tr("Break view: click where the break band starts (Esc to cancel).")
+      : tr("Break view: click the view to shorten (Esc to cancel)."));
+    this.drawHints();
+    this.el.focus({ preventScroll: true });
+  }
+
+  private breakValue(v: DrawingView, x: number, y: number, orientation: 'horizontal' | 'vertical') {
+    const s = this.effectiveScale(v);
+    return orientation === 'horizontal' ? (x - v.x) / s : (v.y - y) / s;
+  }
+
+  /** One click picks the view, two more points bound the band that is removed. */
+  private pickBreakCreate(x: number, y: number) {
+    const d = this.doc;
+    const pick = this.breakCreate;
+    if (!d || !pick) return;
+    if (pick.step === 'source') {
+      const id = this.viewAt(x, y);
+      const v = d.views.find((q) => q.id === id);
+      if (!v || v.kind === 'detail') {
+        this.app.setStatus(tr("Click a drawing view to shorten it."));
+        return;
+      }
+      const f = this.frames.find((q) => q.id === v.id);
+      const orientation: 'horizontal' | 'vertical' = f && f.x1 - f.x0 >= f.y1 - f.y0 ? 'horizontal' : 'vertical';
+      this.selected = v.id;
+      this.breakCreate = { ...pick, step: 'start', source: v.id, orientation };
+      this.app.setStatus(tr("Click where the break band starts (Esc to cancel)."));
+      this.drawHints();
+      return;
+    }
+    const v = d.views.find((q) => q.id === pick.source);
+    if (!v || !pick.orientation) { this.breakCreate = null; return; }
+    if (this.viewAt(x, y) !== v.id) {
+      this.app.setStatus(tr("Click the band inside the view being shortened."));
+      return;
+    }
+    const value = this.breakValue(v, x, y, pick.orientation);
+    if (pick.step === 'start') {
+      this.breakCreate = { ...pick, step: 'end', start: value };
+      this.app.setStatus(tr("Click where the break band ends (Esc to cancel)."));
+      this.drawHints();
+      return;
+    }
+    const start = pick.start ?? value;
+    const lo = Math.min(start, value), hi = Math.max(start, value);
+    const width = hi - lo;
+    if (width < 1) {
+      this.app.setStatus(tr("The break band needs a width."));
+      return;
+    }
+    const s = this.effectiveScale(v);
+    const gap = Math.min(width * 0.8, 8 / Math.max(1e-6, s));
+    this.breakCreate = null;
+    this.el.style.cursor = '';
+    this.selected = v.id;
+    this.update((doc) => {
+      const q = doc.views.find((r) => r.id === v.id);
+      if (!q) return;
+      q.breaks = [...(q.breaks ?? []), { orientation: pick.orientation!, start: lo, end: hi, gap }].sort((a, b) => a.start - b.start);
+    }, tr("Break view"));
+    this.app.setStatus(tr("Break view created. Drag the view or edit the band in the panel."));
+    this.drawHints();
+  }
+
+  /** Live ghost of the band that the Break View command will remove. */
+  private drawBreakHint() {
+    const d = this.doc;
+    const pick = this.breakCreate;
+    if (!d || !pick) return;
+    const v = pick.source ? d.views.find((q) => q.id === pick.source) : null;
+    const f = v ? this.frames.find((q) => q.id === v.id) : null;
+    const px = this.px();
+    const items: Item[] = [];
+    if (pick.step === 'source') {
+      const hover = this.hoverAt ? this.frames.find((q) => this.hoverAt && this.hoverAt[0] >= q.x0 - 3 && this.hoverAt[0] <= q.x1 + 3 && this.hoverAt[1] >= q.y0 - 3 && this.hoverAt[1] <= q.y1 + 3) : null;
+      if (hover) items.push({ t: 'rect', x: hover.x0, y: hover.y0, w: hover.x1 - hover.x0, h: hover.y1 - hover.y0, sw: 1.8 * px });
+    } else if (v && f && pick.orientation) {
+      const hover = this.hoverAt;
+      const s = this.effectiveScale(v);
+      if (pick.step === 'end' && pick.start != null && hover) {
+        const value = this.breakValue(v, hover[0], hover[1], pick.orientation);
+        const lo = Math.min(pick.start, value), hi = Math.max(pick.start, value);
+        if (pick.orientation === 'horizontal') {
+          items.push({ t: 'rect', x: v.x + lo * s, y: f.y0, w: (hi - lo) * s, h: f.y1 - f.y0, sw: 1.2 * px });
+          items.push({ t: 'line', x1: v.x + pick.start * s, y1: f.y0, x2: v.x + pick.start * s, y2: f.y1, w: 1.6 * px, dash: [5 * px, 2 * px] });
+        } else {
+          items.push({ t: 'rect', x: f.x0, y: v.y - hi * s, w: f.x1 - f.x0, h: (hi - lo) * s, sw: 1.2 * px });
+          items.push({ t: 'line', x1: f.x0, y1: v.y - pick.start * s, x2: f.x1, y2: v.y - pick.start * s, w: 1.6 * px, dash: [5 * px, 2 * px] });
+        }
+      } else if (hover) {
+        if (pick.orientation === 'horizontal') items.push({ t: 'line', x1: hover[0], y1: f.y0, x2: hover[0], y2: f.y1, w: 1.6 * px, dash: [5 * px, 2 * px] });
+        else items.push({ t: 'line', x1: f.x0, y1: hover[1], x2: f.x1, y2: hover[1], w: 1.6 * px, dash: [5 * px, 2 * px] });
+      }
+      items.push({ t: 'text', s: tr("BREAK"), x: f.x0, y: f.y1 + 3 * px, size: 9 * px });
+    }
+    this.paintHints(items, resolveDrawingStyle(d.style));
   }
 
   /** Adds a view; `at` places it where the user clicked, otherwise it is auto-placed. */
@@ -3500,7 +3649,7 @@ export class DrawingPanel extends PropertyPanel {
     const emit = (v: DrawingView, depth: number) => {
       const i = d.views.indexOf(v) + 1;
       root.append(row(
-        `${tr("View {0}", [String(i)])}: ${VIEW_LABELS[v.kind]}${v.parent ? ` · ${tr("Projected")}` : ''}${v.breakAlignment ? ` · ${tr("Alignment broken")}` : ''}`,
+        `${tr("View {0}", [String(i)])}: ${VIEW_LABELS[v.kind]}${v.parent ? ` · ${tr("Projected")}` : ''}${v.breakAlignment ? ` · ${tr("Alignment broken")}` : ''}${v.breaks?.length ? ` · ${tr("Break")}` : ''}`,
         `view:${v.id}`, v.kind === 'isometric' ? 'viewIso' : 'viewFront',
         v.scale ? scaleLabel(v.scale) : '', depth,
       ));
@@ -4274,6 +4423,36 @@ export class DrawingPanel extends PropertyPanel {
       extra.append(broken);
       if (v.breakAlignment) extra.append(h('div', { class: 'field-label' }, tr("The view no longer follows or lines up with its base view.")));
     }
+    if (extra && v.kind !== 'detail') {
+      const addBreak = h('button', { class: 'btn small', type: 'button' }, icon('sectionView', 14), tr("Break view"));
+      addBreak.addEventListener('click', () => ws.startBreakView(v.id));
+      const parts = [h('div', { class: 'field-label' }, tr("Break view")), addBreak];
+      for (const [i, br] of (v.breaks ?? []).entries()) {
+        const orientation = selectField<string>(tr("Orientation"), br.orientation, [
+          { value: 'horizontal', label: tr("Horizontal") },
+          { value: 'vertical', label: tr("Vertical") },
+        ], (value) => ws.updateFromPanel((x) => {
+          const q = x.views.find((r) => r.id === v.id);
+          const b = q?.breaks?.[i];
+          if (b) b.orientation = value === 'vertical' ? 'vertical' : 'horizontal';
+        }, tr("Break orientation")));
+        const start = numberField({ label: tr("Break start"), value: br.start, kind: 'length', ctx: this.app.unitContext(), onChange: (value) => { if (typeof value === 'number') ws.updateFromPanel((x) => { const b = x.views.find((r) => r.id === v.id)?.breaks?.[i]; if (b) b.start = value; }, tr("Break start")); } });
+        const end = numberField({ label: tr("Break end"), value: br.end, kind: 'length', ctx: this.app.unitContext(), onChange: (value) => { if (typeof value === 'number') ws.updateFromPanel((x) => { const b = x.views.find((r) => r.id === v.id)?.breaks?.[i]; if (b) b.end = value; }, tr("Break end")); } });
+        const gap = numberField({ label: tr("Break gap"), value: br.gap, kind: 'length', ctx: this.app.unitContext(), min: 0, onChange: (value) => { if (typeof value === 'number') ws.updateFromPanel((x) => { const b = x.views.find((r) => r.id === v.id)?.breaks?.[i]; if (b) b.gap = Math.max(0, value); }, tr("Break gap")); } });
+        const remove = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Delete break") }, icon('trash', 14));
+        remove.addEventListener('click', () => ws.updateFromPanel((x) => {
+          const q = x.views.find((r) => r.id === v.id);
+          if (q?.breaks) q.breaks = q.breaks.filter((_, j) => j !== i);
+        }, tr("Delete break")));
+        parts.push(h('div', { class: 'rel-extra' },
+          h('div', {}, orientation),
+          h('div', {}, start),
+          h('div', {}, end),
+          h('div', {}, gap),
+          h('div', { class: 'row' }, remove)));
+      }
+      extra.append(...parts);
+    }
     if (extra && v.kind === 'detail' && v.detail) {
       const det = v.detail;
       const sources = ws.doc?.views.filter((q) => q.kind !== 'detail') ?? [];
@@ -4343,7 +4522,25 @@ export class DrawingPanel extends PropertyPanel {
       const offsetRow = h('div', { class: 'rel-field' },
         h('div', { class: 'field-label' }, tr("Section offset")), offsetInput);
       const flip = checkbox(tr("Look from the other side"), !!sec.flip, (value) => ws.updateFromPanel((x) => { const q = x.views.find((r) => r.id === v.id); if (q?.section) q.section.flip = value; }, tr("Section side")));
-      extra.append(source, ...(arbitrary ? [angleRow] : [axis]), offsetRow, flip,
+      const depthMode = selectField<string>(tr("Section depth"), sec.depthMode ?? 'full', [
+        { value: 'full', label: tr("Full") },
+        { value: 'cutOnly', label: tr("Cut only") },
+        { value: 'distance', label: tr("Distance") },
+      ], (value) => ws.updateFromPanel((x) => {
+        const q = x.views.find((r) => r.id === v.id);
+        if (!q?.section) return;
+        if (value === 'full') {
+          delete q.section.depthMode;
+          delete q.section.depth;
+        } else {
+          q.section.depthMode = value as 'cutOnly' | 'distance';
+          if (value === 'distance' && q.section.depth == null) q.section.depth = 20;
+        }
+      }, tr("Section depth")));
+      const depthValue = sec.depthMode === 'distance'
+        ? numberField({ label: tr("Depth"), value: sec.depth ?? 20, kind: 'length', ctx: this.app.unitContext(), min: 0.1, onChange: (value) => { if (typeof value === 'number') ws.updateFromPanel((x) => { const q = x.views.find((r) => r.id === v.id); if (q?.section) q.section.depth = Math.max(0.1, value); }, tr("Section depth value")); } })
+        : null;
+      extra.append(source, ...(arbitrary ? [angleRow] : [axis]), offsetRow, depthMode, ...(depthValue ? [depthValue] : []), flip,
         h('div', { class: 'field-label' }, tr("Drag the cutting line on the source view to move the section.")));
     }
     if (extra) {

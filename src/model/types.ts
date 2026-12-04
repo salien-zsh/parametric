@@ -954,6 +954,10 @@ export interface DrawingViewSection {
   normal?: Vec3;
   /** Cutting line direction in model space (section view paper X). */
   line?: Vec3;
+  /** How much geometry behind the cut plane the section view shows. */
+  depthMode?: 'full' | 'cutOnly' | 'distance';
+  /** Depth behind the cut plane for `depthMode: 'distance'`, in model millimetres. */
+  depth?: number;
 }
 
 /** How a manually placed dimension measures its geometry. */
@@ -1116,6 +1120,16 @@ export interface DrawingFeatureControl extends DrawingFeatureRow {
   rows?: DrawingFeatureRow[];
 }
 
+/** A shortened view: a band is removed and the two remaining parts are closed up. */
+export interface DrawingViewBreak {
+  orientation: 'horizontal' | 'vertical';
+  /** Band limits along the projection, in model millimetres relative to the view centre. */
+  start: number;
+  end: number;
+  /** Distance left between the two parts on the sheet, in model millimetres. */
+  gap: number;
+}
+
 export interface DrawingView {
   id: Id;
   kind: DrawingViewKind;
@@ -1125,6 +1139,8 @@ export interface DrawingView {
   projection?: 'left' | 'right' | 'top' | 'bottom';
   /** Fusion's Break Alignment: the projected view no longer follows or lines up with its base. */
   breakAlignment?: boolean;
+  /** Bands removed from this view to shorten it (Fusion Break View). */
+  breaks?: DrawingViewBreak[];
   /** Centre of the view on the sheet, in sheet millimetres (y down). */
   x: number;
   y: number;
