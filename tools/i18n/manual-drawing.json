@@ -268,5 +268,13 @@
   "Projected from {0}; it follows the base view.": "由 {0} 投影生成，随基准视图移动。",
   "Projected view cancelled.": "已取消投影视图。",
   "Auxiliary View": "辅助视图",
-  "Auxiliary face": "辅助视图基准面"
+  "Auxiliary face": "辅助视图基准面",
+  "Add a base view before a section view.": "创建剖视图前请先添加基准视图。",
+  "Click inside the base view to place the cutting line.": "请在基准视图内单击以放置剖切线。",
+  "Click inside the base view to set the detail window.": "请在基准视图内单击以设置局部放大窗口。",
+  "Click on the sheet where the detail view should sit (Esc to cancel).": "在图纸上单击放置局部放大图（Esc 取消）。",
+  "Click on the sheet where the section view should sit (Esc to cancel).": "在图纸上单击放置剖视图（Esc 取消）。",
+  "Detail view placed; its window was drawn on the base view.": "已放置局部放大图，其窗口已在基准视图上绘制。",
+  "Detail view: click the window centre on the base view (Esc to cancel).": "局部放大图：在基准视图上单击窗口中心（Esc 取消）。",
+  "Section view: click on the base view to place the cutting line (Esc to cancel).": "剖视图：在基准视图上单击放置剖切线（Esc 取消）。"
 }

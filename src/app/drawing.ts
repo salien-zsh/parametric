@@ -250,6 +250,12 @@ export class DrawingWorkspace {
   } | null = null;
   /** Base view waiting for a click that creates its projected view. */
   private projectedParent: string | null = null;
+  /** Detail command: draw the window on the source view, then place the detail. */
+  private detailCreate: { source: string; step: 'centre' | 'radius' | 'place'; centre?: [number, number]; radius?: number } | null = null;
+  /** Section command: put the cutting line on the base view, then place the section. */
+  private sectionCreate: { source: string; step: 'cut' | 'place'; axis: SectionAxis; offset: number } | null = null;
+  /** Offset picked on the base view, consumed by the next section addView call. */
+  private sectionSeed: { source: string; axis: SectionAxis; offset: number } | null = null;
   /** Planar face chosen for the next auxiliary view. */
   auxiliaryFace = '';
   private pending = false;
@@ -685,6 +691,15 @@ export class DrawingWorkspace {
     return [view.x + (p[0] - (bx0 + bx1) / 2) * s, view.y + (p[1] - (by0 + by1) / 2) * s];
   }
 
+  /** Sheet point back into the projected coordinates of a view. */
+  private localAt(view: DrawingView, x: number, y: number): [number, number] | null {
+    const pr = this.cache.get(view.id)?.result;
+    if (!pr?.bounds) return null;
+    const [bx0, by0, bx1, by1] = pr.bounds;
+    const s = this.effectiveScale(view);
+    return [(x - view.x) / s + (bx0 + bx1) / 2, (y - view.y) / s + (by0 + by1) / 2];
+  }
+
   /** The dimension line of a placed dimension, in sheet millimetres. */
   private dimensionLine(dim: DrawingDimension): { p1: [number, number]; p2: [number, number]; q1: [number, number]; q2: [number, number]; kind: string } | null {
     const d = this.doc;
@@ -945,6 +960,10 @@ export class DrawingWorkspace {
       }
       if (this.projectedParent) {
         this.drawProjectedHint();
+        return;
+      }
+      if ((this.pendingView === 'detail' && this.detailCreate) || (this.pendingView === 'section' && this.sectionCreate)) {
+        this.drawDerivedHint();
         return;
       }
       if (this.pendingView || this.detailPick) {
@@ -2263,6 +2282,18 @@ export class DrawingWorkspace {
         this.el.focus({ preventScroll: true });
         return;
       }
+      if (this.pendingView === 'detail' && this.detailCreate && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickDetailCreate(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
+      if (this.pendingView === 'section' && this.sectionCreate && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickSectionCreate(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
       if (this.pendingView && e.button === 0) {
         const kind = this.pendingView;
         this.pendingView = null;
@@ -2396,6 +2427,11 @@ export class DrawingWorkspace {
         return;
       }
       if (!drag && this.projectedParent) { this.updateProjectedHover(e.clientX, e.clientY); return; }
+      if (!drag && ((this.pendingView === 'detail' && this.detailCreate) || (this.pendingView === 'section' && this.sectionCreate))) {
+        this.hoverAt = this.toSheet(e.clientX, e.clientY);
+        this.drawHints();
+        return;
+      }
       if (!drag && this.dimActive) { this.updateDimensionHover(e.clientX, e.clientY); return; }
       if (!drag && this.annotationActive) { this.updateAnnotationHover(e.clientX, e.clientY); return; }
       if (!drag && !this.dimActive) { this.updateDimensionLineHover(e.clientX, e.clientY); return; }
@@ -2522,8 +2558,13 @@ export class DrawingWorkspace {
       if (e.key === 'Escape' && this.pendingView) {
         e.preventDefault();
         this.pendingView = null;
+        this.detailCreate = null;
+        this.sectionCreate = null;
+        this.sectionSeed = null;
         this.detailPick = null;
+        this.hoverAt = null;
         this.el.style.cursor = '';
+        this.drawHints();
         this.app.setStatus(this.defaultDrawingStatus());
         return;
       }
@@ -2661,6 +2702,9 @@ export class DrawingWorkspace {
     this.projectedParent = base.id;
     this.pendingView = null;
     this.detailPick = null;
+    this.detailCreate = null;
+    this.sectionCreate = null;
+    this.sectionSeed = null;
     this.annotationPending = null;
     this.dimTool = false;
     this.calloutTool = false;
@@ -2751,6 +2795,9 @@ export class DrawingWorkspace {
     }
     this.pendingView = kind;
     this.projectedParent = null;
+    this.detailCreate = null;
+    this.sectionCreate = null;
+    this.sectionSeed = null;
     this.dimTool = false;
     this.calloutTool = false;
     this.roughnessTool = false;
@@ -2762,6 +2809,34 @@ export class DrawingWorkspace {
     this.dimPending = null;
     this.dimFirst = null;
     this.dimCircle = null;
+    if (kind === 'detail') {
+      const sources = d.views.filter((v) => v.kind !== 'detail');
+      const picked = this.selected ? sources.find((v) => v.id === this.selected) : undefined;
+      const source = picked ?? sources.find((v) => v.kind === 'front') ?? sources[0];
+      this.detailCreate = { source: source.id, step: 'centre' };
+      this.el.style.cursor = 'crosshair';
+      this.app.setStatus(tr("Detail view: click the window centre on the base view (Esc to cancel)."));
+      this.drawHints();
+      this.el.focus({ preventScroll: true });
+      return;
+    }
+    if (kind === 'section') {
+      const orthographic = (v?: DrawingView) => !!v && ['front', 'back', 'top', 'bottom', 'left', 'right'].includes(v.kind);
+      const picked = this.selected ? d.views.find((v) => v.id === this.selected) : undefined;
+      const source = orthographic(picked) ? picked! : d.views.find((v) => v.kind === 'front');
+      if (!source) {
+        toast({ kind: 'warning', message: tr("Add a base view before a section view.") });
+        this.pendingView = null;
+        this.el.style.cursor = '';
+        return;
+      }
+      this.sectionCreate = { source: source.id, step: 'cut', axis: 'x', offset: 0 };
+      this.el.style.cursor = 'crosshair';
+      this.app.setStatus(tr("Section view: click on the base view to place the cutting line (Esc to cancel)."));
+      this.drawHints();
+      this.el.focus({ preventScroll: true });
+      return;
+    }
     this.el.style.cursor = 'crosshair';
     this.app.setStatus(tr("Click on the sheet where the view should sit (Esc to cancel)."));
     this.el.focus({ preventScroll: true });
@@ -2803,9 +2878,17 @@ export class DrawingWorkspace {
     // a base view before the section line is drawn. The front view is the fallback.
     const orthographic = (v?: DrawingView) => !!v && ['front', 'back', 'top', 'bottom', 'left', 'right'].includes(v.kind);
     const picked = this.selected ? d.views.find((v) => v.id === this.selected) : undefined;
-    const source = orthographic(picked) ? picked! : d.views.find((v) => v.kind === 'front');
+    const pickedSource = orthographic(picked) ? picked! : d.views.find((v) => v.kind === 'front');
+    const seed = kind === 'section' ? this.sectionSeed : null;
+    const seedSource = seed ? d.views.find((v) => v.id === seed.source) : undefined;
+    const source = seedSource ?? pickedSource;
     const section = kind === 'section'
-      ? { axis: 'x' as SectionAxis, offset: 0, flip: false, ...(source ? { source: source.id } : {}) }
+      ? {
+        axis: seed?.axis ?? 'x' as SectionAxis,
+        offset: seed?.offset ?? 0,
+        flip: false,
+        ...(source ? { source: source.id } : {}),
+      }
       : undefined;
     const sized = kind === 'section'
       ? source && orthographic(source) ? source.kind : 'front'
@@ -2893,6 +2976,144 @@ export class DrawingWorkspace {
     }, tr("Add detail view"));
     if (pickWindow) this.startDetailPick(id);
     return id;
+  }
+
+  /** Detail command: the window is drawn on the base view before the detail is placed. */
+  private pickDetailCreate(x: number, y: number) {
+    const d = this.doc;
+    const pick = this.detailCreate;
+    if (!d || !pick) return;
+    const source = d.views.find((v) => v.id === pick.source);
+    if (!source) { this.detailCreate = null; this.pendingView = null; return; }
+    if (pick.step === 'place') {
+      this.placeDetailCreate(x, y);
+      return;
+    }
+    if (this.viewAt(x, y) !== source.id) {
+      this.app.setStatus(tr("Click inside the base view to set the detail window."));
+      return;
+    }
+    const local = this.localAt(source, x, y);
+    if (!local) { this.app.setStatus(tr("This view has not been projected yet.")); return; }
+    if (pick.step === 'centre') {
+      this.detailCreate = { source: source.id, step: 'radius', centre: local };
+      this.hoverAt = [x, y];
+      this.drawHints();
+      this.app.setStatus(tr("Click a point on the window rim to set its size."));
+      return;
+    }
+    const radius = Math.max(2, Math.hypot(local[0] - pick.centre![0], local[1] - pick.centre![1]));
+    this.detailCreate = { source: source.id, step: 'place', centre: pick.centre, radius };
+    this.hoverAt = [x, y];
+    this.drawHints();
+    this.app.setStatus(tr("Click on the sheet where the detail view should sit (Esc to cancel)."));
+  }
+
+  /**
+   * Third click of the detail command. Fusion draws the window first, so the
+   * detail view is only added once its source, centre and radius are known.
+   */
+  private placeDetailCreate(x: number, y: number) {
+    const d = this.doc;
+    const pick = this.detailCreate;
+    if (!d || !pick || pick.step !== 'place' || !pick.centre || !pick.radius) return;
+    if (!d.views.some((v) => v.id === pick.source)) { this.detailCreate = null; this.pendingView = null; return; }
+    const id = this.nextViewId();
+    this.selected = id;
+    this.pendingView = null;
+    this.detailCreate = null;
+    this.hoverAt = null;
+    this.el.style.cursor = '';
+    this.update((dd) => {
+      dd.views.push({
+        id, kind: 'detail', x, y, hidden: false, dims: false,
+        detail: { source: pick.source, x: pick.centre![0], y: pick.centre![1], radius: pick.radius!, scale: 2 },
+      });
+    }, tr("Add detail view"));
+    this.app.setStatus(tr("Detail view placed; its window was drawn on the base view."));
+    this.hintLayer.innerHTML = '';
+  }
+
+  /** Section command: the cutting line is put on the base view before the section exists. */
+  private pickSectionCreate(x: number, y: number) {
+    const d = this.doc;
+    const pick = this.sectionCreate;
+    if (!d || !pick) return;
+    const source = d.views.find((v) => v.id === pick.source);
+    if (!source) { this.sectionCreate = null; this.pendingView = null; return; }
+    if (pick.step === 'cut') {
+      if (this.viewAt(x, y) !== source.id) {
+        this.app.setStatus(tr("Click inside the base view to place the cutting line."));
+        return;
+      }
+      const s = this.effectiveScale(source);
+      const offset = pick.axis === 'x' ? (x - source.x) / s : -(y - source.y) / s;
+      this.sectionCreate = { ...pick, step: 'place', offset };
+      this.hoverAt = [x, y];
+      this.drawHints();
+      this.app.setStatus(tr("Click on the sheet where the section view should sit (Esc to cancel)."));
+      return;
+    }
+    this.sectionSeed = { source: pick.source, axis: pick.axis, offset: pick.offset };
+    this.sectionCreate = null;
+    this.pendingView = null;
+    this.hoverAt = null;
+    this.el.style.cursor = '';
+    this.hintLayer.innerHTML = '';
+    this.addView('section', [x, y]);
+    this.sectionSeed = null;
+  }
+
+  /** Ghost of the detail window or the section cutting line while the command runs. */
+  private drawDerivedHint() {
+    const d = this.doc;
+    if (!d) return;
+    const source = (id: string) => d.views.find((v) => v.id === id);
+    const px = this.px();
+    const items: Item[] = [];
+    const detail = this.detailCreate;
+    if (detail) {
+      const base = source(detail.source);
+      const centre = base && detail.centre ? this.sheetPoint(base, detail.centre) : null;
+      if (centre) {
+        const hoverR = this.hoverAt ? Math.hypot(this.hoverAt[0] - centre[0], this.hoverAt[1] - centre[1]) : 0;
+        const radius = detail.radius
+          ? detail.radius * this.effectiveScale(base!)
+          : detail.step === 'radius' ? hoverR : 4 * px;
+        items.push({ t: 'circle', x: centre[0], y: centre[1], r: Math.max(2 * px, radius), sw: 1.8 * px });
+        items.push({ t: 'circle', x: centre[0], y: centre[1], r: 1.6 * px, sw: 1.4 * px });
+        if (detail.step === 'place') {
+          const at = this.hoverAt ?? centre;
+          const r = detail.radius ? detail.radius * 2 * this.effectiveScale(base!) : 12 * px;
+          items.push({ t: 'circle', x: at[0], y: at[1], r: Math.max(4 * px, r), sw: 1.4 * px });
+          items.push({ t: 'text', s: VIEW_LABELS.detail, x: at[0], y: at[1] - r - 2 * px, size: 10 * px, anchor: 'middle' });
+        }
+      }
+      this.paintHints(items, resolveDrawingStyle(d.style));
+      return;
+    }
+    const section = this.sectionCreate;
+    if (section) {
+      const base = source(section.source);
+      if (base) {
+        const s = this.effectiveScale(base);
+        const frame = this.frames.find((f) => f.id === base.id);
+        const x = section.step === 'cut' && this.hoverAt
+          ? Math.max(frame ? frame.x0 : base.x - 40, Math.min(frame ? frame.x1 : base.x + 40, this.hoverAt[0]))
+          : base.x + section.offset * s;
+        const y0 = frame ? frame.y0 - 4 : base.y - 30 * px;
+        const y1 = frame ? frame.y1 + 4 : base.y + 30 * px;
+        items.push({ t: 'line', x1: x, y1: y0, x2: x, y2: y1, w: 1.6 * px, dash: [5 * px, 2 * px] });
+        if (section.step === 'place' && this.hoverAt) {
+          const [mw, mh] = projectedSize('front', this.app.bbox?.min ?? [0, 0, 0], this.app.bbox?.max ?? [0, 0, 0]);
+          items.push({ t: 'rect', x: this.hoverAt[0] - (mw * s) / 2, y: this.hoverAt[1] - (mh * s) / 2, w: mw * s, h: mh * s, sw: 1.4 * px });
+          items.push({ t: 'text', s: VIEW_LABELS.section, x: this.hoverAt[0], y: this.hoverAt[1] - (mh * s) / 2 - 2 * px, size: 10 * px, anchor: 'middle' });
+        }
+      }
+      this.paintHints(items, resolveDrawingStyle(d.style));
+      return;
+    }
+    this.hintLayer.innerHTML = '';
   }
 
   /** Waits for the user to pick a detail window on its source view. */
