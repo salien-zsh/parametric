@@ -6,7 +6,7 @@ import type { ProjectionResult } from '../kernel/protocol';
 import type { DrawingAngleLine, DrawingAnchor, DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingSketch, DrawingView, DrawingViewBreak, DrawingViewKind, DrawingWeld, EdgeRef, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
-import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, calloutPreviewItems, datumPreviewItems, dimensionAngleDegrees, dimensionPreviewItems, drawingFontFamily, framePreviewItems, projectedSize, resolveDrawingStyle, roughnessPreviewItems, scaleLabel, sheetDims, standardLayout, textPreviewItems, toPdfPages, toSvg, toleranceSuffix, weldPreviewItems, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
+import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, calloutPreviewItems, datumPreviewItems, dimensionAngleDegrees, dimensionPreviewItems, drawingFontFamily, framePreviewItems, noteWidth, projectedSize, resolveDrawingStyle, roughnessPreviewItems, scaleLabel, sheetDims, standardLayout, textPreviewItems, toPdfPages, toSvg, toleranceSuffix, weldPreviewItems, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
 import { cross, dot, normalize, toWorld } from '../math/vec';
 import { THREAD_PRESETS } from '../model/features';
 import { componentInstanceCount } from '../model/assembly';
@@ -290,6 +290,10 @@ export class DrawingWorkspace {
   selectedDatum: string | null = null;
   /** Feature-control frame whose editor is open in the PropertyManager. */
   selectedFrame: string | null = null;
+  /** Text note, revision cloud or weld symbol selected on the sheet. */
+  selectedText: string | null = null;
+  selectedRevision: string | null = null;
+  selectedWeld: string | null = null;
   /** Node picked in the drawing browser; survives panel rebuilds. */
   browserFocus = 'sheet';
   /** Tolerance callout tool: one click adds a framed note with a leader. */
@@ -807,7 +811,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -1037,11 +1041,18 @@ export class DrawingWorkspace {
   }
 
   private drawSelection() {
+    const note = this.selectedText
+      ? this.noteBox('text', this.selectedText)
+      : this.selectedRevision
+        ? this.noteBox('revision', this.selectedRevision)
+        : this.selectedWeld
+          ? this.noteBox('weld', this.selectedWeld)
+          : null;
     const f = this.frames.find((x) => x.id === this.selected);
-    this.selBox.hidden = !f;
-    if (!f) return;
-    const pad = 3;
-    Object.assign(this.selBox.style, { left: `${f.x0 - pad}px`, top: `${f.y0 - pad}px`, width: `${f.x1 - f.x0 + 2 * pad}px`, height: `${f.y1 - f.y0 + 2 * pad}px` });
+    const box = note ?? (f ? [f.x0 - 3, f.y0 - 3, f.x1 + 3, f.y1 + 3] as [number, number, number, number] : null);
+    this.selBox.hidden = !box;
+    if (!box) return;
+    Object.assign(this.selBox.style, { left: `${box[0]}px`, top: `${box[1]}px`, width: `${box[2] - box[0]}px`, height: `${box[3] - box[1]}px` });
   }
 
   /** Projects a point from a view's local coordinates onto the sheet in millimetres. */
@@ -1605,6 +1616,110 @@ export class DrawingWorkspace {
   selectFrame(id: string | null) {
     this.selectedFrame = id;
     this.syncPanel();
+  }
+
+  /** Picks a text note on the sheet, as Fusion does for a selected annotation. */
+  selectText(id: string | null) {
+    this.selectNote('text', id);
+  }
+
+  /** Picks a revision cloud on the sheet. */
+  selectRevision(id: string | null) {
+    this.selectNote('revision', id);
+  }
+
+  /** Picks a weld symbol on the sheet. */
+  selectWeld(id: string | null) {
+    this.selectNote('weld', id);
+  }
+
+  private selectNote(kind: 'text' | 'revision' | 'weld', id: string | null) {
+    this.selectedText = kind === 'text' ? id : null;
+    this.selectedRevision = kind === 'revision' ? id : null;
+    this.selectedWeld = kind === 'weld' ? id : null;
+    if (id) {
+      this.selected = null;
+      this.selectedDimension = null;
+      this.selectedRoughness = null;
+      this.selectedDatum = null;
+      this.selectedFrame = null;
+      this.browserFocus = kind === 'text' ? 'texts' : kind === 'revision' ? 'revisions' : 'symbols';
+    }
+    this.drawSelection();
+    this.syncPanel();
+  }
+
+  /** Clears every annotation selection, leaving the view selection alone. */
+  private clearNoteSelection(redraw = true) {
+    this.selectedText = null;
+    this.selectedRevision = null;
+    this.selectedWeld = null;
+    if (redraw) this.drawSelection();
+  }
+
+  /** Bounds of a note on the sheet, including its leader end for a weld. */
+  private noteBox(kind: 'text' | 'revision' | 'weld', id: string): [number, number, number, number] | null {
+    const d = this.doc;
+    if (!d) return null;
+    if (kind === 'text') {
+      const note = (d.texts ?? []).find((q) => q.id === id);
+      if (!note) return null;
+      const size = Math.max(1.5, Math.min(20, note.height ?? resolveDrawingStyle(d.style).textHeight));
+      const lines = note.text.split(/\r?\n/).length;
+      const width = noteWidth(note.text, size);
+      const height = Math.max(size, (lines - 1) * size * 1.45 + size);
+      const rad = ((note.angle ?? 0) * Math.PI) / 180;
+      const corners: [number, number][] = [
+        [0, -height * 0.25], [width, -height * 0.25], [width, height * 0.75], [0, height * 0.75],
+      ].map(([u, v]) => [note.x + u * Math.sin(rad) + v * Math.cos(rad), note.y + u * Math.cos(rad) - v * Math.sin(rad)]);
+      const xs = corners.map((p) => p[0]), ys = corners.map((p) => p[1]);
+      return [Math.min(...xs) - 1.5, Math.min(...ys) - 1.5, Math.max(...xs) + 1.5, Math.max(...ys) + 1.5];
+    }
+    if (kind === 'revision') {
+      const cloud = (d.revisions ?? []).find((q) => q.id === id);
+      return cloud ? [cloud.x - 2, cloud.y - 2, cloud.x + cloud.w + 2, cloud.y + cloud.h + 2] : null;
+    }
+    const weld = (d.welds ?? []).find((q) => q.id === id);
+    const view = weld ? d.views.find((v) => v.id === weld.view) : null;
+    if (!weld || !view) return null;
+    const at = this.sheetPoint(view, weld.p);
+    const target = weld.end ? this.sheetPoint(view, weld.end) : null;
+    if (!at) return null;
+    const dist = Math.max(8, Math.abs(weld.offset || 15));
+    const sign = weld.offset < 0 ? -1 : 1;
+    const end = target ?? [at[0] + sign * dist * 0.62, at[1] - sign * dist * 0.78] as [number, number];
+    const side = end[0] >= at[0] ? 1 : -1;
+    const refEnd: [number, number] = [end[0] + side * 18, end[1]];
+    return [
+      Math.min(at[0], end[0], refEnd[0]) - 4,
+      Math.min(at[1], end[1]) - 8,
+      Math.max(at[0], end[0], refEnd[0]) + 4,
+      Math.max(at[1], end[1]) + 4,
+    ];
+  }
+
+  private noteAt(x: number, y: number): { kind: 'text' | 'revision' | 'weld'; id: string } | null {
+    const d = this.doc;
+    if (!d) return null;
+    const order = [
+      ...(d.texts ?? []).map((q) => ({ kind: 'text' as const, id: q.id })),
+      ...(d.revisions ?? []).map((q) => ({ kind: 'revision' as const, id: q.id })),
+      ...(d.welds ?? []).map((q) => ({ kind: 'weld' as const, id: q.id })),
+    ];
+    for (const item of order.reverse()) {
+      const box = this.noteBox(item.kind, item.id);
+      if (!box || x < box[0] || x > box[2] || y < box[1] || y > box[3]) continue;
+      if (item.kind === 'revision') {
+        // A cloud is an outline: picking inside it must not stop the view behind it from being selected.
+        const cloud = (d.revisions ?? []).find((q) => q.id === item.id);
+        if (cloud) {
+          const edge = Math.min(Math.abs(x - cloud.x), Math.abs(x - (cloud.x + cloud.w)), Math.abs(y - cloud.y), Math.abs(y - (cloud.y + cloud.h)));
+          if (edge > 3) continue;
+        }
+      }
+      return item;
+    }
+    return null;
   }
 
   /** Rebuilds the PropertyManager even when its data key did not change. */
@@ -2734,8 +2849,9 @@ export class DrawingWorkspace {
 
   private bind() {
     let drag: {
-      kind: 'pan' | 'view' | 'section' | 'dimension'; sx: number; sy: number; ox: number; oy: number;
+      kind: 'pan' | 'view' | 'section' | 'dimension' | 'note'; sx: number; sy: number; ox: number; oy: number;
       id?: string; axis?: 'x' | 'y'; scale?: number; offset?: number; moved: boolean;
+      noteKind?: 'text' | 'revision' | 'weld';
       nx?: number; ny?: number; qx?: number; qy?: number; at?: [number, number];
       dimKind?: string; ux?: number; uy?: number;
       align?: { id: string; x: number; y: number; mx: boolean; my: boolean }[];
@@ -2896,6 +3012,7 @@ export class DrawingWorkspace {
           }
           this.el.setPointerCapture(e.pointerId);
           this.selectedDimension = dim.id;
+          this.clearNoteSelection(false);
           this.syncPanel();
           drag = {
             kind: 'dimension', sx: e.clientX, sy: e.clientY, ox: 0, oy: 0, id: dim.id, moved: false,
@@ -2906,6 +3023,35 @@ export class DrawingWorkspace {
           this.drawHints();
           return;
         }
+      }
+      const note = e.button === 0 && !this.dimActive ? this.noteAt(x, y) : null;
+      if (note) {
+        this.el.setPointerCapture(e.pointerId);
+        this.selectNote(note.kind, note.id);
+        let ox = x, oy = y;
+        if (note.kind === 'weld') {
+          const weld = this.doc!.welds?.find((q) => q.id === note.id);
+          const view = weld ? this.doc!.views.find((v) => v.id === weld.view) : null;
+          if (weld && view) {
+            const at = this.sheetPoint(view, weld.p);
+            const target = weld.end ? this.sheetPoint(view, weld.end) : null;
+            if (at) {
+              const dist = Math.max(8, Math.abs(weld.offset || 15));
+              const sign = weld.offset < 0 ? -1 : 1;
+              const end = target ?? [at[0] + sign * dist * 0.62, at[1] - sign * dist * 0.78] as [number, number];
+              const local = this.viewLocal(view, end[0], end[1]);
+              if (local) { ox = local[0]; oy = local[1]; }
+            }
+          }
+        } else {
+          const item = note.kind === 'text'
+            ? (this.doc!.texts ?? []).find((q) => q.id === note.id)
+            : (this.doc!.revisions ?? []).find((q) => q.id === note.id);
+          if (item) { ox = item.x; oy = item.y; }
+        }
+        drag = { kind: 'note', sx: e.clientX, sy: e.clientY, ox, oy, id: note.id, noteKind: note.kind, moved: false };
+        this.el.style.cursor = 'move';
+        return;
       }
       const cut = e.button === 0 ? this.sectionCutAt(x, y) : null;
       if (cut) {
@@ -2921,6 +3067,7 @@ export class DrawingWorkspace {
       this.el.setPointerCapture(e.pointerId);
       if (id) {
         const v = this.doc!.views.find((q) => q.id === id)!;
+        this.clearNoteSelection(false);
         this.selected = id;
         this.drawSelection();
         this.syncPanel();
@@ -2946,7 +3093,12 @@ export class DrawingWorkspace {
           align: v.breakAlignment ? undefined : (this.doc?.alignViews === false ? undefined : this.viewAlignTargets(v.kind)),
         };
       } else {
-        if (e.button === 0 && this.selected) { this.selected = null; this.drawSelection(); this.syncPanel(); }
+        if (e.button === 0 && (this.selected || this.selectedText || this.selectedRevision || this.selectedWeld)) {
+          this.selected = null;
+          this.clearNoteSelection(false);
+          this.drawSelection();
+          this.syncPanel();
+        }
         drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, ox: this.pan.x, oy: this.pan.y, moved: false };
       }
     });
@@ -2992,6 +3144,7 @@ export class DrawingWorkspace {
       if (!drag.moved && drag.kind === 'view') this.app.store.beginBatch('Move view', () => { drag = null; });
       if (!drag.moved && drag.kind === 'section') this.app.store.beginBatch(tr("Move cutting line"), () => { drag = null; });
       if (!drag.moved && drag.kind === 'dimension') this.app.store.beginBatch(tr("Move dimension line"), () => { drag = null; });
+      if (!drag.moved && drag.kind === 'note') this.app.store.beginBatch(tr("Move annotation"), () => { drag = null; });
       drag.moved = true;
       if (drag.kind === 'pan') {
         this.pan = { x: drag.ox + dx, y: drag.oy + dy };
@@ -3006,6 +3159,27 @@ export class DrawingWorkspace {
           const dim = d.dimensions?.find((q) => q.id === drag!.id);
           if (dim) dim.offset = offset;
         }, tr("Move dimension line"));
+      } else if (drag.kind === 'note') {
+        const px = dx / this.zoom, py = dy / this.zoom;
+        const noteKind = drag.noteKind, id = drag.id!;
+        const ox = drag.ox, oy = drag.oy;
+        this.update((d) => {
+          if (noteKind === 'text') {
+            const note = d.texts?.find((q) => q.id === id);
+            if (note) { note.x = ox + px; note.y = oy + py; }
+          } else if (noteKind === 'revision') {
+            const cloud = d.revisions?.find((q) => q.id === id);
+            if (cloud) { cloud.x = ox + px; cloud.y = oy + py; }
+          } else {
+            const weld = d.welds?.find((q) => q.id === id);
+            const view = weld ? d.views.find((v) => v.id === weld.view) : null;
+            if (weld && view) {
+              const s = this.effectiveScale(view);
+              weld.end = [ox + px / s, oy + py / s];
+              weld.offset = this.displayedLeaderOffset(weld.p, weld.end, weld.offset);
+            }
+          }
+        }, tr("Move annotation"));
       } else if (drag.kind === 'section') {
         const id = drag.id!, s = drag.scale ?? 1;
         if (drag.at && drag.qx != null && drag.qy != null && drag.nx != null && drag.ny != null) {
@@ -3075,7 +3249,7 @@ export class DrawingWorkspace {
         this.finishRevisionAt(start, current);
         return;
       }
-      if ((drag?.kind === 'view' || drag?.kind === 'section' || drag?.kind === 'dimension') && drag.moved) this.app.store.endBatch();
+      if ((drag?.kind === 'view' || drag?.kind === 'section' || drag?.kind === 'dimension' || drag?.kind === 'note') && drag.moved) this.app.store.endBatch();
       drag = null;
     };
     this.el.addEventListener('pointerup', end);
@@ -3144,6 +3318,12 @@ export class DrawingWorkspace {
       if (e.key === 'Escape' && this.weldTool) {
         e.preventDefault();
         this.toggleWeldTool();
+        return;
+      }
+      if (e.key === 'Escape' && (this.selectedText || this.selectedRevision || this.selectedWeld)) {
+        e.preventDefault();
+        this.clearNoteSelection();
+        this.syncPanel();
         return;
       }
       if (e.key === 'Escape' && this.breakCreate) {
@@ -3215,17 +3395,37 @@ export class DrawingWorkspace {
 
   /** Selects a view from the keyboard (the Views list) and focuses the sheet so arrow keys move it. */
   select(id: string) {
+    this.clearNoteSelection(false);
     this.selected = id;
     this.drawSelection();
     this.syncPanel();
     this.el.focus({ preventScroll: true });
   }
 
+  /** True when Delete can remove a view or an annotation picked on the sheet. */
+  hasSelection(): boolean {
+    return !!(this.selected || this.selectedText || this.selectedRevision || this.selectedWeld);
+  }
+
   deleteSelected(): boolean {
-    const id = this.selected;
-    if (!id) return false;
     const d = this.doc;
     if (!d) return false;
+    const noteKind = this.selectedText ? 'text' : this.selectedRevision ? 'revision' : this.selectedWeld ? 'weld' : null;
+    const noteId = this.selectedText ?? this.selectedRevision ?? this.selectedWeld;
+    if (noteKind && noteId) {
+      this.clearNoteSelection(false);
+      this.update((doc) => {
+        if (noteKind === 'text') doc.texts = (doc.texts ?? []).filter((q) => q.id !== noteId);
+        else if (noteKind === 'revision') doc.revisions = (doc.revisions ?? []).filter((q) => q.id !== noteId);
+        else doc.welds = (doc.welds ?? []).filter((q) => q.id !== noteId);
+      }, tr("Delete annotation"));
+      this.drawSelection();
+      this.syncPanel();
+      this.app.setStatus(tr("Annotation deleted."));
+      return true;
+    }
+    const id = this.selected;
+    if (!id) return false;
     // A view owns the views projected from it and the annotations drawn on it.
     const removed = new Set<string>([id]);
     let grew = true;
@@ -3251,6 +3451,8 @@ export class DrawingWorkspace {
       doc.roughness = keep(doc.roughness);
       doc.datums = keep(doc.datums);
       doc.featureFrames = keep(doc.featureFrames);
+      doc.welds = keep(doc.welds);
+      doc.texts = doc.texts?.filter((note) => !note.leader || !removed.has(note.leader.view));
     }, tr("Delete view"));
     this.app.setStatus(removed.size > 1
       ? tr("Deleted {0} views, including the projected views that depended on it.", [String(removed.size)])
@@ -4131,6 +4333,9 @@ export class DrawingPanel extends PropertyPanel {
     if (this.focus === 'texts') return [this.textsSection(d)];
     if (this.focus === 'revisions') return [this.revisionsSection(d)];
     // A selected annotation opens its own editor, as in Inventor.
+    if (ws.selectedText) return [this.textsSection(d)];
+    if (ws.selectedRevision) return [this.revisionsSection(d)];
+    if (ws.selectedWeld) return [this.weldsSection(d)];
     if (ws.selectedDimension) return [this.dimensionsSection(d)];
     if (ws.selectedRoughness) return [this.roughnessSection(d)];
     if (ws.selectedDatum) return [this.datumSection(d)];

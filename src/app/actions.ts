@@ -594,7 +594,7 @@ export function registerCommands(app: App, files: FileOps) {
     { id: 'backToModel', label: tr("Back to Model"), icon: 'part', enabled: () => app.inDrawing, run: () => app.closeDrawing() },
     { id: 'drawing:arrange', label: tr("Standard Views"), icon: 'viewOrientation', description: tr("Arrange front, top, right and isometric views at a fitting scale."), enabled: () => app.inDrawing && hasBody(), run: () => app.drawing.relayout() },
     { id: 'drawing:align', label: tr("Align views"), icon: 'axis', keywords: tr("align views projection front top right"), description: tr("Line the standard views back up on the front view; dragging then moves the aligned views together."), enabled: () => app.inDrawing && (app.store.doc.drawing?.views.length ?? 0) > 0, run: () => app.drawing.alignStandardViews() },
-    { id: 'drawing:delete', label: tr("Delete"), icon: 'trash', keywords: tr("delete view remove drawing"), description: tr("Delete the selected view and the projected views and annotations that depend on it."), enabled: () => app.inDrawing && !!app.drawing.selected, run: () => { app.drawing.deleteSelected(); } },
+    { id: 'drawing:delete', label: tr("Delete"), icon: 'trash', keywords: tr("delete view annotation remove drawing"), description: tr("Delete the selected view, or the annotation picked on the sheet."), enabled: () => app.inDrawing && app.drawing.hasSelection(), run: () => { app.drawing.deleteSelected(); } },
     ...(['front', 'top', 'right', 'left', 'back', 'bottom', 'isometric'] as const).map((k): Command => ({
       id: `drawing:add:${k}`, label: VIEW_LABELS[k], icon: k === 'isometric' ? 'viewIso' : `view${k[0].toUpperCase()}${k.slice(1)}`, enabled: () => app.inDrawing && hasBody(), run: () => app.drawing.startView(k),
     })),

@@ -91,6 +91,59 @@ test('Revision Cloud drags a cloud around the changed region', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+test('text notes can be picked, dragged and deleted on the sheet', async ({ page }) => {
+  const errors = await openDrawing(page);
+  await page.locator('.cm-tools').getByRole('button', { name: 'Text', exact: true }).click();
+  const [x, y] = await sheetPoint(page, 48, 55);
+  await page.mouse.click(x, y);
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.texts?.length ?? 0)).toBe(1);
+
+  await page.mouse.click(x, y);
+  const selected = await page.evaluate(() => (window as unknown as W).__parametric.drawing.selectedText as string | null);
+  expect(selected).toBeTruthy();
+  expect(await page.locator('.view-sel').isHidden()).toBe(false);
+
+  const [x2, y2] = await sheetPoint(page, 68, 60);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x2, y2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => {
+    const note = (window as unknown as W).__parametric.store.doc.drawing!.texts![0];
+    return { x: Math.round(note.x), y: Math.round(note.y) };
+  })).toEqual({ x: 68, y: 60 });
+
+  await page.keyboard.press('Delete');
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.texts?.length ?? 0)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test('revision clouds can be picked and moved', async ({ page }) => {
+  const errors = await openDrawing(page);
+  await page.locator('.cm-tools').getByRole('button', { name: 'Revision Cloud', exact: true }).click();
+  const [x1, y1] = await sheetPoint(page, 40, 35);
+  const [x2, y2] = await sheetPoint(page, 95, 75);
+  await page.mouse.move(x1, y1);
+  await page.mouse.down();
+  await page.mouse.move(x2, y2, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.revisions?.length ?? 0)).toBe(1);
+
+  const inside = await sheetPoint(page, 60, 36);
+  await page.mouse.click(inside[0], inside[1]);
+  expect(await page.evaluate(() => (window as unknown as W).__parametric.drawing.selectedRevision as string | null)).toBeTruthy();
+  const target = await sheetPoint(page, 70, 41);
+  await page.mouse.move(inside[0], inside[1]);
+  await page.mouse.down();
+  await page.mouse.move(target[0], target[1], { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => {
+    const cloud = (window as unknown as W).__parametric.store.doc.drawing!.revisions![0];
+    return { x: Math.round(cloud.x), y: Math.round(cloud.y) };
+  })).toEqual({ x: 50, y: 40 });
+  expect(errors).toEqual([]);
+});
+
 test('Weld Symbol leads from a projected edge', async ({ page }) => {
   const errors = await openDrawing(page);
   await createStandardViews(page);
@@ -118,5 +171,21 @@ test('Weld Symbol leads from a projected edge', async ({ page }) => {
   await page.getByLabel('Weld size 1', { exact: true }).fill('8');
   await page.getByLabel('Weld size 1', { exact: true }).press('Tab');
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.welds![0].size)).toBe(8);
+  await page.keyboard.press('Escape');
+  if (await page.evaluate(() => {
+    const dw = (window as unknown as W).__parametric.drawing as unknown as { weldActive: boolean };
+    return dw.weldActive;
+  })) await page.evaluate(() => (window as unknown as W).__parametric.drawing.toggleWeldTool());
+  const [wx, wy] = await sheetPoint(page, 230, 40);
+  await page.mouse.click(wx, wy);
+  expect(await page.evaluate(() => (window as unknown as W).__parametric.drawing.selectedWeld as string | null)).toBeTruthy();
+  const [tx, ty] = await sheetPoint(page, 240, 45);
+  await page.mouse.move(wx, wy);
+  await page.mouse.down();
+  await page.mouse.move(tx, ty, { steps: 8 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => (window as unknown as W).__parametric.drawing.selectedWeld as string | null)).toBeTruthy();
+  await page.keyboard.press('Delete');
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.welds?.length ?? 0)).toBe(0);
   expect(errors).toEqual([]);
 });

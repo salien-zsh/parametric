@@ -210,6 +210,7 @@ The **Mechanical** tab holds the power-transmission generators. Every generator 
 - The Drawing toolbar follows Fusion's Create/Annotate/Tables/Export layout: base, projected, section, detail, auxiliary and break views, plus a paper-space sketch on the sheet.
 - Break views shorten a view between two break lines; projected views can keep or drop their alignment.
 - Text notes and leader text can be placed on the sheet and edited in the Text panel; revision clouds mark changed regions of a view, and weld symbols carry a type, leg size and optional length.
+- Text notes, revision clouds and weld symbols can be picked on the sheet, dragged to a new position, and removed with Delete; a deleted view also takes its leader notes and weld symbols with it.
 - Centre marks on the circular holes facing a view, and numbered balloons for assembly drawings that match the bill of materials.
 - Title block carries the drawing number and revision beside the title, scale, material, units, date and author.
 - Drawings export to PDF, SVG and DXF (named layers: VIEW, HIDDEN, DIM, TEXT, BORDER, BALLOON).

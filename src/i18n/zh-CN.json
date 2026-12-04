@@ -2990,5 +2990,10 @@
   "revision cloud change mark": "修订云线 更改标记",
   "weld symbol fillet iso": "焊接符号 角焊缝",
   "Size": "尺寸",
-  "Use a centreline between two points, a symmetry centreline between parallel edges, or a centre mark or circular centreline on a circular edge.": "可使用两点中心线、平行边对称中心线，或在圆边上放置中心标记或圆形中心线。"
+  "Use a centreline between two points, a symmetry centreline between parallel edges, or a centre mark or circular centreline on a circular edge.": "可使用两点中心线、平行边对称中心线，或在圆边上放置中心标记或圆形中心线。",
+  "Move annotation": "移动注释",
+  "Delete annotation": "删除注释",
+  "Annotation deleted.": "注释已删除。",
+  "delete view annotation remove drawing": "删除 视图 注释 工程图",
+  "Delete the selected view, or the annotation picked on the sheet.": "删除所选视图，或图纸上选中的注释。"
 }
