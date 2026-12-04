@@ -261,7 +261,7 @@
   "Select a base view before creating a projected view.": "创建投影视图前请先选择基准视图。",
   "A detail view cannot be used as a base view.": "详图视图不能作为基准视图。",
   "Move the pointer to choose the projection side, then click to place the projected view (Esc to cancel).": "移动指针选择投影方向，单击放置投影视图（Esc 取消）。",
-  "{0} view projected from the base view.": "已从基准视图投影生成 {0} 视图。",
+  "{0} view projected from the base view.": "已从基准视图投影生成 {0}。",
   "Deleted {0} views, including the projected views that depended on it.": "已删除 {0} 个视图，包括依赖它的投影视图。",
   "View deleted.": "已删除视图。",
   "Select a base view (or the front view), then project a view from one of its sides.": "选择基准视图（或前视图），再从其一侧投影视图。",
