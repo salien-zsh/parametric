@@ -31,7 +31,7 @@ test('first angle puts a projected view on the opposite sheet side', async ({ pa
   await page.mouse.click(paper.x + paper.width * 0.45, paper.y + paper.height * 0.55);
   await expect(page.locator('.paper g[data-view]')).toHaveCount(1, { timeout: 30_000 });
 
-  await page.getByRole('button', { name: 'Projected View', exact: true }).click();
+  await page.locator('#left-panel').getByRole('button', { name: 'Projected View', exact: true }).click();
   const base = await page.evaluate(() => {
     const d = (window as unknown as W).__parametric.store.doc.drawing!;
     return { id: d.views[0].id, x: d.views[0].x, y: d.views[0].y };

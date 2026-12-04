@@ -24,7 +24,7 @@ test('a projected view locks to its base view and follows it', async ({ page }) 
   await expect(page.locator('.paper g[data-view]')).toHaveCount(1, { timeout: 30_000 });
 
   // Project from the selected front view to its right.
-  await page.getByRole('button', { name: 'Projected View', exact: true }).click();
+  await page.locator('#left-panel').getByRole('button', { name: 'Projected View', exact: true }).click();
   const base = await page.evaluate(() => {
     const d = (window as unknown as W).__parametric.store.doc.drawing!;
     return { id: d.views[0].id, x: d.views[0].x, y: d.views[0].y };

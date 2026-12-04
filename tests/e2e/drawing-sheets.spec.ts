@@ -29,7 +29,7 @@ test('drawings have several sheets and export one PDF page each', async ({ page 
 
   // The PDF has both sheets.
   const download = page.waitForEvent('download');
-  await page.getByRole('tab', { name: 'Review', exact: true }).click();
+  await page.getByRole('tab', { name: 'Export', exact: true }).click();
   await page.getByRole('button', { name: 'Export PDF', exact: true }).click();
   const file = await download;
   const bytes = await readFile((await file.path())!);

@@ -3,7 +3,7 @@
 // added and removed; the sheet exports to PDF and SVG.
 
 import type { ProjectionResult } from '../kernel/protocol';
-import type { DrawingAngleLine, DrawingAnchor, DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingView, DrawingViewBreak, DrawingViewKind, EdgeRef, FaceRef, SectionAxis, SheetSize } from '../model/types';
+import type { DrawingAngleLine, DrawingAnchor, DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingSketch, DrawingView, DrawingViewBreak, DrawingViewKind, EdgeRef, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
 import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, calloutPreviewItems, datumPreviewItems, dimensionAngleDegrees, dimensionPreviewItems, drawingFontFamily, framePreviewItems, projectedSize, resolveDrawingStyle, roughnessPreviewItems, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
@@ -263,6 +263,10 @@ export class DrawingWorkspace {
   private pendingView: DrawingViewKind | null = null;
   /** Break View command: pick the view, then the band start and end. */
   private breakCreate: { step: 'source' | 'start' | 'end'; source?: string; orientation?: 'horizontal' | 'vertical'; start?: number } | null = null;
+  /** Create Sketch: active paper-space tool and the sketch it draws into. */
+  sketchTool: 'line' | 'rectangle' | 'circle' | null = null;
+  private sketchId: string | null = null;
+  private sketchFirst: [number, number] | null = null;
   /** Centreline tools: line/symmetry pick two or three points, mark/circular pick a circle. */
   private centerTool: 'line' | 'mark' | 'symmetry' | 'circular' | null = null;
   private centerFirst: { view: string; p: [number, number] } | null = null;
@@ -453,11 +457,144 @@ export class DrawingWorkspace {
     return this.freshViewIds(1)[0];
   }
 
+  /** Picks an id not used by any sketch on any sheet. */
+  private nextSketchId(): string {
+    const used = new Set<string>();
+    const root = this.rootDoc();
+    for (const sheet of root ? [root, ...(root.sheets ?? [])] : []) for (const s of sheet.sketches ?? []) used.add(s.id);
+    let n = 1;
+    while (used.has(`s${n}`)) n++;
+    return `s${n}`;
+  }
+
+  /** Starts a paper-space sketch and makes the chosen tool active. */
+  startSketch(tool: 'line' | 'rectangle' | 'circle' = 'line') {
+    if (!this.doc) return;
+    this.pendingView = null;
+    this.projectedParent = null;
+    this.breakCreate = null;
+    this.detailPick = null;
+    this.sketchTool = tool;
+    this.sketchId = null;
+    this.sketchFirst = null;
+    this.el.style.cursor = 'crosshair';
+    this.el.focus({ preventScroll: true });
+    this.app.setStatus(this.sketchPrompt(tool));
+    this.drawHints();
+  }
+
+  /** Switches the active sketch tool without starting another sketch. */
+  setSketchTool(tool: 'line' | 'rectangle' | 'circle') {
+    if (!this.doc) return;
+    this.sketchTool = tool;
+    this.sketchFirst = null;
+    this.el.style.cursor = 'crosshair';
+    this.el.focus({ preventScroll: true });
+    this.app.setStatus(this.sketchPrompt(tool));
+    this.drawHints();
+  }
+
+  /** Ends the sketch command; Esc in the sketch does the same. */
+  finishSketch() {
+    this.sketchTool = null;
+    this.sketchId = null;
+    this.sketchFirst = null;
+    this.el.style.cursor = '';
+    this.hintLayer.innerHTML = '';
+    this.app.setStatus(this.defaultDrawingStatus());
+  }
+
+  /** Removes one paper-space sketch and stops drawing it if it was active. */
+  deleteSketch(id: string) {
+    if (this.sketchId === id) this.finishSketch();
+    this.update((doc) => { doc.sketches = (doc.sketches ?? []).filter((s) => s.id !== id); }, tr("Delete sketch"));
+  }
+
+  private sketchPrompt(tool: 'line' | 'rectangle' | 'circle') {
+    if (tool === 'line') return this.sketchFirst ? tr("Click the line end (Esc to finish the sketch).") : tr("Click the line start (Esc to finish the sketch).");
+    if (tool === 'rectangle') return this.sketchFirst ? tr("Click the opposite corner (Esc to finish the sketch).") : tr("Click the first corner (Esc to finish the sketch).");
+    return this.sketchFirst ? tr("Click a point on the circle (Esc to finish the sketch).") : tr("Click the circle centre (Esc to finish the sketch).");
+  }
+
+  /** Live preview of the line, rectangle or circle the next click will add. */
+  private drawSketchHint() {
+    const d = this.doc;
+    const p = this.hoverAt;
+    if (!d || !p || !this.hintLayer) return;
+    const style = resolveDrawingStyle(d.style);
+    const px = this.px();
+    const items: Item[] = [{ t: 'circle', x: p[0], y: p[1], r: 2.2 * px, sw: 1.4 * px }];
+    const first = this.sketchFirst;
+    if (first) {
+      if (this.sketchTool === 'line') {
+        items.push({ t: 'line', x1: first[0], y1: first[1], x2: p[0], y2: p[1], w: 1.4 * px, dash: [5 * px, 2 * px] });
+      } else if (this.sketchTool === 'rectangle') {
+        items.push({ t: 'rect', x: Math.min(first[0], p[0]), y: Math.min(first[1], p[1]), w: Math.abs(p[0] - first[0]), h: Math.abs(p[1] - first[1]), sw: 1.2 * px });
+      } else {
+        items.push({ t: 'circle', x: first[0], y: first[1], r: Math.hypot(p[0] - first[0], p[1] - first[1]), sw: 1.2 * px });
+      }
+      items.push({ t: 'circle', x: first[0], y: first[1], r: 2.2 * px, sw: 1.4 * px });
+    }
+    this.paintHints(items, style);
+  }
+
+  /** Adds one sketch entity to the active sheet, creating its sketch on first use. */
+  private addSketchEntity(entity: DrawingSketch['entities'][number]) {
+    const id = this.sketchId ?? this.nextSketchId();
+    this.sketchId = id;
+    this.update((doc) => {
+      const sketches = doc.sketches ?? [];
+      let sketch = sketches.find((s) => s.id === id);
+      if (!sketch) {
+        sketch = { id, entities: [] };
+        doc.sketches = [...sketches, sketch];
+      }
+      sketch.entities = [...sketch.entities, entity];
+    }, tr("Sketch"));
+  }
+
+  /** One click of the active Create Sketch tool. */
+  private pickSketchPoint(x: number, y: number) {
+    const tool = this.sketchTool;
+    if (!tool) return;
+    x = Math.round(x * 1000) / 1000;
+    y = Math.round(y * 1000) / 1000;
+    if (tool === 'line') {
+      if (!this.sketchFirst) {
+        this.sketchFirst = [x, y];
+      } else {
+        this.addSketchEntity({ kind: 'line', a: this.sketchFirst, b: [x, y] });
+        this.sketchFirst = [x, y];
+      }
+    } else if (tool === 'rectangle') {
+      if (!this.sketchFirst) {
+        this.sketchFirst = [x, y];
+      } else {
+        this.addSketchEntity({ kind: 'rectangle', a: this.sketchFirst, b: [x, y] });
+        this.sketchFirst = null;
+      }
+    } else {
+      if (!this.sketchFirst) {
+        this.sketchFirst = [x, y];
+      } else {
+        const r = Math.hypot(x - this.sketchFirst[0], y - this.sketchFirst[1]);
+        if (r > 0.05) this.addSketchEntity({ kind: 'circle', c: this.sketchFirst, r });
+        this.sketchFirst = null;
+      }
+    }
+    this.app.setStatus(this.sketchPrompt(tool));
+    this.drawHints();
+  }
+
   /** Switches to another sheet of the drawing. */
   selectSheet(index: number) {
     const count = this.sheetCount;
     this.activeSheet = Math.max(0, Math.min(count - 1, Math.round(index)));
     this.selected = null;
+    this.sketchTool = null;
+    this.sketchId = null;
+    this.sketchFirst = null;
+    this.el.style.cursor = '';
     void this.refresh();
     this.syncPanel();
   }
@@ -1015,6 +1152,10 @@ export class DrawingWorkspace {
   private drawHints() {
     const d = this.doc;
     if (!d || !this.hintLayer) return;
+    if (this.sketchTool) {
+      this.drawSketchHint();
+      return;
+    }
     if (!this.dimActive) {
       if (this.annotationActive) {
         this.drawAnnotationHints();
@@ -2396,6 +2537,12 @@ export class DrawingWorkspace {
       }
       this.el.focus({ preventScroll: true });
       const [x, y] = this.toSheet(e.clientX, e.clientY);
+      if (this.sketchTool && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickSketchPoint(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
       if (this.projectedParent && e.button === 0) {
         this.el.setPointerCapture(e.pointerId);
         this.placeProjectedView(x, y);
@@ -2567,6 +2714,11 @@ export class DrawingWorkspace {
         this.applyTransform();
         return;
       }
+      if (!drag && this.sketchTool) {
+        this.hoverAt = this.toSheet(e.clientX, e.clientY);
+        this.drawHints();
+        return;
+      }
       if (!drag && this.projectedParent) { this.updateProjectedHover(e.clientX, e.clientY); return; }
       if (!drag && ((this.pendingView === 'detail' && this.detailCreate) || (this.pendingView === 'section' && this.sectionCreate) || this.breakCreate)) {
         this.hoverAt = this.toSheet(e.clientX, e.clientY);
@@ -2705,6 +2857,11 @@ export class DrawingWorkspace {
         this.hoverAt = null;
         this.drawHints();
         this.app.setStatus(tr("Annotation placement cancelled. Pick its feature again (Esc to finish)."));
+        return;
+      }
+      if (e.key === 'Escape' && this.sketchTool) {
+        e.preventDefault();
+        this.finishSketch();
         return;
       }
       if (e.key === 'Escape' && this.breakCreate) {
@@ -3659,6 +3816,7 @@ export class DrawingPanel extends PropertyPanel {
     root.append(row(tr("Title Block"), 'title', 'files', d.showTitleBlock === false ? tr("Hidden") : (d.title || this.app.store.doc.name)));
     root.append(row(tr("Change Table"), 'changes', 'files', d.showRevisionTable === true ? tr("Inserted") : tr("Not inserted")));
     root.append(row(tr("Sketched Symbols"), 'symbols', 'centerline', `${(d.centerlines ?? []).length}`));
+    root.append(row(tr("Sketches"), 'sketches', 'sketch', `${(d.sketches ?? []).length}`));
     root.append(folder(`${tr("Sheet {0}", [String(ws.activeSheetIndex + 1)])}`));
     root.append(row(tr("Default Frame"), 'sheet', 'files', d.frame === 'gb' ? tr("GB frame (binding edge)") : tr("No frame")));
     root.append(row(d.frame === 'gb' ? 'GB1' : tr("Title Block"), 'title', 'files', d.title || this.app.store.doc.name));
@@ -3682,6 +3840,7 @@ export class DrawingPanel extends PropertyPanel {
   private focusProperties(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement[] {
     const ws = this.ws;
     if (this.focus === 'symbols') return [this.symbolSection(d), this.dimensionsSection(d), this.centerlinesSection(d), this.calloutsSection(d), this.roughnessSection(d), this.datumSection(d), this.featureFrameSection(d)];
+    if (this.focus === 'sketches') return [this.sketchesSection(d)];
     // A selected annotation opens its own editor, as in Inventor.
     if (ws.selectedDimension) return [this.dimensionsSection(d)];
     if (ws.selectedRoughness) return [this.roughnessSection(d)];
@@ -3824,6 +3983,32 @@ export class DrawingPanel extends PropertyPanel {
     return section(tr("Sketched Symbols"), [
       h('div', { class: 'field-label' }, tr("{0} annotations on this sheet.", [String(count)])),
       h('div', { class: 'field-label' }, tr("Add dimensions and symbols from the Annotate tab; nothing is added automatically with a view.")),
+    ]);
+  }
+
+  /** Paper-space sketches on the sheet: list, delete and start a new one. */
+  private sketchesSection(d: NonNullable<DrawingWorkspace['doc']>) {
+    const ws = this.ws;
+    const list = h('div', { class: 'relations-list' });
+    const sketches = d.sketches ?? [];
+    for (const [i, sk] of sketches.entries()) {
+      const del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Delete sketch {0}", [String(i + 1)]) }, icon('trash', 14));
+      del.addEventListener('click', () => {
+        ws.deleteSketch(sk.id);
+      });
+      list.append(h('div', { class: 'rel-btn', style: { cursor: 'default' } },
+        h('span', { class: 'grow', style: { display: 'flex', alignItems: 'center', gap: '6px' } }, icon('sketch', 14), `${tr("Sketch {0}", [String(i + 1)])}`),
+        h('span', { class: 'browser-sub' }, `${sk.entities.length}`),
+        del,
+      ));
+    }
+    if (!sketches.length) list.append(h('div', { class: 'field-label' }, tr("No sketches on this sheet yet.")));
+    const add = h('button', { class: 'btn small', type: 'button' }, icon('plus', 14), tr("Create Sketch"));
+    add.addEventListener('click', () => ws.startSketch('line'));
+    return section(tr("Sketches"), [
+      list,
+      add,
+      h('div', { class: 'field-label' }, tr("Draw lines, rectangles or circles on the sheet; Esc finishes the sketch.")),
     ]);
   }
 

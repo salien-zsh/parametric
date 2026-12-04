@@ -42,14 +42,20 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Choose the next patch version
+      - name: Choose the next version
         shell: pwsh
         run: |
+          # Patch releases run from 0 to 10, then the minor version steps up:
+          # 0.7.10 is followed by 0.8.0, keeping version numbers readable.
           $current = [version]((Get-Content package.json -Raw | ConvertFrom-Json).version)
           $major = $current.Major
           $minor = $current.Minor
           $patch = $current.Build
           do {
+            if ($patch -gt 10) {
+              $minor++
+              $patch = 0
+            }
             $version = "$major.$minor.$patch"
             $tag = "parametric-v$version"
             if (-not (git tag --list $tag)) { break }

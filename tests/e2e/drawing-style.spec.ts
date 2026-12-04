@@ -26,9 +26,10 @@ test('the sheet standard style drives arrow, text, gap, width and font', async (
   expect(font).toContain('FangSong');
 
   // The derived-view buttons sit beside the standard views on the tab.
-  await expect(page.getByRole('button', { name: 'Section', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Detail', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Auxiliary', exact: true })).toBeVisible();
+  const tools = page.locator('.cm-tools');
+  await expect(tools.getByRole('button', { name: 'Section View', exact: true })).toBeVisible();
+  await expect(tools.getByRole('button', { name: 'Detail View', exact: true })).toBeVisible();
+  await expect(tools.getByRole('button', { name: 'Auxiliary View', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Reset standard style' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.style)).toBeUndefined();

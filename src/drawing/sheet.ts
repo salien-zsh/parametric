@@ -437,6 +437,19 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       linearDimension(items, p1, p2, dim.offset, dim.text?.trim() || info.formatLength(length), dim.tolerance, info.formatLength, style);
     }
   }
+  // Paper-space sketches: line work drawn directly on the sheet.
+  for (const sketch of d.sketches ?? []) {
+    for (const e of sketch.entities) {
+      if (e.kind === 'line') {
+        items.push({ t: 'line', x1: e.a[0], y1: e.a[1], x2: e.b[0], y2: e.b[1], w: style.lineWidth });
+      } else if (e.kind === 'rectangle') {
+        const x = Math.min(e.a[0], e.b[0]), y = Math.min(e.a[1], e.b[1]);
+        items.push({ t: 'rect', x, y, w: Math.abs(e.b[0] - e.a[0]), h: Math.abs(e.b[1] - e.a[1]), sw: style.lineWidth });
+      } else {
+        items.push({ t: 'circle', x: e.c[0], y: e.c[1], r: e.r, sw: style.lineWidth });
+      }
+    }
+  }
   derivedMarkers(items, d, placed, letters, style);
   const notesLines = d.notes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   // One note fits the title block cell; several become a notes list at the top left.

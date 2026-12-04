@@ -285,7 +285,7 @@ The installer and update metadata are written to `desktop-release/`:
 
 An installed copy checks for updates eight seconds after startup, downloads a newer version in the background and asks whether to restart and install. **Help → Check for updates…** runs the check manually.
 
-The source repository is also the update source: `electron-builder` publishes the installer, `latest.yml` and the `.blockmap` as GitHub Release assets for `salien-zsh/parametric`. Every push to `main` that changes the application runs `.github/workflows/parametric-desktop-release.yml`; the workflow tests the source, chooses the next patch version, builds the installer and publishes `parametric-v<version>` as the latest GitHub Release. Installed clients then discover that release through `electron-updater`.
+The source repository is also the update source: `electron-builder` publishes the installer, `latest.yml` and the `.blockmap` as GitHub Release assets for `salien-zsh/parametric`. Every push to `main` that changes the application runs `.github/workflows/parametric-desktop-release.yml`; the workflow tests the source, chooses the next version, builds the installer and publishes `parametric-v<version>` as the latest GitHub Release. Installed clients then discover that release through `electron-updater`. Releases use `MAJOR.MINOR.PATCH`: patch 0 through 10, then the minor version steps up (`0.7.10` is followed by `0.8.0`), and a new feature milestone starts at patch 0.
 
 The workflow requires repository workflow permissions to write GitHub Releases. It uses the built-in `GITHUB_TOKEN`; no PAT is needed in normal CI use. A manual run is available from **Actions → Parametric desktop release → Run workflow**.
 

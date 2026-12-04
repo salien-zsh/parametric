@@ -139,6 +139,21 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
       }
     }
   }
+  if (value.sketches != null) {
+    if (!Array.isArray(value.sketches)) return false;
+    for (const s of value.sketches) {
+      if (!object(s) || typeof s.id !== 'string' || !s.id || !Array.isArray(s.entities) || s.entities.length > 10000) return false;
+      for (const e of s.entities) {
+        if (!object(e)) return false;
+        if (e.kind === 'line' || e.kind === 'rectangle') {
+          if (!Array.isArray(e.a) || e.a.length !== 2 || !e.a.every(finite)
+            || !Array.isArray(e.b) || e.b.length !== 2 || !e.b.every(finite)) return false;
+        } else if (e.kind === 'circle') {
+          if (!Array.isArray(e.c) || e.c.length !== 2 || !e.c.every(finite) || !finite(e.r) || e.r <= 0) return false;
+        } else return false;
+      }
+    }
+  }
   if (value.sheets != null) {
     if (!Array.isArray(value.sheets)) return false;
     for (const sheet of value.sheets) if (!validDrawing(sheet, true)) return false;

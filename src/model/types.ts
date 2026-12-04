@@ -1193,6 +1193,18 @@ export interface DrawingStyle {
   lineWidth?: number;
 }
 
+/** A line, rectangle or circle drawn on the sheet in paper millimetres. */
+export type DrawingSketchEntity =
+  | { kind: 'line'; a: [number, number]; b: [number, number] }
+  | { kind: 'rectangle'; a: [number, number]; b: [number, number] }
+  | { kind: 'circle'; c: [number, number]; r: number };
+
+/** A drawing sketch on the sheet, like Fusion's Create Sketch. */
+export interface DrawingSketch {
+  id: Id;
+  entities: DrawingSketchEntity[];
+}
+
 export interface DrawingDoc {
   /** Drawing (document) number shown in the title block. */
   number?: string;
@@ -1249,6 +1261,8 @@ export interface DrawingDoc {
   datums?: DrawingDatum[];
   /** Feature-control frames (geometric tolerances) placed on this sheet. */
   featureFrames?: DrawingFeatureControl[];
+  /** Paper-space sketches drawn on this sheet. */
+  sketches?: DrawingSketch[];
   /** Further sheets of the same drawing (the fields above are sheet 1). */
   sheets?: DrawingDoc[];
   title: string;

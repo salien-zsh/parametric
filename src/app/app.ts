@@ -399,7 +399,7 @@ export class App {
     if (id === 'assembly' && !this.isAssembly) id = 'features';
     if (id === 'features' && this.isAssembly) id = 'assembly';
     // Older code and files called the drawing's first tab simply "drawing".
-    if (id === 'drawing') id = 'drawing-layout';
+    if (id === 'drawing' || id === 'drawing-layout') id = 'drawing-create';
     this.ribbonTab = id;
     this.viewCube?.sync();
     for (const b of this.shell.cmTabs.querySelectorAll<HTMLElement>('[role="tab"]')) {
@@ -1704,7 +1704,7 @@ export class App {
     this.selection.clear();
     this.drawing.open();
     this.syncSheetTabs();
-    this.setRibbonTab('drawing-layout');
+    this.setRibbonTab('drawing-create');
     this.showDrawingPanel();
     const blank = (this.drawing.doc?.views.length ?? 0) === 0;
     this.setStatus(blank

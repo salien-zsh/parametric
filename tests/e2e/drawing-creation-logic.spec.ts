@@ -15,7 +15,7 @@ test('the auxiliary view uses the plane chosen in the panel', async ({ page }) =
   expect(options.length).toBeGreaterThan(0);
   const chosen = options[options.length - 1];
   await face.selectOption(chosen);
-  await page.getByRole('button', { name: 'Auxiliary View', exact: true }).click();
+  await page.locator('#left-panel').getByRole('button', { name: 'Auxiliary View', exact: true }).click();
 
   const paper = (await page.locator('.paper').boundingBox())!;
   await page.mouse.click(paper.x + paper.width * 0.72, paper.y + paper.height * 0.36);
