@@ -70,5 +70,26 @@ test('a view can be shortened with a break band', async ({ page }) => {
     return dw.sheet().items.filter((it) => it.t === 'line' && it.w === 0.5).length;
   });
   expect(waves).toBeGreaterThan(8);
+
+  // A second band is placed in the already-shortened view, so its model
+  // coordinate must undo the shortening of the first break.
+  await page.evaluate(() => (window as unknown as W).__parametric.drawing.startBreakView());
+  const secondSource = await screenOf(page, base.x, base.y);
+  await page.mouse.click(secondSource[0], secondSource[1]);
+  const secondStart = await screenOf(page, base.x + 10, base.y);
+  await page.mouse.click(secondStart[0], secondStart[1]);
+  const secondEnd = await screenOf(page, base.x + 20, base.y);
+  await page.mouse.move(secondEnd[0], secondEnd[1], { steps: 6 });
+  await page.mouse.click(secondEnd[0], secondEnd[1]);
+  await expect.poll(() => page.evaluate(() => {
+    const d = (window as unknown as W).__parametric.store.doc.drawing!;
+    return d.views[0].breaks?.length ?? 0;
+  })).toBe(2);
+  const second = await page.evaluate(() => {
+    const d = (window as unknown as W).__parametric.store.doc.drawing!;
+    return d.views[0].breaks![1];
+  });
+  expect(second.start).toBeGreaterThan(state.break.end);
+  expect(second.start).toBeCloseTo(10 + (state.break.end - state.break.start - state.break.gap), 0);
   expect(errors).toEqual([]);
 });

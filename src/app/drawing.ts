@@ -3030,9 +3030,24 @@ export class DrawingWorkspace {
     this.el.focus({ preventScroll: true });
   }
 
+  /** Model coordinate under the pointer, undoing the shortening of earlier breaks. */
   private breakValue(v: DrawingView, x: number, y: number, orientation: 'horizontal' | 'vertical') {
     const s = this.effectiveScale(v);
-    return orientation === 'horizontal' ? (x - v.x) / s : (v.y - y) / s;
+    let value = orientation === 'horizontal' ? (x - v.x) / s : (v.y - y) / s;
+    let shift = 0;
+    for (const b of [...(v.breaks ?? [])].sort((a, b) => a.start - b.start)) {
+      if (value > b.start - shift) shift += b.end - b.start - b.gap;
+    }
+    return value + shift;
+  }
+
+  /** A model coordinate as it appears after the view's existing breaks are applied. */
+  private breakDisplayValue(v: DrawingView, value: number) {
+    let shift = 0;
+    for (const b of [...(v.breaks ?? [])].sort((a, b) => a.start - b.start)) {
+      if (value >= b.end) shift += b.end - b.start - b.gap;
+    }
+    return value - shift;
   }
 
   /** One click picks the view, two more points bound the band that is removed. */
@@ -3061,7 +3076,7 @@ export class DrawingWorkspace {
       this.app.setStatus(tr("Click the band inside the view being shortened."));
       return;
     }
-    const value = this.breakValue(v, x, y, pick.orientation);
+    const value = Math.round(this.breakValue(v, x, y, pick.orientation) * 1000) / 1000;
     if (pick.step === 'start') {
       this.breakCreate = { ...pick, step: 'end', start: value };
       this.app.setStatus(tr("Click where the break band ends (Esc to cancel)."));
@@ -3076,7 +3091,7 @@ export class DrawingWorkspace {
       return;
     }
     const s = this.effectiveScale(v);
-    const gap = Math.min(width * 0.8, 8 / Math.max(1e-6, s));
+    const gap = Math.round(Math.min(width * 0.8, 8 / Math.max(1e-6, s)) * 1000) / 1000;
     this.breakCreate = null;
     this.el.style.cursor = '';
     this.selected = v.id;
@@ -3106,13 +3121,15 @@ export class DrawingWorkspace {
       const s = this.effectiveScale(v);
       if (pick.step === 'end' && pick.start != null && hover) {
         const value = this.breakValue(v, hover[0], hover[1], pick.orientation);
-        const lo = Math.min(pick.start, value), hi = Math.max(pick.start, value);
+        const shownStart = this.breakDisplayValue(v, pick.start);
+        const shownValue = this.breakDisplayValue(v, value);
+        const lo = Math.min(shownStart, shownValue), hi = Math.max(shownStart, shownValue);
         if (pick.orientation === 'horizontal') {
           items.push({ t: 'rect', x: v.x + lo * s, y: f.y0, w: (hi - lo) * s, h: f.y1 - f.y0, sw: 1.2 * px });
-          items.push({ t: 'line', x1: v.x + pick.start * s, y1: f.y0, x2: v.x + pick.start * s, y2: f.y1, w: 1.6 * px, dash: [5 * px, 2 * px] });
+          items.push({ t: 'line', x1: v.x + shownStart * s, y1: f.y0, x2: v.x + shownStart * s, y2: f.y1, w: 1.6 * px, dash: [5 * px, 2 * px] });
         } else {
           items.push({ t: 'rect', x: f.x0, y: v.y - hi * s, w: f.x1 - f.x0, h: (hi - lo) * s, sw: 1.2 * px });
-          items.push({ t: 'line', x1: f.x0, y1: v.y - pick.start * s, x2: f.x1, y2: v.y - pick.start * s, w: 1.6 * px, dash: [5 * px, 2 * px] });
+          items.push({ t: 'line', x1: f.x0, y1: v.y - shownStart * s, x2: f.x1, y2: v.y - shownStart * s, w: 1.6 * px, dash: [5 * px, 2 * px] });
         }
       } else if (hover) {
         if (pick.orientation === 'horizontal') items.push({ t: 'line', x1: hover[0], y1: f.y0, x2: hover[0], y2: f.y1, w: 1.6 * px, dash: [5 * px, 2 * px] });
