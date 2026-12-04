@@ -4,7 +4,7 @@
 
 import type { ProjectionResult } from '../kernel/protocol';
 import { type Vec3, cross, normalize } from '../math/vec';
-import type { DrawingDatumModifier, DrawingDoc, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingStyle, DrawingTolerance, DrawingView, DrawingViewKind, SheetSize } from '../model/types';
+import type { DrawingDatumModifier, DrawingDoc, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingStyle, DrawingText, DrawingTolerance, DrawingView, DrawingViewKind, DrawingWeldType, SheetSize } from '../model/types';
 import { PdfPage, buildPdf, textWidth } from './pdf';
 import { tr } from '../i18n';
 
@@ -437,6 +437,27 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       linearDimension(items, p1, p2, dim.offset, dim.text?.trim() || info.formatLength(length), dim.tolerance, info.formatLength, style);
     }
   }
+  // Free notes and leader text ride on sheet millimetres, not on a view.
+  const placedById = new Map(placed.map((p) => [p.v.id, p]));
+  for (const note of d.texts ?? []) {
+    const leader = note.leader ? placedById.get(note.leader.view) : undefined;
+    const at: [number, number] | null = leader && note.leader
+      ? [leader.tx + note.leader.p[0] * leader.scale, leader.ty + note.leader.p[1] * leader.scale]
+      : null;
+    textNote(items, note, at, style);
+  }
+  // Revision clouds are sheet-space symbols and ignore view scale.
+  for (const cloud of d.revisions ?? []) {
+    revisionCloud(items, cloud.x, cloud.y, cloud.w, cloud.h, cloud.label, style);
+  }
+  // Weld symbols follow the view that carries the welded edge.
+  for (const weld of d.welds ?? []) {
+    const owner = placedById.get(weld.view);
+    if (!owner) continue;
+    weldSymbol(items, [owner.tx + weld.p[0] * owner.scale, owner.ty + weld.p[1] * owner.scale], weld.offset,
+      weld.end ? [owner.tx + weld.end[0] * owner.scale, owner.ty + weld.end[1] * owner.scale] : undefined,
+      weld.type, weld.size, weld.length, style);
+  }
   // Paper-space sketches: line work drawn directly on the sheet.
   for (const sketch of d.sketches ?? []) {
     for (const e of sketch.entities) {
@@ -522,6 +543,100 @@ function calloutBox(items: Item[], at: [number, number], end: [number, number] |
   leaderArrow(items, at, edge, style);
   items.push({ t: 'rect', x, y, w: wid, h, sw: Math.max(style.lineWidth, 0.25) });
   items.push({ t: 'text', s: text, x: x + wid / 2, y: y + h * 0.7, size, anchor: 'middle' });
+}
+
+/** Longest line width of a text note, used for hit testing. */
+export function noteWidth(text: string, size: number): number {
+  return Math.max(...text.split(/\r?\n/).map((line) => textWidth(line, size)), size * 2);
+}
+
+/** A free text note, with an optional leader to a projected point. */
+function textNote(items: Item[], note: DrawingText, at: [number, number] | null, style: ResolvedDrawingStyle) {
+  const size = Math.max(1.5, Math.min(20, note.height ?? style.textHeight));
+  const lines = note.text.split(/\r?\n/);
+  const lineH = size * 1.45;
+  const rad = ((note.angle ?? 0) * Math.PI) / 180;
+  if (at) {
+    items.push({ t: 'line', x1: at[0], y1: at[1], x2: note.x, y2: note.y, w: style.lineWidth });
+    leaderArrow(items, at, [note.x, note.y], style);
+  }
+  for (const [i, line] of lines.entries()) {
+    if (!line) continue;
+    items.push({
+      t: 'text', s: line,
+      x: note.x + i * lineH * Math.sin(rad),
+      y: note.y + i * lineH * Math.cos(rad),
+      size, rotate: note.angle ? -note.angle : undefined,
+    });
+  }
+}
+
+/** A revision cloud: a rectangle blown out into scalloped arcs. */
+function revisionCloud(items: Item[], x: number, y: number, w: number, h: number, label: string | undefined, style: ResolvedDrawingStyle) {
+  const depth = Math.max(1.6, Math.min(3.2, Math.min(w, h) / 8));
+  const d: string[] = [];
+  const edge = (x0: number, y0: number, x1: number, y1: number, cx: number, cy: number, n: number) => {
+    for (let i = 0; i < n; i++) {
+      const t0 = i / n, t1 = (i + 1) / n, tm = (t0 + t1) / 2;
+      const ax = x0 + (x1 - x0) * t0, ay = y0 + (y1 - y0) * t0;
+      const bx = x0 + (x1 - x0) * t1, by = y0 + (y1 - y0) * t1;
+      if (i === 0 && !d.length) d.push(`M${ax.toFixed(3)} ${ay.toFixed(3)}`);
+      d.push(`Q${(x0 + (x1 - x0) * tm + cx).toFixed(3)} ${(y0 + (y1 - y0) * tm + cy).toFixed(3)} ${bx.toFixed(3)} ${by.toFixed(3)}`);
+    }
+  };
+  edge(x, y, x + w, y, 0, -depth, Math.max(2, Math.round(w / 6)));
+  edge(x + w, y, x + w, y + h, depth, 0, Math.max(2, Math.round(h / 6)));
+  edge(x + w, y + h, x, y + h, 0, depth, Math.max(2, Math.round(w / 6)));
+  edge(x, y + h, x, y, -depth, 0, Math.max(2, Math.round(h / 6)));
+  items.push({ t: 'path', d: d.join(''), tx: 0, ty: 0, s: 1, w: style.lineWidth });
+  if (label) items.push({ t: 'text', s: label, x: x + w + 2, y: y + style.textHeight * 0.8, size: style.textHeight * 0.9 });
+}
+
+/** An ISO weld symbol: leader, horizontal reference line and the weld glyph. */
+function weldSymbol(
+  items: Item[],
+  at: [number, number],
+  offset: number,
+  end: [number, number] | undefined,
+  type: DrawingWeldType,
+  size: number | undefined,
+  length: number | undefined,
+  style: ResolvedDrawingStyle,
+) {
+  const target = annotationEnd(at, offset || 15, end);
+  const side = target[0] >= at[0] ? 1 : -1;
+  const text = Math.max(1.5, style.textHeight * 0.85);
+  const refEnd: [number, number] = [target[0] + side * 18, target[1]];
+  items.push({ t: 'line', x1: at[0], y1: at[1], x2: target[0], y2: target[1], w: style.lineWidth });
+  leaderArrow(items, at, target, style);
+  items.push({ t: 'line', x1: target[0], y1: target[1], x2: refEnd[0], y2: refEnd[1], w: style.lineWidth });
+  const sx = target[0] + side * 9;
+  if (type === 'fillet') {
+    items.push({ t: 'tri', a: [sx - 3, target[1] - 0.2], b: [sx + 3, target[1] - 0.2], c: [sx, target[1] - 4.2] });
+  } else if (type === 'square') {
+    items.push({ t: 'rect', x: sx - 2.6, y: target[1] - 4.2, w: 5.2, h: 4, sw: style.lineWidth });
+  } else if (type === 'groove') {
+    items.push({ t: 'path', d: `M${sx - 3} ${target[1]}L${sx} ${target[1] + 3.2}L${sx + 3} ${target[1]}`, tx: 0, ty: 0, s: 1, w: style.lineWidth });
+  } else {
+    items.push({ t: 'line', x1: sx, y1: target[1] - 4.2, x2: sx, y2: target[1] + 0.2, w: style.lineWidth });
+    items.push({ t: 'line', x1: sx - 3.2, y1: target[1] - 4.2, x2: sx + 3.2, y2: target[1] - 4.2, w: style.lineWidth });
+  }
+  if (size != null) items.push({ t: 'text', s: String(size), x: target[0] + side * 1.5, y: target[1] - 2, size: text });
+  if (length != null) items.push({ t: 'text', s: `-${length}`, x: target[0] + side * 13.5, y: target[1] - 2, size: text });
+}
+
+export function weldPreviewItems(at: [number, number], offset: number, style: ResolvedDrawingStyle, end?: [number, number]): Item[] {
+  const items: Item[] = [];
+  weldSymbol(items, at, offset, end, 'fillet', 5, undefined, style);
+  return items;
+}
+
+export function textPreviewItems(at: [number, number], style: ResolvedDrawingStyle): Item[] {
+  const size = style.textHeight;
+  return [
+    { t: 'line', x1: at[0], y1: at[1] - size * 0.2, x2: at[0] + size * 4.4, y2: at[1] - size * 0.2, w: style.lineWidth, dash: [1.6, 0.8] },
+    { t: 'text', s: tr("Text"), x: at[0], y: at[1], size },
+  ];
 }
 
 /**

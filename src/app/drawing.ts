@@ -3,10 +3,10 @@
 // added and removed; the sheet exports to PDF and SVG.
 
 import type { ProjectionResult } from '../kernel/protocol';
-import type { DrawingAngleLine, DrawingAnchor, DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingSketch, DrawingView, DrawingViewBreak, DrawingViewKind, EdgeRef, FaceRef, SectionAxis, SheetSize } from '../model/types';
+import type { DrawingAngleLine, DrawingAnchor, DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingSketch, DrawingView, DrawingViewBreak, DrawingViewKind, DrawingWeld, EdgeRef, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
-import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, calloutPreviewItems, datumPreviewItems, dimensionAngleDegrees, dimensionPreviewItems, drawingFontFamily, framePreviewItems, projectedSize, resolveDrawingStyle, roughnessPreviewItems, scaleLabel, sheetDims, standardLayout, toPdfPages, toSvg, toleranceSuffix, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
+import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, calloutPreviewItems, datumPreviewItems, dimensionAngleDegrees, dimensionPreviewItems, drawingFontFamily, framePreviewItems, projectedSize, resolveDrawingStyle, roughnessPreviewItems, scaleLabel, sheetDims, standardLayout, textPreviewItems, toPdfPages, toSvg, toleranceSuffix, weldPreviewItems, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
 import { cross, dot, normalize, toWorld } from '../math/vec';
 import { THREAD_PRESETS } from '../model/features';
 import { componentInstanceCount } from '../model/assembly';
@@ -271,6 +271,15 @@ export class DrawingWorkspace {
   private centerTool: 'line' | 'mark' | 'symmetry' | 'circular' | null = null;
   private centerFirst: { view: string; p: [number, number] } | null = null;
   private centerSecond: { view: string; p: [number, number] } | null = null;
+  /** Text tool: a plain note, or a leader note that first picks a projected point. */
+  private textTool: 'text' | 'leader' | null = null;
+  private textLeader: { view: string; p: [number, number] } | null = null;
+  /** Revision-cloud tool: drag a rectangle around the changed region. */
+  private revisionTool = false;
+  private revisionStart: [number, number] | null = null;
+  private revisionCurrent: [number, number] | null = null;
+  /** Weld-symbol tool. */
+  private weldTool = false;
   /** A manually placed detail view waiting for its window centre and rim on the source view. */
   private detailPick: { id: string; step: 'centre' | 'radius'; source?: string; centre?: [number, number] } | null = null;
   /** Dimension whose tolerance editor is open in the PropertyManager. */
@@ -293,7 +302,7 @@ export class DrawingWorkspace {
   private frameTool = false;
   /** A symbol whose feature point is chosen and is waiting for the click that places its leader end. */
   private annotationPending: {
-    kind: 'callout' | 'roughness' | 'datum' | 'frame';
+    kind: 'callout' | 'roughness' | 'datum' | 'frame' | 'weld';
     view: string;
     p: [number, number];
     end: [number, number];
@@ -470,6 +479,7 @@ export class DrawingWorkspace {
   /** Starts a paper-space sketch and makes the chosen tool active. */
   startSketch(tool: 'line' | 'rectangle' | 'circle' = 'line') {
     if (!this.doc) return;
+    this.stopNoteTools();
     this.pendingView = null;
     this.projectedParent = null;
     this.breakCreate = null;
@@ -538,6 +548,158 @@ export class DrawingWorkspace {
     this.paintHints(items, style);
   }
 
+  /** Text or Leader Text: the next click places the note, after picking a point for a leader. */
+  startText(leader = false) {
+    this.finishSketch();
+    this.calloutTool = false;
+    this.roughnessTool = false;
+    this.datumTool = false;
+    this.frameTool = false;
+    this.weldTool = false;
+    this.dimTool = false;
+    this.centerTool = null;
+    this.revisionTool = false;
+    this.annotationPending = null;
+    this.projectedParent = null;
+    this.textTool = leader ? 'leader' : 'text';
+    this.textLeader = null;
+    this.el.style.cursor = 'crosshair';
+    this.app.setStatus(leader
+      ? tr("Leader Text: click a point on the projected geometry, then where the text should sit.")
+      : tr("Text: click where the note should sit."));
+  }
+
+  private finishText() {
+    this.textTool = null;
+    this.textLeader = null;
+    this.hoverHit = null;
+    this.hoverAt = null;
+    this.el.style.cursor = '';
+    this.drawHints();
+  }
+
+  /** Other commands end the note, weld and revision-cloud tools so only one is live. */
+  private stopNoteTools() {
+    this.textTool = null;
+    this.textLeader = null;
+    this.weldTool = false;
+    this.revisionTool = false;
+    this.revisionStart = null;
+    this.revisionCurrent = null;
+  }
+
+  private pickTextPoint(x: number, y: number) {
+    const d = this.doc;
+    if (!d || !this.textTool) return;
+    if (this.textTool === 'leader' && !this.textLeader) {
+      const hit = this.annotationHitAt(x, y);
+      if (!hit?.p) { this.app.setStatus(tr("Pick a point on the projected geometry.")); return; }
+      this.textLeader = { view: hit.view, p: [...hit.p] as [number, number] };
+      this.hoverHit = hit;
+      this.hoverAt = [x, y];
+      this.app.setStatus(tr("Point picked. Click where the leader text should sit."));
+      this.drawHints();
+      return;
+    }
+    const used = new Set((d.texts ?? []).map((t) => t.id));
+    let n = used.size + 1;
+    while (used.has(`text${n}`)) n++;
+    const note = {
+      id: `text${n}`,
+      x: Math.round(x * 1000) / 1000,
+      y: Math.round(y * 1000) / 1000,
+      text: tr("Text"),
+      ...(this.textLeader ? { leader: this.textLeader } : {}),
+    };
+    this.update((doc) => { doc.texts = [...(doc.texts ?? []), note]; }, tr("Add text"));
+    this.browserFocus = 'texts';
+    this.finishText();
+    this.syncPanel();
+    this.app.setStatus(tr("Text placed. Edit its wording in the Text panel."));
+  }
+
+  /** Revision Cloud: down-drag defines the rectangle the cloud wraps. */
+  toggleRevisionCloud() {
+    this.revisionTool = !this.revisionTool;
+    this.calloutTool = false;
+    this.roughnessTool = false;
+    this.datumTool = false;
+    this.frameTool = false;
+    this.weldTool = false;
+    this.textTool = null;
+    this.textLeader = null;
+    this.dimTool = false;
+    this.centerTool = null;
+    this.annotationPending = null;
+    this.projectedParent = null;
+    this.revisionStart = null;
+    this.revisionCurrent = null;
+    this.el.style.cursor = this.revisionTool ? 'crosshair' : '';
+    this.drawHints();
+    this.app.setStatus(this.revisionTool ? tr("Revision Cloud: drag a rectangle around the changed region.") : this.defaultDrawingStatus());
+  }
+
+  private finishRevisionAt(start: [number, number], end: [number, number]) {
+    const d = this.doc;
+    if (!d) return;
+    const x = Math.round(Math.min(start[0], end[0]) * 1000) / 1000;
+    const y = Math.round(Math.min(start[1], end[1]) * 1000) / 1000;
+    const w = Math.round(Math.abs(end[0] - start[0]) * 1000) / 1000;
+    const h = Math.round(Math.abs(end[1] - start[1]) * 1000) / 1000;
+    if (w < 5 || h < 3) {
+      this.app.setStatus(tr("Drag a larger area for the revision cloud."));
+      return;
+    }
+    const used = new Set((d.revisions ?? []).map((r) => r.id));
+    let n = used.size + 1;
+    while (used.has(`rev${n}`)) n++;
+    this.update((doc) => {
+      doc.revisions = [...(doc.revisions ?? []), { id: `rev${n}`, x, y, w, h, label: doc.revision || undefined }];
+    }, tr("Add revision cloud"));
+    this.revisionTool = false;
+    this.browserFocus = 'revisions';
+    this.el.style.cursor = '';
+    this.drawHints();
+    this.syncPanel();
+    this.app.setStatus(tr("Revision cloud added. Edit its label in the panel."));
+  }
+
+  /** Draws the rectangle the revision cloud will wrap, while the pointer drags. */
+  private drawRevisionHint() {
+    const p = this.revisionCurrent;
+    if (!p || !this.revisionStart || !this.hintLayer) return;
+    const d = this.doc;
+    if (!d) return;
+    const style = resolveDrawingStyle(d.style);
+    const s = this.revisionStart;
+    const x = Math.min(s[0], p[0]), y = Math.min(s[1], p[1]);
+    const w = Math.abs(p[0] - s[0]), h = Math.abs(p[1] - s[1]);
+    this.paintHints([
+      { t: 'rect', x, y, w, h, sw: Math.max(style.lineWidth, 0.3) },
+      { t: 'text', s: `${w.toFixed(1)} × ${h.toFixed(1)}`, x: x + w / 2, y: y - 1.5, size: style.textHeight * 0.8, anchor: 'middle' },
+    ], style);
+  }
+
+  /** Crosshair, and the leader when a Leader Text point is already picked. */
+  private drawTextHint() {
+    const d = this.doc;
+    const p = this.hoverAt;
+    if (!d || !this.hintLayer) return;
+    if (!p) { this.hintLayer.innerHTML = ''; return; }
+    const style = resolveDrawingStyle(d.style);
+    const px = this.px();
+    const items: Item[] = [...textPreviewItems(p, style)];
+    if (this.textLeader) {
+      const view = d.views.find((v) => v.id === this.textLeader!.view);
+      const at = view ? this.sheetPoint(view, this.textLeader.p) : null;
+      if (at) {
+        items.push({ t: 'line', x1: at[0], y1: at[1], x2: p[0], y2: p[1], w: style.lineWidth });
+        items.push({ t: 'rect', x: at[0] - 2.4 * px, y: at[1] - 2.4 * px, w: 4.8 * px, h: 4.8 * px, sw: 1.4 * px });
+      }
+    }
+    this.paintHints(items, style);
+  }
+
   /** Adds one sketch entity to the active sheet, creating its sketch on first use. */
   private addSketchEntity(entity: DrawingSketch['entities'][number]) {
     const id = this.sketchId ?? this.nextSketchId();
@@ -594,6 +756,7 @@ export class DrawingWorkspace {
     this.sketchTool = null;
     this.sketchId = null;
     this.sketchFirst = null;
+    this.stopNoteTools();
     this.el.style.cursor = '';
     void this.refresh();
     this.syncPanel();
@@ -644,7 +807,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -1090,7 +1253,7 @@ export class DrawingWorkspace {
   }
 
   private get annotationActive() {
-    return this.calloutActive || this.roughnessActive || this.datumActive || this.frameActive || this.centerActive;
+    return this.calloutActive || this.roughnessActive || this.datumActive || this.frameActive || this.weldActive || this.centerActive;
   }
 
   /** Updates the snap marker and ghost annotation while a symbol tool is active. */
@@ -1103,9 +1266,9 @@ export class DrawingWorkspace {
   }
 
   /** The leader end a first click would use, matching the placed symbol's default. */
-  private defaultAnnotationEnd(kind: 'callout' | 'roughness' | 'datum' | 'frame', p: [number, number]): [number, number] {
+  private defaultAnnotationEnd(kind: 'callout' | 'roughness' | 'datum' | 'frame' | 'weld', p: [number, number]): [number, number] {
     if (kind === 'callout') return [p[0] + 12, p[1] - 15];
-    const dist = kind === 'roughness' ? 10 : kind === 'datum' ? 12 : 14;
+    const dist = kind === 'roughness' ? 10 : kind === 'datum' ? 12 : kind === 'weld' ? 16 : 14;
     return [p[0] + dist * 0.62, p[1] - dist * 0.78];
   }
 
@@ -1154,6 +1317,15 @@ export class DrawingWorkspace {
     if (!d || !this.hintLayer) return;
     if (this.sketchTool) {
       this.drawSketchHint();
+      return;
+    }
+    if (this.textTool) {
+      this.drawTextHint();
+      return;
+    }
+    if (this.revisionTool) {
+      if (this.revisionStart) this.drawRevisionHint();
+      else this.hintLayer.innerHTML = '';
       return;
     }
     if (!this.dimActive) {
@@ -1391,6 +1563,7 @@ export class DrawingWorkspace {
       else if (this.roughnessActive) items.push(...roughnessPreviewItems(at, 10, style, end));
       else if (this.datumActive) items.push(...datumPreviewItems(at, 12, pending?.label ?? this.nextDatumLabel(), style, end));
       else if (this.frameActive) items.push(...framePreviewItems(at, 14, style, end));
+      else if (this.weldActive) items.push(...weldPreviewItems(at, 16, style, end));
       else if (this.centerActive && (this.centerTool === 'mark' || this.centerTool === 'circular') && hover?.radius) {
         const arm = this.centerTool === 'circular'
           ? hover.radius * this.effectiveScale(view!) * 1.2 + 4
@@ -1460,6 +1633,7 @@ export class DrawingWorkspace {
     }
     this.dimTool = true;
     this.dimMode = mode;
+    this.stopNoteTools();
     this.dimSeries = null;
     this.seriesFirst = null;
     this.seriesPrev = null;
@@ -1981,6 +2155,7 @@ export class DrawingWorkspace {
   /** Starts or ends the tolerance callout tool. */
   toggleCalloutTool() {
     this.calloutTool = !this.calloutTool;
+    this.stopNoteTools();
     this.dimTool = false;
     this.roughnessTool = false;
     this.datumTool = false;
@@ -2008,7 +2183,7 @@ export class DrawingWorkspace {
   }
 
   /** Snap the feature point, then let the next click set the leader end. */
-  private startAnnotation(kind: 'callout' | 'roughness' | 'datum' | 'frame', x: number, y: number): boolean {
+  private startAnnotation(kind: 'callout' | 'roughness' | 'datum' | 'frame' | 'weld', x: number, y: number): boolean {
     const d = this.doc;
     if (!d) return false;
     const hit = this.annotationHitAt(x, y);
@@ -2078,6 +2253,18 @@ export class DrawingWorkspace {
         }];
       }, tr("Add datum"));
       this.app.setStatus(tr("Datum added. Edit its letter in the panel."));
+    } else if (pending.kind === 'weld') {
+      const existing = d.welds ?? [];
+      let n = existing.length + 1;
+      const used = new Set(existing.map((q) => q.id));
+      while (used.has(`weld${n}`)) n++;
+      this.update((doc) => {
+        doc.welds = [...(doc.welds ?? []), {
+          id: `weld${n}`, view: pending.view, p: pending.p, end, offset,
+          type: 'fillet', size: 5,
+        }];
+      }, tr("Add weld symbol"));
+      this.app.setStatus(tr("Weld symbol added. Edit its size in the panel."));
     } else {
       const existing = d.featureFrames ?? [];
       let n = existing.length + 1;
@@ -2104,6 +2291,7 @@ export class DrawingWorkspace {
   /** Starts or ends the surface-roughness symbol tool. */
   toggleRoughnessTool() {
     this.roughnessTool = !this.roughnessTool;
+    this.stopNoteTools();
     this.dimTool = false;
     this.calloutTool = false;
     this.datumTool = false;
@@ -2138,6 +2326,7 @@ export class DrawingWorkspace {
   /** Starts or ends the datum feature-symbol tool. */
   toggleDatumTool() {
     this.datumTool = !this.datumTool;
+    this.stopNoteTools();
     this.dimTool = false;
     this.calloutTool = false;
     this.roughnessTool = false;
@@ -2184,6 +2373,7 @@ export class DrawingWorkspace {
   /** Starts or ends the feature-control-frame tool. */
   toggleFrameTool() {
     this.frameTool = !this.frameTool;
+    this.stopNoteTools();
     this.dimTool = false;
     this.calloutTool = false;
     this.roughnessTool = false;
@@ -2214,8 +2404,45 @@ export class DrawingWorkspace {
     this.startAnnotation('frame', x, y);
   }
 
+  /** Starts or ends the weld-symbol tool. */
+  toggleWeldTool() {
+    this.weldTool = !this.weldTool;
+    this.dimTool = false;
+    this.calloutTool = false;
+    this.roughnessTool = false;
+    this.datumTool = false;
+    this.frameTool = false;
+    this.textTool = null;
+    this.revisionTool = false;
+    this.annotationPending = null;
+    this.dimFirst = null;
+    this.dimCircle = null;
+    this.dimPending = null;
+    this.centerTool = null;
+    this.centerFirst = null;
+    this.pendingView = null;
+    this.detailPick = null;
+    this.el.style.cursor = this.weldTool ? 'crosshair' : '';
+    this.app.setStatus(this.weldTool
+      ? tr("Weld symbol: click the welded edge, then click to place the symbol (Esc to finish).")
+      : this.defaultDrawingStatus());
+    this.hoverHit = null;
+    this.drawHints();
+    this.el.focus({ preventScroll: true });
+  }
+
+  private get weldActive() {
+    return this.weldTool;
+  }
+
+  /** Adds a weld symbol led from the picked edge. */
+  private pickWeldPoint(x: number, y: number) {
+    this.startAnnotation('weld', x, y);
+  }
+
   /** Starts or ends a centreline tool. */
   toggleCenterTool(kind: 'line' | 'mark' | 'symmetry' | 'circular') {
+    this.stopNoteTools();
     if (this.centerTool === kind) {
       this.centerTool = null;
       this.centerFirst = null;
@@ -2537,6 +2764,20 @@ export class DrawingWorkspace {
       }
       this.el.focus({ preventScroll: true });
       const [x, y] = this.toSheet(e.clientX, e.clientY);
+      if (this.textTool && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickTextPoint(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
+      if (this.revisionTool && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.revisionStart = [x, y];
+        this.revisionCurrent = [x, y];
+        this.drawRevisionHint();
+        this.el.focus({ preventScroll: true });
+        return;
+      }
       if (this.sketchTool && e.button === 0) {
         this.el.setPointerCapture(e.pointerId);
         this.pickSketchPoint(x, y);
@@ -2623,6 +2864,12 @@ export class DrawingWorkspace {
       if (this.frameActive && e.button === 0) {
         this.el.setPointerCapture(e.pointerId);
         this.pickFramePoint(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
+      if (this.weldActive && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickWeldPoint(x, y);
         this.el.focus({ preventScroll: true });
         return;
       }
@@ -2719,6 +2966,17 @@ export class DrawingWorkspace {
         this.drawHints();
         return;
       }
+      if (!drag && this.textTool) {
+        this.hoverAt = this.toSheet(e.clientX, e.clientY);
+        this.drawHints();
+        return;
+      }
+      if (!drag && this.revisionTool) {
+        this.revisionCurrent = this.toSheet(e.clientX, e.clientY);
+        this.drawRevisionHint();
+        return;
+      }
+      if (!drag && this.weldActive) { this.updateAnnotationHover(e.clientX, e.clientY); return; }
       if (!drag && this.projectedParent) { this.updateProjectedHover(e.clientX, e.clientY); return; }
       if (!drag && ((this.pendingView === 'detail' && this.detailCreate) || (this.pendingView === 'section' && this.sectionCreate) || this.breakCreate)) {
         this.hoverAt = this.toSheet(e.clientX, e.clientY);
@@ -2809,6 +3067,14 @@ export class DrawingWorkspace {
     const end = (e: PointerEvent) => {
       pointers.delete(e.pointerId);
       if (pinch) { if (pointers.size < 2) pinch = null; return; }
+      if (this.revisionStart) {
+        const start = this.revisionStart;
+        const current = this.revisionCurrent ?? start;
+        this.revisionStart = null;
+        this.revisionCurrent = null;
+        this.finishRevisionAt(start, current);
+        return;
+      }
       if ((drag?.kind === 'view' || drag?.kind === 'section' || drag?.kind === 'dimension') && drag.moved) this.app.store.endBatch();
       drag = null;
     };
@@ -2862,6 +3128,22 @@ export class DrawingWorkspace {
       if (e.key === 'Escape' && this.sketchTool) {
         e.preventDefault();
         this.finishSketch();
+        return;
+      }
+      if (e.key === 'Escape' && this.textTool) {
+        e.preventDefault();
+        this.finishText();
+        this.app.setStatus(this.defaultDrawingStatus());
+        return;
+      }
+      if (e.key === 'Escape' && this.revisionTool) {
+        e.preventDefault();
+        this.toggleRevisionCloud();
+        return;
+      }
+      if (e.key === 'Escape' && this.weldTool) {
+        e.preventDefault();
+        this.toggleWeldTool();
         return;
       }
       if (e.key === 'Escape' && this.breakCreate) {
@@ -3012,6 +3294,7 @@ export class DrawingWorkspace {
   startProjectedView() {
     const d = this.doc;
     const base = d?.views.find((v) => v.id === this.selected);
+    this.stopNoteTools();
     if (!d || !base) {
       this.app.setStatus(tr("Select a base view before creating a projected view."));
       return;
@@ -3106,6 +3389,7 @@ export class DrawingWorkspace {
   startView(kind: DrawingViewKind, manual = false) {
     const d = this.doc;
     if (!d) return;
+    this.stopNoteTools();
     if (!manual && d.autoPlaceViews === true) { this.addView(kind); return; }
     if (kind === 'detail' && !d.views.some((v) => v.kind !== 'detail')) {
       toast({ kind: 'warning', message: tr("Add a view before a detail view.") });
@@ -3169,6 +3453,7 @@ export class DrawingWorkspace {
   startBreakView(id?: string) {
     const d = this.doc;
     if (!d) return;
+    this.stopNoteTools();
     const views = d.views.filter((v) => v.kind !== 'detail');
     if (!views.length) {
       toast({ kind: 'warning', message: tr("Add a view before breaking it.") });
@@ -3817,6 +4102,8 @@ export class DrawingPanel extends PropertyPanel {
     root.append(row(tr("Change Table"), 'changes', 'files', d.showRevisionTable === true ? tr("Inserted") : tr("Not inserted")));
     root.append(row(tr("Sketched Symbols"), 'symbols', 'centerline', `${(d.centerlines ?? []).length}`));
     root.append(row(tr("Sketches"), 'sketches', 'sketch', `${(d.sketches ?? []).length}`));
+    root.append(row(tr("Text"), 'texts', 'text', `${(d.texts ?? []).length}`));
+    root.append(row(tr("Revision Clouds"), 'revisions', 'cloud', `${(d.revisions ?? []).length}`));
     root.append(folder(`${tr("Sheet {0}", [String(ws.activeSheetIndex + 1)])}`));
     root.append(row(tr("Default Frame"), 'sheet', 'files', d.frame === 'gb' ? tr("GB frame (binding edge)") : tr("No frame")));
     root.append(row(d.frame === 'gb' ? 'GB1' : tr("Title Block"), 'title', 'files', d.title || this.app.store.doc.name));
@@ -3839,8 +4126,10 @@ export class DrawingPanel extends PropertyPanel {
   /** Settings for the node picked in the browser; nothing else is shown. */
   private focusProperties(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement[] {
     const ws = this.ws;
-    if (this.focus === 'symbols') return [this.symbolSection(d), this.dimensionsSection(d), this.centerlinesSection(d), this.calloutsSection(d), this.roughnessSection(d), this.datumSection(d), this.featureFrameSection(d)];
+    if (this.focus === 'symbols') return [this.symbolSection(d), this.dimensionsSection(d), this.centerlinesSection(d), this.calloutsSection(d), this.roughnessSection(d), this.datumSection(d), this.featureFrameSection(d), this.weldsSection(d)];
     if (this.focus === 'sketches') return [this.sketchesSection(d)];
+    if (this.focus === 'texts') return [this.textsSection(d)];
+    if (this.focus === 'revisions') return [this.revisionsSection(d)];
     // A selected annotation opens its own editor, as in Inventor.
     if (ws.selectedDimension) return [this.dimensionsSection(d)];
     if (ws.selectedRoughness) return [this.roughnessSection(d)];
@@ -4010,6 +4299,158 @@ export class DrawingPanel extends PropertyPanel {
       add,
       h('div', { class: 'field-label' }, tr("Draw lines, rectangles or circles on the sheet; Esc finishes the sketch.")),
     ]);
+  }
+
+  /** Free notes and leader text placed on the sheet. */
+  private textsSection(d: NonNullable<DrawingWorkspace['doc']>) {
+    const ws = this.ws;
+    const style = resolveDrawingStyle(d.style);
+    const list = h('div', { class: 'relations-list' });
+    const texts = d.texts ?? [];
+    for (const [i, note] of texts.entries()) {
+      const body = h('textarea', {
+        class: 'input', rows: '2', 'aria-label': tr("Text content {0}", [String(i + 1)]),
+      }) as HTMLTextAreaElement;
+      body.value = note.text;
+      body.addEventListener('change', () => ws.updateFromPanel((doc) => {
+        const target = (doc.texts ?? []).find((q) => q.id === note.id);
+        if (target) target.text = body.value;
+      }, tr("Edit text")));
+      const height = h('input', {
+        class: 'input', type: 'number', min: '1', max: '20', step: '0.5',
+        'aria-label': tr("Text height {0}", [String(i + 1)]),
+      }) as HTMLInputElement;
+      height.value = String(note.height ?? style.textHeight);
+      height.addEventListener('change', () => {
+        const v = Number(height.value);
+        if (!Number.isFinite(v)) return;
+        ws.updateFromPanel((doc) => {
+          const target = (doc.texts ?? []).find((q) => q.id === note.id);
+          if (target) target.height = Math.max(1, Math.min(20, v));
+        }, tr("Text height"));
+      });
+      const angle = h('input', {
+        class: 'input', type: 'number', min: '-360', max: '360', step: '15',
+        'aria-label': tr("Text angle {0}", [String(i + 1)]),
+      }) as HTMLInputElement;
+      angle.value = String(note.angle ?? 0);
+      angle.addEventListener('change', () => {
+        const v = Number(angle.value);
+        if (!Number.isFinite(v)) return;
+        ws.updateFromPanel((doc) => {
+          const target = (doc.texts ?? []).find((q) => q.id === note.id);
+          if (target) target.angle = Math.max(-360, Math.min(360, v));
+        }, tr("Text angle"));
+      });
+      const del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Delete text {0}", [String(i + 1)]) }, icon('trash', 14));
+      del.addEventListener('click', () => ws.updateFromPanel((doc) => {
+        doc.texts = (doc.texts ?? []).filter((q) => q.id !== note.id);
+      }, tr("Delete text")));
+      list.append(h('div', { class: 'rel-btn', style: { cursor: 'default', flexDirection: 'column', alignItems: 'stretch' } },
+        h('div', { style: { display: 'flex', gap: '6px', alignItems: 'flex-start' } }, body, del),
+        h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' } },
+          h('div', {}, h('div', { class: 'field-label' }, tr("Height")), height),
+          h('div', {}, h('div', { class: 'field-label' }, tr("Angle")), angle)),
+        note.leader ? h('div', { class: 'field-label' }, tr("Leader text")) : null,
+      ));
+    }
+    if (!texts.length) list.append(h('div', { class: 'field-label' }, tr("No text on this sheet yet.")));
+    const add = h('button', { class: 'btn small', type: 'button' }, icon('text', 14), tr("Text"));
+    add.addEventListener('click', () => ws.startText(false));
+    const leader = h('button', { class: 'btn small', type: 'button' }, icon('text', 14), tr("Leader Text"));
+    leader.addEventListener('click', () => ws.startText(true));
+    return section(tr("Text"), [
+      list,
+      h('div', { class: 'row' }, add, leader),
+      h('div', { class: 'field-label' }, tr("Click to place a note, then edit its wording; Esc cancels placement.")),
+    ]);
+  }
+
+  private revisionsSection(d: NonNullable<DrawingWorkspace['doc']>) {
+    const ws = this.ws;
+    const list = h('div', { class: 'relations-list' });
+    const clouds = d.revisions ?? [];
+    for (const [i, cloud] of clouds.entries()) {
+      const label = h('input', {
+        class: 'input', value: cloud.label ?? d.revision ?? '', 'aria-label': tr("Revision cloud label {0}", [String(i + 1)]),
+      }) as HTMLInputElement;
+      label.addEventListener('change', () => ws.updateFromPanel((doc) => {
+        const target = (doc.revisions ?? []).find((q) => q.id === cloud.id);
+        if (target) target.label = label.value.trim() || undefined;
+      }, tr("Revision cloud label")));
+      const del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Delete revision cloud {0}", [String(i + 1)]) }, icon('trash', 14));
+      del.addEventListener('click', () => ws.updateFromPanel((doc) => {
+        doc.revisions = (doc.revisions ?? []).filter((q) => q.id !== cloud.id);
+      }, tr("Delete revision cloud")));
+      list.append(h('div', { class: 'rel-btn', style: { cursor: 'default' } },
+        label,
+        h('span', { class: 'browser-sub' }, `${cloud.w.toFixed(0)} × ${cloud.h.toFixed(0)}`),
+        del,
+      ));
+    }
+    if (!clouds.length) list.append(h('div', { class: 'field-label' }, tr("No revision clouds on this sheet yet.")));
+    const add = h('button', { class: 'btn small', type: 'button' }, icon('cloud', 14), tr("Revision Cloud"));
+    add.addEventListener('click', () => ws.toggleRevisionCloud());
+    return section(tr("Revision Clouds"), [list, add]);
+  }
+
+  private weldsSection(d: NonNullable<DrawingWorkspace['doc']>) {
+    const ws = this.ws;
+    const list = h('div', { class: 'relations-list' });
+    const welds = d.welds ?? [];
+    for (const [i, weld] of welds.entries()) {
+      const type = selectField(tr("Weld type"), weld.type, [
+        { value: 'fillet', label: tr("Fillet weld") },
+        { value: 'square', label: tr("Square weld") },
+        { value: 'groove', label: tr("Groove weld") },
+        { value: 'butt', label: tr("Butt weld") },
+      ], (v) => ws.updateFromPanel((doc) => {
+        const target = (doc.welds ?? []).find((q) => q.id === weld.id);
+        if (target) target.type = v as NonNullable<DrawingWeld['type']>;
+      }, tr("Weld type")));
+      const size = h('input', {
+        class: 'input', type: 'number', min: '0.1', max: '100', step: '0.5',
+        'aria-label': tr("Weld size {0}", [String(i + 1)]),
+      }) as HTMLInputElement;
+      size.value = String(weld.size ?? 5);
+      size.addEventListener('change', () => {
+        const v = Number(size.value);
+        if (!Number.isFinite(v)) return;
+        ws.updateFromPanel((doc) => {
+          const target = (doc.welds ?? []).find((q) => q.id === weld.id);
+          if (target) target.size = Math.max(0.1, Math.min(100, v));
+        }, tr("Weld size"));
+      });
+      const length = h('input', {
+        class: 'input', type: 'number', min: '0', step: '1',
+        'aria-label': tr("Weld length {0}", [String(i + 1)]),
+        placeholder: tr("Optional"),
+      }) as HTMLInputElement;
+      length.value = weld.length != null ? String(weld.length) : '';
+      length.addEventListener('change', () => {
+        const v = Number(length.value);
+        ws.updateFromPanel((doc) => {
+          const target = (doc.welds ?? []).find((q) => q.id === weld.id);
+          if (target) target.length = Number.isFinite(v) && v > 0 ? v : undefined;
+        }, tr("Weld length"));
+      });
+      const del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Delete weld symbol {0}", [String(i + 1)]) }, icon('trash', 14));
+      del.addEventListener('click', () => ws.updateFromPanel((doc) => {
+        doc.welds = (doc.welds ?? []).filter((q) => q.id !== weld.id);
+      }, tr("Delete weld symbol")));
+      list.append(h('div', { class: 'rel-btn', style: { cursor: 'default', flexDirection: 'column', alignItems: 'stretch' } },
+        h('div', { style: { display: 'flex', gap: '6px', alignItems: 'center' } },
+          h('span', { class: 'grow field-label' }, tr("Weld {0}", [String(i + 1)])), del),
+        type,
+        h('div', { style: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' } },
+          h('div', {}, h('div', { class: 'field-label' }, tr("Weld size")), size),
+          h('div', {}, h('div', { class: 'field-label' }, tr("Weld length")), length)),
+      ));
+    }
+    if (!welds.length) list.append(h('div', { class: 'field-label' }, tr("No weld symbols on this sheet yet.")));
+    const add = h('button', { class: 'btn small', type: 'button' }, icon('smartDimension', 14), tr("Weld Symbol"));
+    add.addEventListener('click', () => ws.toggleWeldTool());
+    return section(tr("Weld Symbols"), [list, add]);
   }
 
   /** Sheet tabs: switch between sheets, add one or delete an extra one. */

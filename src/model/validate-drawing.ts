@@ -154,6 +154,35 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
       }
     }
   }
+  if (value.texts != null) {
+    if (!Array.isArray(value.texts)) return false;
+    for (const t of value.texts) {
+      if (!object(t) || typeof t.id !== 'string' || !t.id || !finite(t.x) || !finite(t.y)) return false;
+      if (typeof t.text !== 'string' || t.text.length > 1000) return false;
+      if (!inRange(t.height, 1, 20) || !inRange(t.angle, -360, 360)) return false;
+      if (t.leader != null) {
+        if (!object(t.leader) || typeof t.leader.view !== 'string' || !t.leader.view) return false;
+        if (!Array.isArray(t.leader.p) || t.leader.p.length !== 2 || !t.leader.p.every(finite)) return false;
+      }
+    }
+  }
+  if (value.revisions != null) {
+    if (!Array.isArray(value.revisions)) return false;
+    for (const r of value.revisions) {
+      if (!object(r) || typeof r.id !== 'string' || !r.id || !finite(r.x) || !finite(r.y)
+        || !finite(r.w) || !finite(r.h) || r.w <= 0 || r.h <= 0) return false;
+      if (r.label != null && (typeof r.label !== 'string' || r.label.length > 8)) return false;
+    }
+  }
+  if (value.welds != null) {
+    if (!Array.isArray(value.welds)) return false;
+    for (const w of value.welds) {
+      if (!object(w) || typeof w.id !== 'string' || !w.id || typeof w.view !== 'string' || !w.view) return false;
+      if (!Array.isArray(w.p) || w.p.length !== 2 || !w.p.every(finite)) return false;
+      if (!finite(w.offset) || !['fillet', 'square', 'groove', 'butt'].includes(w.type as string)) return false;
+      if (!inRange(w.size, 0.1, 100) || (w.length != null && (!finite(w.length) || w.length <= 0))) return false;
+    }
+  }
   if (value.sheets != null) {
     if (!Array.isArray(value.sheets)) return false;
     for (const sheet of value.sheets) if (!validDrawing(sheet, true)) return false;

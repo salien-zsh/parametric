@@ -207,6 +207,9 @@ The **Mechanical** tab holds the power-transmission generators. Every generator 
 - **Auxiliary views** look square on at a picked planar face (the face's normal is the view direction).
 - **Detail views** magnify a circular window of another view (centred on a hole when there is one), clipped to the window and labelled DETAIL A (2:1) with the window's circle drawn.
 - Each view can take its own scale; the selected view's controls (hidden lines, dimensions, section plane, detail window, scale) open in the drawing panel.
+- The Drawing toolbar follows Fusion's Create/Annotate/Tables/Export layout: base, projected, section, detail, auxiliary and break views, plus a paper-space sketch on the sheet.
+- Break views shorten a view between two break lines; projected views can keep or drop their alignment.
+- Text notes and leader text can be placed on the sheet and edited in the Text panel; revision clouds mark changed regions of a view, and weld symbols carry a type, leg size and optional length.
 - Centre marks on the circular holes facing a view, and numbered balloons for assembly drawings that match the bill of materials.
 - Title block carries the drawing number and revision beside the title, scale, material, units, date and author.
 - Drawings export to PDF, SVG and DXF (named layers: VIEW, HIDDEN, DIM, TEXT, BORDER, BALLOON).

@@ -11,8 +11,8 @@ test('the auxiliary view uses the plane chosen in the panel', async ({ page }) =
   await clickDrawingNode(page, 'Model Views');
 
   const face = page.getByLabel('Auxiliary face');
+  await expect.poll(() => face.locator('option').count()).toBeGreaterThan(0);
   const options = await face.locator('option').evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value));
-  expect(options.length).toBeGreaterThan(0);
   const chosen = options[options.length - 1];
   await face.selectOption(chosen);
   await page.locator('#left-panel').getByRole('button', { name: 'Auxiliary View', exact: true }).click();

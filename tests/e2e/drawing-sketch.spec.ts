@@ -27,6 +27,9 @@ test('Draw the Fusion Drawing panel names and view commands', async ({ page }) =
   for (const name of ['Geometry', 'Dimensions', 'Text', 'Symbols']) {
     await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
   }
+  for (const name of ['Text', 'Leader Text', 'Weld Symbol', 'Revision Cloud']) {
+    await expect(page.locator('.cm-tools').getByRole('button', { name, exact: true })).toBeVisible();
+  }
   expect(errors).toEqual([]);
 });
 

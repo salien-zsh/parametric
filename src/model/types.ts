@@ -1205,6 +1205,53 @@ export interface DrawingSketch {
   entities: DrawingSketchEntity[];
 }
 
+/** A free-standing text note on the sheet, like Fusion's Text and Leader Text. */
+export interface DrawingText {
+  id: Id;
+  /** Baseline anchor of the first line, in sheet millimetres (y down). */
+  x: number;
+  y: number;
+  /** The note; line breaks make a paragraph. */
+  text: string;
+  /** Letter height in sheet millimetres; missing follows the sheet style. */
+  height?: number;
+  /** Rotation in degrees, positive counter-clockwise on the printed sheet. */
+  angle?: number;
+  /** Leader text: the model point the leader points at, in a view's coordinates. */
+  leader?: { view: Id; p: [number, number] };
+}
+
+/** A revision cloud drawn around changed geometry, in sheet millimetres. */
+export interface DrawingRevision {
+  id: Id;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Optional revision letter shown beside the cloud. */
+  label?: string;
+}
+
+/** Weld symbol types drawn on the reference line. */
+export type DrawingWeldType = 'fillet' | 'square' | 'groove' | 'butt';
+
+/** A weld symbol led from a projected edge. */
+export interface DrawingWeld {
+  id: Id;
+  view: Id;
+  /** The point the leader points at, in the view's projection coordinates. */
+  p: [number, number];
+  /** Where the leader meets the reference line; missing uses the offset. */
+  end?: [number, number];
+  /** Leader length in sheet millimetres; negative puts the symbol below-left. */
+  offset: number;
+  type: DrawingWeldType;
+  /** Leg or groove size in millimetres. */
+  size?: number;
+  /** Weld length in millimetres. */
+  length?: number;
+}
+
 export interface DrawingDoc {
   /** Drawing (document) number shown in the title block. */
   number?: string;
@@ -1263,6 +1310,12 @@ export interface DrawingDoc {
   featureFrames?: DrawingFeatureControl[];
   /** Paper-space sketches drawn on this sheet. */
   sketches?: DrawingSketch[];
+  /** Free-standing text notes, including leader text. */
+  texts?: DrawingText[];
+  /** Revision clouds around changed regions. */
+  revisions?: DrawingRevision[];
+  /** Weld symbols led from projected edges. */
+  welds?: DrawingWeld[];
   /** Further sheets of the same drawing (the fields above are sheet 1). */
   sheets?: DrawingDoc[];
   title: string;
