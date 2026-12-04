@@ -4,7 +4,7 @@
 
 import type { ProjectionResult } from '../kernel/protocol';
 import { type Vec3, cross, normalize } from '../math/vec';
-import type { DrawingDatumModifier, DrawingDimensionFormat, DrawingDoc, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingStyle, DrawingText, DrawingTolerance, DrawingView, DrawingViewKind, DrawingWeldType, SheetSize } from '../model/types';
+import type { DrawingDatumModifier, DrawingDimensionFormat, DrawingDoc, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingStyle, DrawingText, DrawingTolerance, DrawingView, DrawingViewDisplayStyle, DrawingViewKind, DrawingWeldType, SheetSize } from '../model/types';
 import { PdfPage, buildPdf, textWidth } from './pdf';
 import { tr } from '../i18n';
 
@@ -94,6 +94,11 @@ export const VIEW_LABELS: Record<DrawingViewKind, string> = {
   detail: tr("Detail"),
   auxiliary: tr("Auxiliary"),
 };
+
+/** Fusion Display Style of a view, including documents saved before the field existed. */
+export function viewDisplayStyle(v: DrawingView): DrawingViewDisplayStyle {
+  return v.displayStyle ?? (v.hidden ? 'hidden' : 'visible');
+}
 
 /** Size of a view of a box, in model units (paper width, height). */
 export function projectedSize(kind: DrawingViewKind, min: Vec3, max: Vec3): [number, number] {
@@ -324,10 +329,15 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
   }
   for (const [i, { v, pr, tx, ty, f, scale }] of placed.entries()) {
     const [bx0, by0, bx1, by1] = pr.bounds!;
-    if (v.hidden) for (const p of pr.hidden) items.push({ t: 'path', d: p, tx, ty, s: scale, w: HIDDEN_W, dash: [1.6, 0.8], view: v.id });
+    const display = viewDisplayStyle(v);
+    if (display !== 'visible') for (const p of pr.hidden) {
+      items.push(display === 'wireframe'
+        ? { t: 'path', d: p, tx, ty, s: scale, w: VISIBLE_W, view: v.id }
+        : { t: 'path', d: p, tx, ty, s: scale, w: HIDDEN_W, dash: [1.6, 0.8], view: v.id });
+    }
     for (const p of pr.visible) items.push({ t: 'path', d: p, tx, ty, s: scale, w: VISIBLE_W, view: v.id });
     // The cut face of a section view is hatched; its outline is already drawn.
-    if (v.kind === 'detail' && v.detail) {
+    if (v.kind === 'detail' && v.detail && v.showWindow !== false) {
       items.push({ t: 'circle', x: v.x, y: v.y, r: v.detail.radius * (scales.get(v.id) ?? d.scale), sw: 0.25 });
     }
     if (v.kind === 'section' && pr.section?.length) {
@@ -343,18 +353,20 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     }
     const { x0: fx0, x1: fx1, y0: fy0, y1: fy1 } = f;
     const letter = letters.get(v.id);
-    const base = v.kind === 'section' && letter
+    const base = v.label?.trim() || (v.kind === 'section' && letter
       ? `${tr("SECTION")} ${letter}-${letter}`
       : v.kind === 'detail' && letter ? `${tr("DETAIL")} ${letter}`
-        : v.kind === 'auxiliary' && letter ? `${tr("AUXILIARY")} ${letter}` : VIEW_LABELS[v.kind].toUpperCase();
+        : v.kind === 'auxiliary' && letter ? `${tr("AUXILIARY")} ${letter}` : VIEW_LABELS[v.kind].toUpperCase());
     // An exploded assembly drawing marks the viewpoint that shows it.
     const shown = info.exploded && v.kind === 'isometric' ? `${base} (${tr("EXPLODED")})` : base;
     const scaled = v.kind === 'detail' && v.detail
       ? `${shown} (${scaleLabel(v.detail.scale)})`
       : v.scale != null && v.scale !== d.scale ? `${shown} (${scaleLabel(v.scale)})` : shown;
-    const label = viewLabel(scaled, f, hasDims(v), taken.filter((_, j) => j !== i), w, h);
-    items.push(label.item);
-    taken.push(label.box);
+    if (v.showLabel !== false) {
+      const label = viewLabel(scaled, f, hasDims(v), taken.filter((_, j) => j !== i), w, h);
+      items.push(label.item);
+      taken.push(label.box);
+    }
     // Centre marks and balloons ride with the view's own scale and position.
     const annotations = info.annotations?.get(v.id);
     if (annotations?.circles.length) {

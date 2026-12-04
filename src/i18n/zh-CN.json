@@ -3024,5 +3024,9 @@
   "Edit weld symbol": "编辑焊接符号",
   "Create View": "创建视图",
   "Display style": "显示样式",
-  "Hidden lines removed": "移除隐藏线"
+  "Hidden lines removed": "移除隐藏线",
+  "Automatic": "自动",
+  "Show label": "显示标签",
+  "View label": "视图标签",
+  "Show window": "显示窗口"
 }

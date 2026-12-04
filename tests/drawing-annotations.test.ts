@@ -38,6 +38,23 @@ describe('centre marks and balloons', () => {
 });
 
 describe('manual annotations and derived-view marks', () => {
+  it('honours Fusion display styles and the view label switches', () => {
+    const hiddenProjection = { ...projection, hidden: ['M 0 0 L 30 0'] };
+    const paths = (view: Partial<DrawingDoc['views'][number]>) => buildSheet(doc(view), new Map([['v1', hiddenProjection]]), info()).items.filter((it) => it.t === 'path');
+    const withHidden = paths({ displayStyle: 'hidden' });
+    expect(withHidden.some((it) => it.t === 'path' && it.dash)).toBe(true);
+    const visible = paths({ displayStyle: 'visible' });
+    expect(visible).toHaveLength(1);
+    const wireframe = paths({ displayStyle: 'wireframe' });
+    expect(wireframe).toHaveLength(2);
+    expect(wireframe.every((it) => it.t === 'path' && !it.dash)).toBe(true);
+
+    const custom = buildSheet(doc({ label: 'MOUNTING FACE' }), new Map([['v1', projection]]), info()).items.filter((it) => it.t === 'text').map((it) => it.s);
+    expect(custom).toContain('MOUNTING FACE');
+    const noLabel = buildSheet(doc({ showLabel: false }), new Map([['v1', projection]]), info()).items.filter((it) => it.t === 'text').map((it) => it.s);
+    expect(noLabel).not.toContain('FRONT');
+  });
+
   it('draws a manual centreline and a centre mark', () => {
     const d = doc();
     d.centerlines = [

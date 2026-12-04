@@ -27,12 +27,19 @@ test('a drawing opens blank and views are added one by one from the model browse
 
   const added = await page.evaluate(() => {
     const d = (window as unknown as W).__parametric.store.doc.drawing!;
-    return { kind: d.views[0]?.kind, dims: (d.dimensions ?? []).length, scale: d.views[0]?.scale, hidden: d.views[0]?.hidden };
+    return { kind: d.views[0]?.kind, dims: (d.dimensions ?? []).length, scale: d.views[0]?.scale, hidden: d.views[0]?.hidden, style: d.views[0]?.displayStyle };
   });
-  expect(added).toEqual({ kind: 'front', dims: 0, scale: 0.5, hidden: false });
+  expect(added).toEqual({ kind: 'front', dims: 0, scale: 0.5, hidden: false, style: 'visible' });
 
   // Selecting a view in the tree opens only its own settings.
   await clickDrawingNode(page, /View 1: Front/);
-  await expect(page.getByRole('checkbox', { name: 'Hidden lines in Front view' })).toBeVisible();
+  await expect(page.getByLabel('Display style in Front view')).toHaveValue('visible');
+
+  // Fusion folders fold: collapsing Drawing Resources hides its rows, clicking again restores them.
+  const resources = page.locator('.drawing-browser .browser-folder').filter({ hasText: 'Drawing Resources' });
+  await resources.click();
+  await expect(page.locator('.drawing-browser .browser-row').filter({ hasText: 'Sheet Format' })).toHaveCount(0);
+  await resources.click();
+  await expect(page.locator('.drawing-browser .browser-row').filter({ hasText: 'Sheet Format' })).toBeVisible();
   expect(errors).toEqual([]);
 });

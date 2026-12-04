@@ -1141,9 +1141,14 @@ export interface DrawingViewBreak {
   gap: number;
 }
 
+/** Fusion display styles the 2D drawing renderer can honour. */
+export type DrawingViewDisplayStyle = 'hidden' | 'visible' | 'wireframe';
+
 export interface DrawingView {
   id: Id;
   kind: DrawingViewKind;
+  /** Fusion's Display Style; `hidden` when missing keeps older documents drawing dashed hidden edges. */
+  displayStyle?: DrawingViewDisplayStyle;
   /** Orthographic view projected from another view; it follows that view as it moves. */
   parent?: Id;
   /** Side of the parent this projected view sits on. */
@@ -1174,6 +1179,12 @@ export interface DrawingView {
   detail?: DrawingViewDetail;
   /** Auxiliary views: the planar face they look at square on. */
   auxiliary?: { face: FaceRef };
+  /** Custom view label; the generated SECTION/DETAIL/AUXILIARY label when missing. */
+  label?: string;
+  /** Hide the label under the view (Fusion's Show Label switch). */
+  showLabel?: boolean;
+  /** Detail views: show the circular boundary on the source view. */
+  showWindow?: boolean;
 }
 
 /** One extra row of the GB change table (rows 2 and 3; row 1 is revision + date). */
