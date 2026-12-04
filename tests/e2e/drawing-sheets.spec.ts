@@ -13,7 +13,8 @@ test('drawings have several sheets and export one PDF page each', async ({ page 
 
   // A second sheet starts empty and becomes the active one.
   await page.getByRole('button', { name: 'Add sheet' }).click();
-  await expect(page.getByRole('button', { name: 'Sheet 2', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const sheetTabs = page.locator('.pm-section').filter({ hasText: 'Add sheet' });
+  await expect(sheetTabs.getByRole('button', { name: 'Sheet 2', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.paper g[data-view]')).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.sheets?.length ?? 0)).toBe(1);
 
@@ -24,7 +25,7 @@ test('drawings have several sheets and export one PDF page each', async ({ page 
   await expect(page.locator('.paper g[data-view]')).toHaveCount(1, { timeout: 30_000 });
 
   // Switching back to the first sheet shows its four views again.
-  await page.getByRole('button', { name: 'Sheet 1', exact: true }).click();
+  await sheetTabs.getByRole('button', { name: 'Sheet 1', exact: true }).click();
   await createStandardViews(page);
 
   // The PDF has both sheets.

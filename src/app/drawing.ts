@@ -318,6 +318,9 @@ export class DrawingWorkspace {
   } | null = null;
   /** Base view waiting for a click that creates its projected view. */
   private projectedParent: string | null = null;
+  /** Scale and display style chosen in the Fusion-style Create View panel. */
+  placementScale: number | null = null;
+  placementHidden: boolean | null = null;
   /** Detail command: draw the window on the source view, then place the detail. */
   private detailCreate: { source: string; step: 'centre' | 'radius' | 'place'; centre?: [number, number]; radius?: number } | null = null;
   /** Section command: put the cutting line on the base view, then place the section. */
@@ -814,7 +817,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedStandardDim, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.dims, v.dimFormats, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedStandardDim, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, this.pendingView, this.projectedParent, this.placementScale, this.placementHidden, this.detailCreate?.step, this.sectionCreate?.step, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.dims, v.dimFormats, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -3448,13 +3451,9 @@ export class DrawingWorkspace {
         if (join) store.squash(mark, label);
         nudge = { id: key, mark, last: store.undoMark };
       };
-      if (e.key === 'Escape' && this.projectedParent) {
+      if (e.key === 'Escape' && this.placementKind()) {
         e.preventDefault();
-        this.projectedParent = null;
-        this.hoverAt = null;
-        this.el.style.cursor = '';
-        this.hintLayer.innerHTML = '';
-        this.app.setStatus(tr("Projected view cancelled."));
+        this.cancelPlacement();
         return;
       }
       if (e.key === 'Escape' && this.annotationPending) {
@@ -3496,19 +3495,6 @@ export class DrawingWorkspace {
       if (e.key === 'Escape' && this.breakCreate) {
         e.preventDefault();
         this.breakCreate = null;
-        this.hoverAt = null;
-        this.el.style.cursor = '';
-        this.drawHints();
-        this.app.setStatus(this.defaultDrawingStatus());
-        return;
-      }
-      if (e.key === 'Escape' && this.pendingView) {
-        e.preventDefault();
-        this.pendingView = null;
-        this.detailCreate = null;
-        this.sectionCreate = null;
-        this.sectionSeed = null;
-        this.detailPick = null;
         this.hoverAt = null;
         this.el.style.cursor = '';
         this.drawHints();
@@ -3822,7 +3808,7 @@ export class DrawingWorkspace {
     const opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const;
     const kind = this.doc?.projectionAngle === 'first' ? opposite[side] : side;
     const [mw, mh] = projectedSize(kind, b.min, b.max);
-    const scale = parent.scale ?? d.scale;
+    const scale = this.placementScale ?? parent.scale ?? d.scale;
     const w = mw * scale, h = mh * scale;
     const sheet = sheetDims(d);
     const margin = 12;
@@ -3849,6 +3835,8 @@ export class DrawingWorkspace {
       return;
     }
     this.projectedParent = base.id;
+    this.placementScale = base.scale ?? d.scale;
+    this.placementHidden = base.hidden ?? true;
     this.pendingView = null;
     this.breakCreate = null;
     this.detailPick = null;
@@ -3871,6 +3859,7 @@ export class DrawingWorkspace {
     this.el.style.cursor = 'crosshair';
     this.app.setStatus(tr("Move the pointer to choose the projection side, then click to place the projected view (Esc to cancel)."));
     this.drawHints();
+    this.syncPanel();
     this.el.focus({ preventScroll: true });
   }
 
@@ -3908,16 +3897,20 @@ export class DrawingWorkspace {
     const cand = parent ? this.projectedCandidate(parent.id, x, y) : null;
     if (!parent || !cand) { this.projectedParent = null; this.el.style.cursor = ''; return; }
     const id = this.nextViewId();
+    const scale = this.placementScale ?? parent.scale ?? d.scale;
+    const hidden = this.placementHidden ?? parent.hidden;
     this.selected = id;
     this.projectedParent = null;
+    this.placementScale = null;
+    this.placementHidden = null;
     this.hoverAt = null;
     this.el.style.cursor = '';
     this.update((doc) => {
       doc.views.push({
         id, kind: cand.kind, x: cand.x, y: cand.y,
         parent: parent.id, projection: cand.projection,
-        hidden: parent.hidden, dims: false, centers: false,
-        ...(parent.scale ? { scale: parent.scale } : {}),
+        hidden, dims: false, centers: false,
+        ...(scale !== d.scale ? { scale } : {}),
       });
     }, tr("Add projected view"));
     this.app.setStatus(tr("{0} view projected from the base view.", [VIEW_LABELS[cand.kind]]));
@@ -3928,6 +3921,42 @@ export class DrawingWorkspace {
   private standardParent(kind: DrawingViewKind): DrawingView | null {
     if (!['left', 'right', 'top', 'bottom'].includes(kind)) return null;
     return this.doc?.views.find((v) => v.kind === 'front') ?? null;
+  }
+
+  /** The view command that is currently waiting for a click, if any. */
+  placementKind(): DrawingViewKind | 'projected' | null {
+    if (this.projectedParent) return 'projected';
+    return this.pendingView;
+  }
+
+  /** Fusion's Create View panel: choose scale and display style before placing. */
+  setPlacementScale(scale: number) {
+    this.placementScale = scale;
+    this.drawHints();
+    this.syncPanel();
+  }
+
+  setPlacementHidden(hidden: boolean) {
+    this.placementHidden = hidden;
+    this.drawHints();
+    this.syncPanel();
+  }
+
+  /** Cancel button / Esc: drop the command without touching the document. */
+  cancelPlacement() {
+    this.projectedParent = null;
+    this.pendingView = null;
+    this.detailCreate = null;
+    this.detailPick = null;
+    this.sectionCreate = null;
+    this.sectionSeed = null;
+    this.hoverAt = null;
+    this.el.style.cursor = '';
+    this.placementScale = null;
+    this.placementHidden = null;
+    this.hintLayer.innerHTML = '';
+    this.app.setStatus(this.defaultDrawingStatus());
+    this.syncPanel();
   }
 
   /** Ribbon command entry: auto-place, or wait for a click on the sheet. */
@@ -3945,6 +3974,8 @@ export class DrawingWorkspace {
       return;
     }
     this.pendingView = kind;
+    this.placementScale = kind === 'detail' ? 2 : d.scale;
+    this.placementHidden = kind !== 'isometric' && kind !== 'section' && kind !== 'detail' && kind !== 'auxiliary';
     this.breakCreate = null;
     this.projectedParent = null;
     this.detailCreate = null;
@@ -3969,6 +4000,7 @@ export class DrawingWorkspace {
       this.el.style.cursor = 'crosshair';
       this.app.setStatus(tr("Detail view: click the window centre on the base view (Esc to cancel)."));
       this.drawHints();
+      this.syncPanel();
       this.el.focus({ preventScroll: true });
       return;
     }
@@ -3980,17 +4012,20 @@ export class DrawingWorkspace {
         toast({ kind: 'warning', message: tr("Add a base view before a section view.") });
         this.pendingView = null;
         this.el.style.cursor = '';
+        this.syncPanel();
         return;
       }
       this.sectionCreate = { source: source.id, step: 'start' };
       this.el.style.cursor = 'crosshair';
       this.app.setStatus(tr("Section view: click the start of the cutting line on the base view (Esc to cancel)."));
       this.drawHints();
+      this.syncPanel();
       this.el.focus({ preventScroll: true });
       return;
     }
     this.el.style.cursor = 'crosshair';
     this.app.setStatus(tr("Click on the sheet where the view should sit (Esc to cancel)."));
+    this.syncPanel();
     this.el.focus({ preventScroll: true });
   }
 
@@ -4008,6 +4043,8 @@ export class DrawingWorkspace {
     this.detailCreate = null;
     this.sectionCreate = null;
     this.sectionSeed = null;
+    this.placementScale = null;
+    this.placementHidden = null;
     this.breakCreate = id && views.some((v) => v.id === id) ? { step: 'start', source: id } : { step: 'source' };
     this.el.style.cursor = 'crosshair';
     this.app.setStatus(id
@@ -4134,6 +4171,8 @@ export class DrawingWorkspace {
     if (!d || !b) return;
     if (kind === 'detail') {
       this.addDetailView(at, pickDetailWindow);
+      this.placementScale = null;
+      this.placementHidden = null;
       return;
     }
     if (kind === 'auxiliary') {
@@ -4148,15 +4187,20 @@ export class DrawingWorkspace {
       const sheet = sheetDims(d);
       const id = this.nextViewId();
       const ref: FaceRef = { name: face.name, sig: { type: face.type, c: face.center, n: face.normal, area: face.area } };
+      const scale = this.placementScale ?? d.scale;
+      const hidden = this.placementHidden ?? false;
       this.selected = id;
       this.update((dd) => {
         dd.views.push({
           id, kind: 'auxiliary',
           x: at ? at[0] : Math.min(sheet.w - 40, 120),
           y: at ? at[1] : Math.max(70, sheet.h * 0.6),
-          hidden: false, dims: false, auxiliary: { face: ref },
+          hidden, dims: false, auxiliary: { face: ref },
+          ...(scale !== d.scale ? { scale } : {}),
         });
       }, tr("Add auxiliary view"));
+      this.placementScale = null;
+      this.placementHidden = null;
       return;
     }
     // A section is cut from the selected base view, exactly as Fusion asks for
@@ -4186,13 +4230,15 @@ export class DrawingWorkspace {
     const [w, hh] = projectedSize(sized, b.min, b.max);
     const parent = kind === 'section' ? null : this.standardParent(kind);
     const sheet = sheetDims(d);
+    const scale = this.placementScale ?? d.scale;
+    const hidden = this.placementHidden ?? (kind !== 'isometric' && kind !== 'section');
     // Place it in the first free spot along the top row.
-    let x = at ? at[0] : 40 + (w * d.scale) / 2;
-    let y = at ? at[1] : 30 + (hh * d.scale) / 2;
+    let x = at ? at[0] : 40 + (w * scale) / 2;
+    let y = at ? at[1] : 30 + (hh * scale) / 2;
     // A projected view keeps one axis locked to its base, as in Fusion.
     if (parent && (kind === 'top' || kind === 'bottom')) x = parent.x;
     if (parent && (kind === 'left' || kind === 'right')) y = parent.y;
-    if (!at) for (let tries = 0; tries < 20 && this.frames.some((f) => x + (w * d.scale) / 2 > f.x0 && x - (w * d.scale) / 2 < f.x1 && y + (hh * d.scale) / 2 > f.y0 && y - (hh * d.scale) / 2 < f.y1); tries++) {
+    if (!at) for (let tries = 0; tries < 20 && this.frames.some((f) => x + (w * scale) / 2 > f.x0 && x - (w * scale) / 2 < f.x1 && y + (hh * scale) / 2 > f.y0 && y - (hh * scale) / 2 < f.y1); tries++) {
       x += 30;
       if (x > sheet.w - 30) { x = 40; y += 30; }
     }
@@ -4200,11 +4246,14 @@ export class DrawingWorkspace {
     this.selected = id;
     this.update((dd) => {
       dd.views.push({
-        id, kind, x, y, hidden: kind !== 'isometric' && kind !== 'section', dims: false, centers: false,
+        id, kind, x, y, hidden, dims: false, centers: false,
+        ...(scale !== d.scale ? { scale } : {}),
         ...(parent ? { parent: parent.id, projection: kind as 'left' | 'right' | 'top' | 'bottom' } : {}),
         ...(section ? { section } : {}),
       });
     }, tr("Add view"));
+    this.placementScale = null;
+    this.placementHidden = null;
     this.app.setStatus(tr("Drawing. Drag views to arrange them; use Layout, Annotate, Parts & Tables and Review for drawing commands."));
   }
 
@@ -4250,7 +4299,8 @@ export class DrawingWorkspace {
     const cx = centre ? centre.x : (bounds[0] + bounds[2]) / 2;
     const cy = centre ? centre.y : (bounds[1] + bounds[3]) / 2;
     const radius = centre ? Math.max(6, centre.r * 2.5) : Math.max(4, Math.min(bounds[2] - bounds[0], bounds[3] - bounds[1]) * 0.25);
-    const magnification = 2;
+    const magnification = this.placementScale ?? 2;
+    const hidden = this.placementHidden ?? false;
     const size = radius * 2 * (source.scale ?? d.scale) * magnification;
     const frame = this.frames.find((f) => f.id === source.id);
     const sheet = sheetDims(d);
@@ -4260,10 +4310,12 @@ export class DrawingWorkspace {
     this.selected = id;
     this.update((dd) => {
       dd.views.push({
-        id, kind: 'detail', x, y, hidden: false, dims: false,
+        id, kind: 'detail', x, y, hidden, dims: false,
         detail: { source: source.id, x: cx, y: cy, radius, scale: magnification },
       });
     }, tr("Add detail view"));
+    this.placementScale = null;
+    this.placementHidden = null;
     if (pickWindow) this.startDetailPick(id);
     return id;
   }
@@ -4314,12 +4366,16 @@ export class DrawingWorkspace {
     this.detailCreate = null;
     this.hoverAt = null;
     this.el.style.cursor = '';
+    const magnification = this.placementScale ?? 2;
+    const hidden = this.placementHidden ?? false;
     this.update((dd) => {
       dd.views.push({
-        id, kind: 'detail', x, y, hidden: false, dims: false,
-        detail: { source: pick.source, x: pick.centre![0], y: pick.centre![1], radius: pick.radius!, scale: 2 },
+        id, kind: 'detail', x, y, hidden, dims: false,
+        detail: { source: pick.source, x: pick.centre![0], y: pick.centre![1], radius: pick.radius!, scale: magnification },
       });
     }, tr("Add detail view"));
+    this.placementScale = null;
+    this.placementHidden = null;
     this.app.setStatus(tr("Detail view placed; its window was drawn on the base view."));
     this.hintLayer.innerHTML = '';
   }
@@ -4612,16 +4668,54 @@ export class DrawingPanel extends PropertyPanel {
   render(): HTMLElement[] {
     const d = this.ws.doc;
     if (!d) return [];
-    return [this.browser(d), this.pagesSection(), ...this.focusProperties(d)];
+    // While a view command is running Fusion replaces the property panel with its
+    // Create View settings, so scale and display style are chosen before placing.
+    const create = this.placementSection(d);
+    return create ? [create, this.browser(d), this.pagesSection()] : [this.browser(d), this.pagesSection(), ...this.focusProperties(d)];
   }
 
-  /** Inventor-style drawing browser: model, resources, sheet and its views. */
+  /** Fusion-style Create View panel shown while a view command is waiting. */
+  private placementSection(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement | null {
+    const ws = this.ws;
+    const kind = ws.placementKind();
+    if (!kind) return null;
+    const title = kind === 'projected' ? tr("Projected View") : VIEW_LABELS[kind];
+    const scales = STANDARD_SCALES.map((s) => ({ value: String(s), label: scaleLabel(s) }));
+    const current = ws.placementScale ?? d.scale;
+    if (!scales.some((s) => Number(s.value) === current)) scales.push({ value: String(current), label: scaleLabel(current) });
+    const scale = selectField(tr("Scale"), String(current), scales, (v) => ws.setPlacementScale(Number(v)));
+    const hidden = selectField(tr("Display style"), (ws.placementHidden ?? true) ? 'hidden' : 'visible', [
+      { value: 'hidden', label: tr("Hidden lines") },
+      { value: 'visible', label: tr("Hidden lines removed") },
+    ], (v) => ws.setPlacementHidden(v === 'hidden'));
+    const hint = kind === 'projected'
+      ? tr("Move the pointer to choose the projection side, then click to place the projected view (Esc to cancel).")
+      : kind === 'detail'
+        ? tr("Detail view: click the window centre on the base view (Esc to cancel).")
+        : kind === 'section'
+          ? tr("Section view: click the start of the cutting line on the base view (Esc to cancel).")
+          : tr("Click on the sheet where the view should sit (Esc to cancel).");
+    const cancel = h('button', { class: 'btn small', type: 'button' }, tr("Cancel"));
+    cancel.addEventListener('click', () => ws.cancelPlacement());
+    return section(tr("Create View"), [
+      h('div', { class: 'field-label' }, title),
+      scale,
+      hidden,
+      h('div', { class: 'hint' }, hint),
+      h('div', { class: 'row' }, cancel),
+    ]);
+  }
+
+  /** Fusion-style drawing browser: a sheet owns its views, annotations and resources. */
   private browser(d: NonNullable<DrawingWorkspace['doc']>) {
     const ws = this.ws;
     const root = h('div', { class: 'drawing-browser' });
     const head = h('div', { class: 'browser-head' }, icon('file', 16), h('div', { class: 'grow' }, tr("Drawing")), h('span', { class: 'browser-sub' }, `${d.sheet} ${d.landscape ? tr("Landscape") : tr("Portrait")}`));
     root.append(head);
-    const folder = (label: string) => h('div', { class: 'browser-folder' }, icon('files', 14), label);
+    const folder = (label: string, depth = 0) => h('div', {
+      class: 'browser-folder',
+      ...(depth ? { style: { paddingLeft: `${8 + depth * 14}px` } } : {}),
+    }, icon('files', 14), label);
     const row = (label: string, target: string, iconName: Parameters<typeof icon>[0], sub?: string, depth = 0, onPick?: () => void, active = false) => {
       const b = h('button', {
         class: `browser-row${active || this.focus === target ? ' on' : ''}`, type: 'button',
@@ -4640,19 +4734,10 @@ export class DrawingPanel extends PropertyPanel {
       return b;
     };
     const model = `${this.app.store.doc.name}.${this.app.store.doc.kind === 'assembly' ? 'iam' : 'ipt'}`;
-    root.append(row(tr("Model Views"), 'model', 'viewOrientation', model));
-    root.append(folder(tr("Drawing Resources")));
-    root.append(row(tr("Sheet Format"), 'style', 'file', `${d.sheet} · ${resolveDrawingStyle(d.style).font === 'gb' ? tr("GB long imitation Song") : tr("Sans-serif")}`));
-    root.append(row(tr("Frame"), 'sheet', 'files', d.frame === 'gb' ? tr("GB frame (binding edge)") : tr("No frame")));
-    root.append(row(tr("Title Block"), 'title', 'files', d.showTitleBlock === false ? tr("Hidden") : (d.title || this.app.store.doc.name)));
-    root.append(row(tr("Change Table"), 'changes', 'files', d.showRevisionTable === true ? tr("Inserted") : tr("Not inserted")));
-    root.append(row(tr("Sketched Symbols"), 'symbols', 'centerline', `${(d.centerlines ?? []).length}`));
-    root.append(row(tr("Sketches"), 'sketches', 'sketch', `${(d.sketches ?? []).length}`));
-    root.append(row(tr("Text"), 'texts', 'text', `${(d.texts ?? []).length}`));
-    root.append(row(tr("Revision Clouds"), 'revisions', 'cloud', `${(d.revisions ?? []).length}`));
-    root.append(folder(`${tr("Sheet {0}", [String(ws.activeSheetIndex + 1)])}`));
-    root.append(row(tr("Default Frame"), 'sheet', 'files', d.frame === 'gb' ? tr("GB frame (binding edge)") : tr("No frame")));
-    root.append(row(d.frame === 'gb' ? 'GB1' : tr("Title Block"), 'title', 'files', d.title || this.app.store.doc.name));
+    // The sheet is the root object, as in Fusion; views and annotations hang from it.
+    root.append(row(`${tr("Sheet {0}", [String(ws.activeSheetIndex + 1)])}`, 'sheet', 'drawingBaseView', '', 0));
+    root.append(row(tr("Model Views"), 'model', 'viewOrientation', model, 1));
+    root.append(folder(`${tr("Views")} ${d.views.length}`, 1));
     const byId = new Map(d.views.map((v) => [v.id, v]));
     const emit = (v: DrawingView, depth: number) => {
       const i = d.views.indexOf(v) + 1;
@@ -4661,9 +4746,6 @@ export class DrawingPanel extends PropertyPanel {
         `view:${v.id}`, v.kind === 'isometric' ? 'viewIso' : 'drawingBaseView',
         v.scale ? scaleLabel(v.scale) : '', depth,
       ));
-      if (!depth) root.append(h('div', { class: 'browser-leaf' }, icon('part', 12), model));
-      // Fusion lists the annotations made in each view under that view, so the
-      // tree reads as model -> view -> dimension/note/symbol instead of folders.
       const pick = (fn: () => void) => { this.focus = `view:${v.id}`; fn(); };
       for (const dim of (d.dimensions ?? []).filter((q) => q.view === v.id)) {
         root.append(row(
@@ -4694,8 +4776,18 @@ export class DrawingPanel extends PropertyPanel {
       }
       for (const child of d.views.filter((q) => q.parent === v.id)) emit(child, depth + 1);
     };
-    for (const v of d.views) if (!v.parent || !byId.has(v.parent)) emit(v, 0);
-    if (!d.views.length) root.append(h('div', { class: 'browser-empty' }, tr("No views yet. Add them one by one from Model Views.")));
+    for (const v of d.views) if (!v.parent || !byId.has(v.parent)) emit(v, 2);
+    if (!d.views.length) root.append(h('div', { class: 'browser-empty', style: { paddingLeft: '74px' } }, tr("No views yet. Add them one by one from Model Views.")));
+    root.append(folder(tr("Annotations"), 1));
+    root.append(row(tr("Text"), 'texts', 'text', `${(d.texts ?? []).length}`, 2));
+    root.append(row(tr("Revision Clouds"), 'revisions', 'cloud', `${(d.revisions ?? []).length}`, 2));
+    root.append(row(tr("Sketches"), 'sketches', 'sketch', `${(d.sketches ?? []).length}`, 2));
+    root.append(folder(tr("Drawing Resources"), 1));
+    root.append(row(tr("Sheet Format"), 'style', 'file', `${d.sheet} · ${resolveDrawingStyle(d.style).font === 'gb' ? tr("GB long imitation Song") : tr("Sans-serif")}`, 2));
+    root.append(row(tr("Frame"), 'sheet', 'files', d.frame === 'gb' ? tr("GB frame (binding edge)") : tr("No frame"), 2));
+    root.append(row(tr("Title Block"), 'title', 'files', d.showTitleBlock === false ? tr("Hidden") : (d.title || this.app.store.doc.name), 2));
+    root.append(row(tr("Change Table"), 'changes', 'files', d.showRevisionTable === true ? tr("Inserted") : tr("Not inserted"), 2));
+    root.append(row(tr("Sketched Symbols"), 'symbols', 'centerline', `${(d.centerlines ?? []).length}`, 2));
     return root;
   }
 

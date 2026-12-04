@@ -507,7 +507,7 @@
   "Hidden": "隐藏",
   "Hidden Lines Removed": "消除隐藏线",
   "Hidden Lines Visible": "显示隐藏线",
-  "Hidden lines": "隐藏直线",
+  "Hidden lines": "隐藏线",
   "Hide": "隐藏",
   "Hide or show items": "隐藏或显示项目",
   "Hide/Show": "隐藏/显示",
@@ -3021,5 +3021,8 @@
   "Centres": "中心线",
   "Weld symbol": "焊接符号",
   "Edit revision cloud": "编辑修订云线",
-  "Edit weld symbol": "编辑焊接符号"
+  "Edit weld symbol": "编辑焊接符号",
+  "Create View": "创建视图",
+  "Display style": "显示样式",
+  "Hidden lines removed": "移除隐藏线"
 }

@@ -496,8 +496,9 @@ a.icon-btn { text-decoration: none; }
 .rel-btn:hover { background: var(--hover); }
 .rel-btn.on { background: var(--accent-weak); border-color: var(--accent-border); }
 
-/* Drawing browser: a compact tree like Inventor's model browser. */
-.drawing-browser { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 6px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+/* Drawing browser: a compact Fusion tree; it scrolls on its own so the
+   properties below it stay reachable when a sheet has many views. */
+.drawing-browser { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 6px; border-bottom: 1px solid var(--border); margin-bottom: 8px; max-height: 42vh; overflow-y: auto; overscroll-behavior: contain; }
 .browser-head { display: flex; align-items: center; gap: 6px; padding: 2px 4px 6px; font-weight: 600; font-size: var(--fs-sm); }
 .browser-folder { display: flex; align-items: center; gap: 6px; padding: 5px 4px 2px; color: var(--text-3); font-size: var(--fs-sm); }
 .browser-row { display: flex; align-items: center; gap: 6px; width: 100%; border: 1px solid transparent; background: none; border-radius: 2px; padding: 3px 6px 3px 18px; text-align: left; font-size: var(--fs-sm); color: var(--text); }

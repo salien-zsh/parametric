@@ -16,15 +16,20 @@ test('a drawing opens blank and views are added one by one from the model browse
 
   // Pick an orientation in the model browser, then click where the view belongs.
   await page.locator('.model-views').getByRole('button', { name: 'Front', exact: true }).click();
+  // Fusion shows a Create View panel before placement; choose scale and style there.
+  const create = page.locator('.pm-section').filter({ hasText: 'Create View' });
+  await expect(create).toBeVisible();
+  await create.getByLabel('Scale').selectOption('0.5');
+  await create.getByLabel('Display style').selectOption('visible');
   const paper = (await page.locator('.paper').boundingBox())!;
   await page.mouse.click(paper.x + paper.width * 0.45, paper.y + paper.height * 0.55);
   await expect(page.locator('.paper g[data-view]')).toHaveCount(1, { timeout: 30_000 });
 
   const added = await page.evaluate(() => {
     const d = (window as unknown as W).__parametric.store.doc.drawing!;
-    return { kind: d.views[0]?.kind, dims: (d.dimensions ?? []).length };
+    return { kind: d.views[0]?.kind, dims: (d.dimensions ?? []).length, scale: d.views[0]?.scale, hidden: d.views[0]?.hidden };
   });
-  expect(added).toEqual({ kind: 'front', dims: 0 });
+  expect(added).toEqual({ kind: 'front', dims: 0, scale: 0.5, hidden: false });
 
   // Selecting a view in the tree opens only its own settings.
   await clickDrawingNode(page, /View 1: Front/);
