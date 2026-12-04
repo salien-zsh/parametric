@@ -407,5 +407,12 @@
   "Annotation copied.": "注释已复制。",
   "Copy view": "复制视图",
   "View copied.": "视图已复制。",
-  "Select a view or annotation to copy.": "请选择要复制的视图或注释。"
+  "Select a view or annotation to copy.": "请选择要复制的视图或注释。",
+  "Edit dimension": "编辑尺寸",
+  "Edit standard dimension": "编辑标准尺寸",
+  "Standard dimension": "标准尺寸",
+  "Dimension symbol": "尺寸符号",
+  "Dimension properties": "尺寸属性",
+  "No symbol": "无符号",
+  "Measured": "实测"
 }

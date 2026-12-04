@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createStandardViews, openApp, waitForFeature } from './helpers';
+import type { DrawingDoc } from '../../src/model/types';
 
 type W = { __parametric: import('../../src/app/app').App };
 
@@ -52,7 +53,7 @@ test('the Dimension tool picks two vertices and places a linear dimension', asyn
   expect(added[0].length).toBeGreaterThan(1);
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
     .toContain(added[0].length.toFixed(2));
-  await page.getByLabel('Tolerance for dimension').click();
+  await page.getByLabel('Edit dimension').click();
   await page.getByLabel('Fit class').fill('H7');
   await page.getByLabel('Fit class').press('Tab');
   await page.getByLabel('Upper deviation').fill('0.02');
@@ -80,6 +81,61 @@ test('the Dimension tool picks two vertices and places a linear dimension', asyn
     .toEqual({ upper: 0.02, lower: -0.02 });
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
     .toContain('±0.02');
+  await page.getByLabel('Dimension symbol').selectOption('Ø');
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.dimensions![0].prefix)).toBe('Ø');
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
+    .toContain('Ø60 REF');
   await page.keyboard.press('Escape');
+  expect(errors).toEqual([]);
+});
+
+test('a standard view dimension can be selected, retexted, given a symbol and a tolerance', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /Mounting Bracket/ }).click();
+  await waitForFeature(page, 'Fillet1');
+  await page.evaluate(() => (window as unknown as W).__parametric.openDrawing());
+  await expect(page.locator('.paper svg')).toBeVisible({ timeout: 30_000 });
+  await createStandardViews(page);
+  const target = await page.evaluate(async () => {
+    const a = (window as unknown as W).__parametric;
+    const dw = a.drawing as unknown as {
+      frames: { id: string; x0: number; y0: number; x1: number; y1: number }[];
+      update: (fn: (doc: DrawingDoc) => void, label?: string) => void;
+      el: HTMLElement;
+      pan: { x: number; y: number };
+      zoom: number;
+    };
+    const d = a.store.doc.drawing!;
+    const view = d.views.find((v) => v.kind === 'front') ?? d.views[0];
+    dw.update((doc) => {
+      const v = doc.views.find((q) => q.id === view.id);
+      if (v) v.dims = true;
+    }, 'test standard dims');
+    await new Promise((r) => setTimeout(r, 300));
+    const f = dw.frames.find((q) => q.id === view.id)!;
+    const r = dw.el.getBoundingClientRect();
+    const x = (f.x0 + f.x1) / 2;
+    const y = f.y1 + 8;
+    return {
+      view: view.id,
+      at: [r.left + dw.pan.x + x * dw.zoom, r.top + dw.pan.y + y * dw.zoom] as [number, number],
+    };
+  });
+  await page.mouse.click(target.at[0], target.at[1]);
+  await expect(page.getByText(/Standard dimension/).first()).toBeVisible();
+  await page.getByLabel('Dimension text').fill('100');
+  await page.getByLabel('Dimension text').press('Tab');
+  await page.getByLabel('Dimension symbol').selectOption('Ø');
+  await expect.poll(() => page.evaluate((id) => {
+    const a = (window as unknown as W).__parametric;
+    return a.store.doc.drawing!.views.find((v) => v.id === id)?.dimFormats?.width;
+  }, target.view)).toMatchObject({ text: '100', prefix: 'Ø' });
+  await page.getByLabel('Tolerance preset').selectOption('sym:0.02');
+  await expect.poll(() => page.evaluate((id) => {
+    const a = (window as unknown as W).__parametric;
+    return a.store.doc.drawing!.views.find((v) => v.id === id)?.dimFormats?.width;
+  }, target.view)).toMatchObject({ tolerance: { upper: 0.02, lower: -0.02 } });
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
+    .toContain('Ø100');
   expect(errors).toEqual([]);
 });

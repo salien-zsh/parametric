@@ -4,7 +4,7 @@
 
 import type { ProjectionResult } from '../kernel/protocol';
 import { type Vec3, cross, normalize } from '../math/vec';
-import type { DrawingDatumModifier, DrawingDoc, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingStyle, DrawingText, DrawingTolerance, DrawingView, DrawingViewKind, DrawingWeldType, SheetSize } from '../model/types';
+import type { DrawingDatumModifier, DrawingDimensionFormat, DrawingDoc, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingStyle, DrawingText, DrawingTolerance, DrawingView, DrawingViewKind, DrawingWeldType, SheetSize } from '../model/types';
 import { PdfPage, buildPdf, textWidth } from './pdf';
 import { tr } from '../i18n';
 
@@ -370,8 +370,18 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     }
     if (annotations?.balloons.length) balloon(items, annotations.balloons, tx, ty, scale, f, w, h);
     if (hasDims(v)) {
-      dimension(items, [fx0, fy1], [fx1, fy1], 'below', info.formatLength(bx1 - bx0), style);
-      dimension(items, [fx0, fy0], [fx0, fy1], 'left', info.formatLength(by1 - by0), style);
+      const widthFormat = v.dimFormats?.width;
+      const heightFormat = v.dimFormats?.height;
+      orthogonalDimension(
+        items, [fx0, fy1], [fx1, fy1], 'horizontal', 8,
+        dimensionValueLabel(info.formatLength(bx1 - bx0), widthFormat),
+        widthFormat?.tolerance, info.formatLength, style,
+      );
+      orthogonalDimension(
+        items, [fx0, fy0], [fx0, fy1], 'vertical', 8,
+        dimensionValueLabel(info.formatLength(by1 - by0), heightFormat),
+        heightFormat?.tolerance, info.formatLength, style,
+      );
     }
     // Tolerance callouts on this view.
     for (const c of d.callouts ?? []) {
@@ -412,7 +422,8 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       }
       if (kind === 'diameter' || kind === 'radius') {
         const radius = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
-        const text = dim.text?.trim() || `${kind === 'radius' ? 'R' : 'Ø'}${info.formatLength(radius * (kind === 'radius' ? 1 : 2))}`;
+        const measured = info.formatLength(radius * (kind === 'radius' ? 1 : 2));
+        const text = dimensionValueLabel(measured, dim, kind === 'radius' ? 'R' : 'Ø');
         radialDimension(
           items,
           [tx + dim.a[0] * scale, ty + dim.a[1] * scale],
@@ -430,11 +441,12 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       const p2: [number, number] = [tx + dim.b[0] * scale, ty + dim.b[1] * scale];
       if (kind === 'horizontal' || kind === 'vertical') {
         const length = Math.abs(kind === 'horizontal' ? dim.b[0] - dim.a[0] : dim.b[1] - dim.a[1]);
-        orthogonalDimension(items, p1, p2, kind, dim.offset, dim.text?.trim() || info.formatLength(length), dim.tolerance, info.formatLength, style);
+        const measured = info.formatLength(length);
+        orthogonalDimension(items, p1, p2, kind, dim.offset, dimensionValueLabel(measured, dim), dim.tolerance, info.formatLength, style);
         continue;
       }
       const length = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
-      linearDimension(items, p1, p2, dim.offset, dim.text?.trim() || info.formatLength(length), dim.tolerance, info.formatLength, style);
+      linearDimension(items, p1, p2, dim.offset, dimensionValueLabel(info.formatLength(length), dim), dim.tolerance, info.formatLength, style);
     }
   }
   // Free notes and leader text ride on sheet millimetres, not on a view.
@@ -980,6 +992,20 @@ function derivedMarkers(
 }
 
 /** Text after a dimension value: fit class and upper/lower deviations. */
+/**
+ * Prints a dimension value with its optional symbol prefix and text override.
+ * Missing or blank fields keep the measured value and the default prefix.
+ */
+export function dimensionValueLabel(
+  measured: string,
+  format: Pick<DrawingDimensionFormat, 'prefix' | 'text'> | undefined,
+  defaultPrefix = '',
+): string {
+  const value = format?.text?.trim() || measured;
+  const prefix = (format?.prefix ?? defaultPrefix).trim();
+  return `${prefix}${value}`;
+}
+
 export function toleranceSuffix(tol: DrawingTolerance | undefined, formatValue: (mm: number) => string): string {
   if (!tol) return '';
   let out = '';
@@ -1573,29 +1599,6 @@ function balloon(
     items.push({ t: 'circle', x: bx, y: by, r, sw: 0.3 });
     items.push({ t: 'text', s: String(part.item), x: bx, y: by + 0.9, size: 2.6, anchor: 'middle' });
   });
-}
-
-/** Overall dimension between two points (horizontal below, vertical left). */
-function dimension(items: Item[], a: [number, number], b: [number, number], side: 'below' | 'left', label: string, style: ResolvedDrawingStyle) {
-  const off = 8, ext = 2, arrow = style.arrowSize, aw = Math.max(0.4, style.arrowSize * 0.34);
-  const size = style.textHeight * 1.15;
-  if (side === 'below') {
-    const y = a[1] + off;
-    items.push({ t: 'line', x1: a[0], y1: a[1] + 1, x2: a[0], y2: y + ext, w: style.lineWidth });
-    items.push({ t: 'line', x1: b[0], y1: b[1] + 1, x2: b[0], y2: y + ext, w: style.lineWidth });
-    items.push({ t: 'line', x1: a[0], y1: y, x2: b[0], y2: y, w: style.lineWidth });
-    items.push({ t: 'tri', a: [a[0], y], b: [a[0] + arrow, y - aw], c: [a[0] + arrow, y + aw] });
-    items.push({ t: 'tri', a: [b[0], y], b: [b[0] - arrow, y - aw], c: [b[0] - arrow, y + aw] });
-    items.push({ t: 'text', s: label, x: (a[0] + b[0]) / 2, y: y - style.lineGap, size, anchor: 'middle' });
-  } else {
-    const x = a[0] - off;
-    items.push({ t: 'line', x1: a[0] - 1, y1: a[1], x2: x - ext, y2: a[1], w: style.lineWidth });
-    items.push({ t: 'line', x1: b[0] - 1, y1: b[1], x2: x - ext, y2: b[1], w: style.lineWidth });
-    items.push({ t: 'line', x1: x, y1: a[1], x2: x, y2: b[1], w: style.lineWidth });
-    items.push({ t: 'tri', a: [x, a[1]], b: [x - aw, a[1] + arrow], c: [x + aw, a[1] + arrow] });
-    items.push({ t: 'tri', a: [x, b[1]], b: [x - aw, b[1] - arrow], c: [x + aw, b[1] - arrow] });
-    items.push({ t: 'text', s: label, x: x - style.lineGap, y: (a[1] + b[1]) / 2, size, anchor: 'middle', rotate: -90 });
-  }
 }
 
 /** Free notes at the top left of the sheet, one line each (up to ten). */

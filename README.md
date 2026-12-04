@@ -126,6 +126,7 @@
 - **Multi-sheet drawings**: extra sheets with their own views, dimensions, callouts and title block; sheet tabs in the panel, and PDF export writes one page per sheet.
 - **Tolerance callouts** place a feature-control frame with a leader on a drawing view; the frame text is editable in the panel and exports with PDF/SVG/DXF.
 - **Manual dimensions** on drawings: the Dimension tool snaps to projected vertices and places an aligned linear dimension with its true model length; dimensions are listed and deletable in the drawing panel.
+- **Dimension editing**: pick a dimension line on the sheet and edit its displayed text, prefix symbol (Ø, R, SR, □, M, C, E, °) and tolerance (symmetric ±, upper/lower deviations or a fit class such as H7); a view's standard width and height dimensions are picked and edited the same way from the Dimensions panel, and every change exports with PDF/SVG/DXF.
 - **Contact sets** group components so moving one (by drag, gizmo or its properties) moves the whole set together.
 - **Exploded views** can be played back with the Play explode button, and their drawings mark the isometric view as EXPLODED.
 - **Fusion interaction**: while drawing lines, dragging from the chain end bends the next segment into a tangent arc (the Line / Tangent Arc options remain), and command panels float as draggable dialogs over the graphics area instead of taking the left pane.

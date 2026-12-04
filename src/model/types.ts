@@ -981,6 +981,15 @@ export interface DrawingTolerance {
   fit?: string;
 }
 
+/** Display formatting shared by manual and standard dimensions. */
+export interface DrawingDimensionFormat {
+  /** Prefix symbol or note, such as Ø, R, SR, □ or M. */
+  prefix?: string;
+  /** Text override; blank keeps the measured value. */
+  text?: string;
+  tolerance?: DrawingTolerance;
+}
+
 /** A dimension point kept on a model edge, so it follows later model edits. */
 export interface DrawingAnchor {
   edge: EdgeRef;
@@ -1006,6 +1015,8 @@ export interface DrawingDimension {
   kind?: DrawingDimensionKind;
   /** Optional upper/lower deviation and fit class. */
   tolerance?: DrawingTolerance;
+  /** Optional symbol or note before the value, e.g. Ø, SR, □ or M. */
+  prefix?: string;
   /**
    * Optional override of the displayed value, e.g. a nominal size or a
    * non-scaling note. Empty or missing keeps the measured value.
@@ -1147,6 +1158,8 @@ export interface DrawingView {
   hidden: boolean;
   /** Show overall width and height dimensions. */
   dims: boolean;
+  /** Formatting of the overall width and height dimensions when `dims` is on. */
+  dimFormats?: { width?: DrawingDimensionFormat; height?: DrawingDimensionFormat };
   /** Per-view scale (paper mm per model mm); the sheet scale when missing. */
   scale?: number;
   /** Draw centre marks on the circular edges that face this view. */

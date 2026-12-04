@@ -3,10 +3,10 @@
 // added and removed; the sheet exports to PDF and SVG.
 
 import type { ProjectionResult } from '../kernel/protocol';
-import type { DrawingAngleLine, DrawingAnchor, DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingSketch, DrawingView, DrawingViewBreak, DrawingViewKind, DrawingWeld, EdgeRef, FaceRef, SectionAxis, SheetSize } from '../model/types';
+import type { DrawingAngleLine, DrawingAnchor, DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDimensionFormat, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingSketch, DrawingView, DrawingViewBreak, DrawingViewKind, DrawingWeld, EdgeRef, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
-import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, calloutPreviewItems, datumPreviewItems, dimensionAngleDegrees, dimensionPreviewItems, drawingFontFamily, framePreviewItems, noteWidth, projectedSize, resolveDrawingStyle, roughnessPreviewItems, scaleLabel, sheetDims, standardLayout, textPreviewItems, toPdfPages, toSvg, toleranceSuffix, weldPreviewItems, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
+import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, calloutPreviewItems, datumPreviewItems, dimensionAngleDegrees, dimensionPreviewItems, dimensionValueLabel, drawingFontFamily, framePreviewItems, noteWidth, projectedSize, resolveDrawingStyle, roughnessPreviewItems, scaleLabel, sheetDims, standardLayout, textPreviewItems, toPdfPages, toSvg, toleranceSuffix, weldPreviewItems, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
 import { cross, dot, normalize, toWorld } from '../math/vec';
 import { THREAD_PRESETS } from '../model/features';
 import { componentInstanceCount } from '../model/assembly';
@@ -284,6 +284,8 @@ export class DrawingWorkspace {
   private detailPick: { id: string; step: 'centre' | 'radius'; source?: string; centre?: [number, number] } | null = null;
   /** Dimension whose tolerance editor is open in the PropertyManager. */
   selectedDimension: string | null = null;
+  /** Standard overall dimension of a view selected on the sheet. */
+  selectedStandardDim: { view: string; axis: 'width' | 'height' } | null = null;
   /** Roughness symbol whose editor is open in the PropertyManager. */
   selectedRoughness: string | null = null;
   /** Datum symbol whose editor is open in the PropertyManager. */
@@ -811,7 +813,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedStandardDim, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.dims, v.dimFormats, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -1049,7 +1051,16 @@ export class DrawingWorkspace {
           ? this.noteBox('weld', this.selectedWeld)
           : null;
     const f = this.frames.find((x) => x.id === this.selected);
-    const box = note ?? (f ? [f.x0 - 3, f.y0 - 3, f.x1 + 3, f.y1 + 3] as [number, number, number, number] : null);
+    const standard = this.selectedStandardDim
+      ? this.frames.find((x) => x.id === this.selectedStandardDim!.view)
+      : undefined;
+    let standardBox: [number, number, number, number] | null = null;
+    if (standard && this.selectedStandardDim) {
+      standardBox = this.selectedStandardDim.axis === 'width'
+        ? [standard.x0 - 4, standard.y1 + 2, standard.x1 + 4, standard.y1 + 14]
+        : [standard.x0 - 14, standard.y0 - 4, standard.x0 - 2, standard.y1 + 4];
+    }
+    const box = note ?? standardBox ?? (f ? [f.x0 - 3, f.y0 - 3, f.x1 + 3, f.y1 + 3] as [number, number, number, number] : null);
     this.selBox.hidden = !box;
     if (!box) return;
     Object.assign(this.selBox.style, { left: `${box[0]}px`, top: `${box[1]}px`, width: `${box[2] - box[0]}px`, height: `${box[3] - box[1]}px` });
@@ -1155,6 +1166,30 @@ export class DrawingWorkspace {
       const hx = line.q1[0] + dx * t, hy = line.q1[1] + dy * t;
       const dist = Math.hypot(hx - x, hy - y) * this.zoom;
       if (dist < bestD) { bestD = dist; best = dim; }
+    }
+    return best && bestD <= 8 ? best : null;
+  }
+
+  /** The standard overall dimension line under the pointer, if the view shows dims. */
+  private standardDimensionAt(x: number, y: number): { view: string; axis: 'width' | 'height' } | null {
+    const d = this.doc;
+    if (!d) return null;
+    let best: { view: string; axis: 'width' | 'height' } | null = null;
+    let bestD = Infinity;
+    for (const v of d.views) {
+      if (!v.dims || v.kind === 'isometric') continue;
+      const f = this.frames.find((q) => q.id === v.id);
+      if (!f) continue;
+      const widthY = f.y1 + 8;
+      const heightX = f.x0 - 8;
+      if (x >= f.x0 - 6 && x <= f.x1 + 6) {
+        const dist = Math.abs(y - widthY) * this.zoom;
+        if (dist < bestD) { bestD = dist; best = { view: v.id, axis: 'width' }; }
+      }
+      if (y >= f.y0 - 6 && y <= f.y1 + 6) {
+        const dist = Math.abs(x - heightX) * this.zoom;
+        if (dist < bestD) { bestD = dist; best = { view: v.id, axis: 'height' }; }
+      }
     }
     return best && bestD <= 8 ? best : null;
   }
@@ -1597,24 +1632,44 @@ export class DrawingWorkspace {
   /** Opens or closes the tolerance editor for a manual dimension. */
   selectDimension(id: string | null) {
     this.selectedDimension = id;
+    if (id) this.selectedStandardDim = null;
+    this.syncPanel();
+  }
+
+  /** Selects the standard overall width or height dimension of a view. */
+  selectStandardDimension(view: string | null, axis: 'width' | 'height' = 'width') {
+    this.selectedStandardDim = view ? { view, axis } : null;
+    if (view) {
+      this.selectedDimension = null;
+      this.selected = null;
+      this.selectedRoughness = null;
+      this.selectedDatum = null;
+      this.selectedFrame = null;
+      this.clearNoteSelection(false);
+      this.browserFocus = 'dimensions';
+    }
+    this.drawSelection();
     this.syncPanel();
   }
 
   /** Opens or closes the editor for a surface-roughness symbol. */
   selectRoughness(id: string | null) {
     this.selectedRoughness = id;
+    if (id) this.selectedStandardDim = null;
     this.syncPanel();
   }
 
   /** Opens or closes the editor for a datum symbol. */
   selectDatum(id: string | null) {
     this.selectedDatum = id;
+    if (id) this.selectedStandardDim = null;
     this.syncPanel();
   }
 
   /** Opens or closes the editor for a feature-control frame. */
   selectFrame(id: string | null) {
     this.selectedFrame = id;
+    if (id) this.selectedStandardDim = null;
     this.syncPanel();
   }
 
@@ -1640,6 +1695,7 @@ export class DrawingWorkspace {
     if (id) {
       this.selected = null;
       this.selectedDimension = null;
+      this.selectedStandardDim = null;
       this.selectedRoughness = null;
       this.selectedDatum = null;
       this.selectedFrame = null;
@@ -1861,6 +1917,16 @@ export class DrawingWorkspace {
     this.app.setStatus(this.dimSeries === 'chain'
       ? tr("Chain dimension: click the next point, or press Esc to finish.")
       : tr("Baseline dimension: click another feature point, or press Esc to finish."));
+  }
+
+  /** The measured width or height a view's standard dimension prints, in document units. */
+  standardDimensionValue(viewId: string, axis: 'width' | 'height'): string | null {
+    const v = this.doc?.views.find((q) => q.id === viewId);
+    const bounds = this.cache.get(viewId)?.result?.bounds;
+    if (!v || !bounds) return null;
+    const u = UNIT_SYSTEMS[this.app.store.doc.units];
+    const mm = axis === 'width' ? bounds[2] - bounds[0] : bounds[3] - bounds[1];
+    return formatNumber(mm / u.scale, this.app.store.doc.decimals);
   }
 
   /** The view's paper scale, matching the sheet renderer's rule. */
@@ -3012,6 +3078,7 @@ export class DrawingWorkspace {
           }
           this.el.setPointerCapture(e.pointerId);
           this.selectedDimension = dim.id;
+          this.selectedStandardDim = null;
           this.clearNoteSelection(false);
           this.syncPanel();
           drag = {
@@ -3021,6 +3088,12 @@ export class DrawingWorkspace {
           this.hoverDim = dim.id;
           this.el.style.cursor = 'move';
           this.drawHints();
+          return;
+        }
+        const standard = this.standardDimensionAt(x, y);
+        if (standard) {
+          this.selectStandardDimension(standard.view, standard.axis);
+          this.el.focus({ preventScroll: true });
           return;
         }
       }
@@ -3068,6 +3141,7 @@ export class DrawingWorkspace {
       if (id) {
         const v = this.doc!.views.find((q) => q.id === id)!;
         this.clearNoteSelection(false);
+        this.selectedStandardDim = null;
         this.selected = id;
         this.drawSelection();
         this.syncPanel();
@@ -3093,8 +3167,9 @@ export class DrawingWorkspace {
           align: v.breakAlignment ? undefined : (this.doc?.alignViews === false ? undefined : this.viewAlignTargets(v.kind)),
         };
       } else {
-        if (e.button === 0 && (this.selected || this.selectedText || this.selectedRevision || this.selectedWeld)) {
+        if (e.button === 0 && (this.selected || this.selectedText || this.selectedRevision || this.selectedWeld || this.selectedStandardDim)) {
           this.selected = null;
+          this.selectedStandardDim = null;
           this.clearNoteSelection(false);
           this.drawSelection();
           this.syncPanel();
@@ -4439,6 +4514,7 @@ export class DrawingPanel extends PropertyPanel {
   private focusProperties(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement[] {
     const ws = this.ws;
     if (this.focus === 'symbols') return [this.symbolSection(d), this.dimensionsSection(d), this.centerlinesSection(d), this.calloutsSection(d), this.roughnessSection(d), this.datumSection(d), this.featureFrameSection(d), this.weldsSection(d)];
+    if (this.focus === 'dimensions') return [this.dimensionsSection(d)];
     if (this.focus === 'sketches') return [this.sketchesSection(d)];
     if (this.focus === 'texts') return [this.textsSection(d)];
     if (this.focus === 'revisions') return [this.revisionsSection(d)];
@@ -4446,6 +4522,7 @@ export class DrawingPanel extends PropertyPanel {
     if (ws.selectedText) return [this.textsSection(d)];
     if (ws.selectedRevision) return [this.revisionsSection(d)];
     if (ws.selectedWeld) return [this.weldsSection(d)];
+    if (ws.selectedStandardDim) return [this.dimensionsSection(d)];
     if (ws.selectedDimension) return [this.dimensionsSection(d)];
     if (ws.selectedRoughness) return [this.roughnessSection(d)];
     if (ws.selectedDatum) return [this.datumSection(d)];
@@ -4852,7 +4929,8 @@ export class DrawingPanel extends PropertyPanel {
     const list = h('div', { class: 'dimension-list' });
     const dims = d.dimensions ?? [];
     const selected = dims.find((q) => q.id === ws.selectedDimension) ?? null;
-    if (!dims.length) list.append(h('div', { class: 'field-label' }, tr("Pick two points for a linear dimension, or a circular edge for a diameter or radius.")));
+    const standardViews = d.views.filter((v) => v.dims && v.kind !== 'isometric');
+    if (!dims.length && !standardViews.length) list.append(h('div', { class: 'field-label' }, tr("Pick two points for a linear dimension, or a circular edge for a diameter or radius.")));
     for (const dim of dims) {
       const view = d.views.find((q) => q.id === dim.view);
       const kind = dim.kind ?? 'aligned';
@@ -4866,12 +4944,12 @@ export class DrawingPanel extends PropertyPanel {
           : Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
       const value = formatNumber((kind === 'diameter' ? span * 2 : span) / u.scale, app.store.doc.decimals);
       const prefix = kind === 'diameter' ? 'Ø' : kind === 'radius' ? 'R' : '';
-      const shown = dim.text?.trim() || (Number.isFinite(angular) ? `${formatNumber(angular, 1)}°` : `${prefix}${value}`);
+      const shown = Number.isFinite(angular) ? `${formatNumber(angular, 1)}°` : dimensionValueLabel(value, dim, prefix);
       const unit = kind === 'angular' ? '' : ` ${u.length}`;
       const tol = toleranceSuffix(dim.tolerance, (mm) => formatNumber(mm / u.scale, Math.max(app.store.doc.decimals, 3)));
       const edit = h('button', {
         class: `icon-btn${selected?.id === dim.id ? ' primary' : ''}`, type: 'button',
-        'aria-label': tr("Tolerance for dimension"), title: tr("Tolerance"),
+        'aria-label': tr("Edit dimension"), title: tr("Edit dimension"),
       }, icon('settings', 14));
       edit.addEventListener('click', () => {
         ws.selectDimension(ws.selectedDimension === dim.id ? null : dim.id);
@@ -4889,96 +4967,162 @@ export class DrawingPanel extends PropertyPanel {
         edit,
         del));
     }
+    // Standard overall dimensions belong to views: list them so they can be edited from the panel too.
+    for (const v of standardViews) {
+      for (const axis of ['width', 'height'] as const) {
+        const format = v.dimFormats?.[axis];
+        const measured = ws.standardDimensionValue(v.id, axis) ?? tr("Measured");
+        const active = ws.selectedStandardDim?.view === v.id && ws.selectedStandardDim.axis === axis;
+        const label = axis === 'width' ? tr("Width") : tr("Height");
+        const tol = toleranceSuffix(format?.tolerance, (mm) => formatNumber(mm / u.scale, Math.max(app.store.doc.decimals, 3)));
+        const shown = format?.text?.trim() || measured;
+        const edit = h('button', {
+          class: `icon-btn${active ? ' primary' : ''}`, type: 'button',
+          'aria-label': tr("Edit standard dimension"), title: tr("Edit standard dimension"),
+        }, icon('settings', 14));
+        edit.addEventListener('click', () => {
+          ws.selectStandardDimension(active ? null : v.id, axis);
+        });
+        list.append(h('div', { class: 'rel-btn', style: { cursor: 'default' } },
+          icon('smartDimension', 14),
+          h('span', { class: 'grow' }, `${VIEW_LABELS[v.kind]} · ${tr("Standard dimension")} · ${label} · ${format?.prefix ?? ''}${shown}${tol} ${u.length}`),
+          edit));
+      }
+    }
     let editor: HTMLElement | null = null;
     if (selected) {
-      const cached = selected.tolerance ?? {};
-      const field = (label: string, value: string, maxlength?: string) => {
-        const input = h('input', { class: 'input', value, 'aria-label': label, ...(maxlength ? { maxlength } : {}) }) as HTMLInputElement;
-        input.addEventListener('change', () => commit());
-        return input;
-      };
-      const fit = field(tr("Fit class"), cached.fit ?? '', '24');
-      const text = field(tr("Dimension text"), selected.text ?? '', '60');
-      const upper = field(tr("Upper deviation"), cached.upper == null ? '' : formatNumber(cached.upper / u.scale, Math.max(app.store.doc.decimals, 3)));
-      const lower = field(tr("Lower deviation"), cached.lower == null ? '' : formatNumber(cached.lower / u.scale, Math.max(app.store.doc.decimals, 3)));
-      const mmText = (mm: number) => formatNumber(mm / u.scale, Math.max(app.store.doc.decimals, 3));
-      const preset = h('select', { class: 'input', 'aria-label': tr("Tolerance preset") }) as HTMLSelectElement;
-      const fitOnly = cached.fit && cached.upper == null && cached.lower == null;
-      const cachedUpper = cached.upper;
-      const cachedLower = cached.lower;
-      const symmetricPreset = cachedUpper != null && cachedLower != null && Math.abs(cachedUpper + cachedLower) < 1e-9
-        ? [0.02, 0.05, 0.1].find((mm) => Math.abs(Math.abs(cachedUpper) - mm) < 1e-9)
-        : undefined;
-      const currentPreset = symmetricPreset != null ? `sym:${symmetricPreset}` : fitOnly ? `fit:${cached.fit}` : '';
-      preset.append(h('option', { value: '' }, tr("Custom")));
-      for (const mm of [0.02, 0.05, 0.1]) {
-        preset.append(h('option', { value: `sym:${mm}` }, `±${mmText(mm)} ${u.length}`));
-      }
-      for (const code of ['H7', 'H8', 'g6', 'f7']) {
-        preset.append(h('option', { value: `fit:${code}` }, code));
-      }
-      preset.value = currentPreset;
-      const parse = (text: string): number | null | undefined => {
-        const s = text.trim();
-        if (!s) return null;
-        const n = Number(s);
-        return Number.isFinite(n) ? n * u.scale : undefined;
-      };
-      const commit = () => {
-        const fitText = fit.value.trim();
-        const a = parse(upper.value);
-        const b = parse(lower.value);
-        if (a === undefined || b === undefined) {
-          this.app.setStatus(tr("Enter a number for the tolerance."));
-          return;
-        }
-        let high = a, low = b;
-        if (high != null && low != null && high < low) { high = b; low = a; }
-        ws.updateFromPanel((doc) => {
-          const target = (doc.dimensions ?? []).find((q) => q.id === selected.id);
-          if (!target) return;
-          target.text = text.value.trim() || undefined;
-          target.tolerance = fitText || high != null || low != null
-            ? { ...(high != null ? { upper: high } : {}), ...(low != null ? { lower: low } : {}), ...(fitText ? { fit: fitText } : {}) }
-            : undefined;
-        }, tr("Edit dimension tolerance"));
-      };
-      preset.addEventListener('change', () => {
-        const key = preset.value;
-        if (!key) return;
-        if (key.startsWith('sym:')) {
-          const mm = Number(key.slice(4));
-          fit.value = '';
-          upper.value = mmText(mm);
-          lower.value = mmText(-mm);
-        } else {
-          fit.value = key.slice(4);
-          upper.value = '';
-          lower.value = '';
-        }
-        commit();
-      });
-      const clear = h('button', { class: 'btn small', type: 'button' }, icon('trash', 14), tr("Clear tolerance"));
-      clear.addEventListener('click', () => {
-        ws.updateFromPanel((doc) => {
-          const target = (doc.dimensions ?? []).find((q) => q.id === selected.id);
-          if (target) target.tolerance = undefined;
-        }, tr("Clear tolerance"));
-        fit.value = '';
-        upper.value = '';
-        lower.value = '';
-        ws.refreshPanel();
-      });
       editor = h('div', { class: 'dimension-tolerance' },
-        h('div', { class: 'field-label' }, tr("Dimension tolerance")),
-        h('div', {}, h('div', { class: 'field-label' }, tr("Dimension text (blank = measured)")), text),
-        h('div', {}, h('div', { class: 'field-label' }, tr("Tolerance preset")), preset),
-        h('div', {}, h('div', { class: 'field-label' }, tr("Fit class")), fit),
-        h('div', {}, h('div', { class: 'field-label' }, tr("Upper deviation")), upper),
-        h('div', {}, h('div', { class: 'field-label' }, tr("Lower deviation")), lower),
-        clear);
+        h('div', { class: 'field-label' }, tr("Dimension properties")),
+        this.dimensionFormatEditor(
+          { text: selected.text, prefix: selected.prefix, tolerance: selected.tolerance },
+          (format) => ws.updateFromPanel((doc) => {
+            const target = (doc.dimensions ?? []).find((q) => q.id === selected.id);
+            if (!target) return;
+            target.text = format?.text;
+            target.prefix = format?.prefix;
+            target.tolerance = format?.tolerance;
+          }, tr("Edit dimension")),
+        ));
+    } else if (ws.selectedStandardDim) {
+      const view = d.views.find((v) => v.id === ws.selectedStandardDim!.view);
+      const axis = ws.selectedStandardDim.axis;
+      if (view) {
+        editor = h('div', { class: 'dimension-tolerance' },
+          h('div', { class: 'field-label' }, `${VIEW_LABELS[view.kind]} · ${tr("Standard dimension")} · ${axis === 'width' ? tr("Width") : tr("Height")}`),
+          this.dimensionFormatEditor(view.dimFormats?.[axis], (format) => ws.updateFromPanel((doc) => {
+            const target = doc.views.find((q) => q.id === view.id);
+            if (!target) return;
+            const formats = { ...(target.dimFormats ?? {}) };
+            if (format) formats[axis] = format;
+            else delete formats[axis];
+            target.dimFormats = Object.keys(formats).length ? formats : undefined;
+          }, tr("Edit standard dimension"))));
+      }
     }
     return section(tr("Dimensions"), [tools, tidy, list, ...(editor ? [editor] : [])]);
+  }
+
+  /**
+   * Shared editor for a dimension's text override, symbol prefix and tolerance.
+   * A blank text keeps the measured value; `apply` receives undefined when
+   * every field is cleared.
+   */
+  private dimensionFormatEditor(format: DrawingDimensionFormat | undefined, apply: (format: DrawingDimensionFormat | undefined) => void): HTMLElement {
+    const app = this.app;
+    const ws = this.ws;
+    const u = UNIT_SYSTEMS[app.store.doc.units];
+    const cached = format?.tolerance ?? {};
+    const field = (label: string, value: string, maxlength?: string) => {
+      const input = h('input', { class: 'input', value, 'aria-label': label, ...(maxlength ? { maxlength } : {}) }) as HTMLInputElement;
+      input.addEventListener('change', () => commit());
+      return input;
+    };
+    const fit = field(tr("Fit class"), cached.fit ?? '', '24');
+    const text = field(tr("Dimension text"), format?.text ?? '', '60');
+    const upper = field(tr("Upper deviation"), cached.upper == null ? '' : formatNumber(cached.upper / u.scale, Math.max(app.store.doc.decimals, 3)));
+    const lower = field(tr("Lower deviation"), cached.lower == null ? '' : formatNumber(cached.lower / u.scale, Math.max(app.store.doc.decimals, 3)));
+    const prefix = h('select', { class: 'input', 'aria-label': tr("Dimension symbol") }) as HTMLSelectElement;
+    prefix.append(h('option', { value: '' }, tr("No symbol")));
+    for (const code of ['Ø', 'R', 'SR', '□', 'M', 'C', 'E', '°']) {
+      prefix.append(h('option', { value: code }, code));
+    }
+    prefix.value = format?.prefix ?? '';
+    prefix.addEventListener('change', () => commit());
+    const mmText = (mm: number) => formatNumber(mm / u.scale, Math.max(app.store.doc.decimals, 3));
+    const preset = h('select', { class: 'input', 'aria-label': tr("Tolerance preset") }) as HTMLSelectElement;
+    const fitOnly = cached.fit && cached.upper == null && cached.lower == null;
+    const cachedUpper = cached.upper;
+    const cachedLower = cached.lower;
+    const symmetricPreset = cachedUpper != null && cachedLower != null && Math.abs(cachedUpper + cachedLower) < 1e-9
+      ? [0.02, 0.05, 0.1].find((mm) => Math.abs(Math.abs(cachedUpper) - mm) < 1e-9)
+      : undefined;
+    const currentPreset = symmetricPreset != null ? `sym:${symmetricPreset}` : fitOnly ? `fit:${cached.fit}` : '';
+    preset.append(h('option', { value: '' }, tr("Custom")));
+    for (const mm of [0.02, 0.05, 0.1]) {
+      preset.append(h('option', { value: `sym:${mm}` }, `±${mmText(mm)} ${u.length}`));
+    }
+    for (const code of ['H7', 'H8', 'g6', 'f7']) {
+      preset.append(h('option', { value: `fit:${code}` }, code));
+    }
+    preset.value = currentPreset;
+    const parse = (value: string): number | null | undefined => {
+      const s = value.trim();
+      if (!s) return null;
+      const n = Number(s);
+      return Number.isFinite(n) ? n * u.scale : undefined;
+    };
+    const commit = () => {
+      const fitText = fit.value.trim();
+      const high = parse(upper.value);
+      const low = parse(lower.value);
+      if (high === undefined || low === undefined) {
+        app.setStatus(tr("Enter a number for the tolerance."));
+        return;
+      }
+      let a = high, b = low;
+      if (a != null && b != null && a < b) { const t = a; a = b; b = t; }
+      const next: DrawingDimensionFormat = {};
+      if (text.value.trim()) next.text = text.value.trim();
+      if (prefix.value) next.prefix = prefix.value;
+      if (fitText || a != null || b != null) {
+        next.tolerance = { ...(a != null ? { upper: a } : {}), ...(b != null ? { lower: b } : {}), ...(fitText ? { fit: fitText } : {}) };
+      }
+      apply(Object.keys(next).length ? next : undefined);
+      ws.refreshPanel();
+    };
+    preset.addEventListener('change', () => {
+      const key = preset.value;
+      if (!key) return;
+      if (key.startsWith('sym:')) {
+        const mm = Number(key.slice(4));
+        fit.value = '';
+        upper.value = mmText(mm);
+        lower.value = mmText(-mm);
+      } else {
+        fit.value = key.slice(4);
+        upper.value = '';
+        lower.value = '';
+      }
+      commit();
+    });
+    const clear = h('button', { class: 'btn small', type: 'button' }, icon('trash', 14), tr("Clear tolerance"));
+    clear.addEventListener('click', () => {
+      const next = format ? { ...format } : undefined;
+      if (next) delete next.tolerance;
+      apply(next && Object.keys(next).length ? next : undefined);
+      fit.value = '';
+      upper.value = '';
+      lower.value = '';
+      ws.refreshPanel();
+    });
+    return h('div', {},
+      h('div', {}, h('div', { class: 'field-label' }, tr("Dimension text (blank = measured)")), text),
+      h('div', {}, h('div', { class: 'field-label' }, tr("Dimension symbol")), prefix),
+      h('div', {}, h('div', { class: 'field-label' }, tr("Tolerance preset")), preset),
+      h('div', {}, h('div', { class: 'field-label' }, tr("Fit class")), fit),
+      h('div', {}, h('div', { class: 'field-label' }, tr("Upper deviation")), upper),
+      h('div', {}, h('div', { class: 'field-label' }, tr("Lower deviation")), lower),
+      clear);
   }
 
   /** GB/T 131 surface-roughness symbols, with an editor for the selected one. */

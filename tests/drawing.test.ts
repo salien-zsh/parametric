@@ -90,6 +90,25 @@ describe('sheet layout', () => {
     expect(pdf).toContain('(Plate) Tj');
   });
 
+  it('formats standard dimensions with a symbol, an override and a tolerance', () => {
+    const doc: DrawingDoc = {
+      sheet: 'A4', landscape: true, scale: 1, title: 'Plate', drawnBy: 'Tester', notes: '',
+      views: [{
+        id: 'v1', kind: 'front', x: 100, y: 100, hidden: true, dims: true,
+        dimFormats: {
+          width: { prefix: 'Ø', text: '38', tolerance: { upper: 0.1, lower: -0.1 } },
+          height: { prefix: '□' },
+        },
+      }],
+    };
+    const proj = new Map([['v1', { id: 'v1', visible: ['M 0 0 L 40 0 L 40 -20 L 0 -20 Z'], hidden: [], bounds: [0, -20, 40, 0] as [number, number, number, number] }]]);
+    const sheet = buildSheet(doc, proj, { partName: 'Plate', material: 'Steel', units: 'mm', date: '2026-10-12', formatLength: (v) => v.toFixed(1) });
+    const svg = toSvg(sheet.items, sheet.w, sheet.h);
+    expect(svg).toContain('Ø38');
+    expect(svg).toContain('±0.1');
+    expect(svg).toContain('□20.0');
+  });
+
   it('adds an assembly bill of materials without changing part drawings', () => {
     const doc: DrawingDoc = {
       sheet: 'A4', landscape: true, scale: 1, title: 'Fixture', drawnBy: 'Tester', notes: '',
