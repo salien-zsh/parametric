@@ -24,7 +24,7 @@ test('Draw the Fusion Drawing panel names and view commands', async ({ page }) =
     await expect(page.getByRole('button', { name: new RegExp(name) }).first()).toBeVisible();
   }
   await page.getByRole('tab', { name: 'Annotate', exact: true }).click();
-  for (const name of ['Geometry', 'Dimensions', 'Text', 'Symbols']) {
+  for (const name of ['Dimensions', 'Text', 'Symbols', 'Centres']) {
     await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
   }
   for (const name of ['Text', 'Leader Text', 'Weld Symbol', 'Revision Cloud']) {

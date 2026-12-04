@@ -414,5 +414,13 @@
   "Dimension symbol": "尺寸符号",
   "Dimension properties": "尺寸属性",
   "No symbol": "无符号",
-  "Measured": "实测"
+  "Measured": "实测",
+  "Edit view": "编辑视图",
+  "Create projected view": "创建投影视图",
+  "Create section view": "创建剖视图",
+  "Sheet Settings": "图纸设置",
+  "Centres": "中心线",
+  "Weld symbol": "焊接符号",
+  "Edit revision cloud": "编辑修订云线",
+  "Edit weld symbol": "编辑焊接符号"
 }

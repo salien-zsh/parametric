@@ -109,6 +109,143 @@ const CAD: Record<string, IconNode> = {
   github: [P('M12 2C6.48 2 2 6.58 2 12.23c0 4.52 2.87 8.35 6.84 9.7.5.1.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.46-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.62.07-.62 1 .07 1.53 1.06 1.53 1.06.89 1.57 2.34 1.12 2.91.85.09-.66.35-1.12.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.4 9.4 0 0 1 12 6.94c.85 0 1.71.12 2.51.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.6.69.49A10.13 10.13 0 0 0 22 12.23C22 6.58 17.52 2 12 2z', 'f nostroke')],
   // The 3×3 dot grid of the Apps launcher.
   apps: [5, 12, 19].flatMap((y) => [5, 12, 19].map((x) => C(x, y, 2, 'f'))),
+  // Fusion Drawing workspace glyphs: a sheet or frame plus the one cue that
+  // tells the commands apart. They stay on the same 24 px grid as the rest.
+  drawingBaseView: [
+    ['rect', { x: 3, y: 4, width: 18, height: 16, rx: 0.6, class: 's' }],
+    ['rect', { x: 6.5, y: 7.5, width: 8, height: 7, rx: 0.5, class: 'a' }],
+    P('M6.5 14.5h8M6.5 7.5v7'),
+    P('M17.5 9v5M16 12.5l1.5 1.5 1.5-1.5'),
+  ],
+  drawingStandardViews: [
+    ['rect', { x: 3, y: 4, width: 18, height: 16, rx: 0.6, class: 's' }],
+    ['rect', { x: 6, y: 7, width: 5, height: 4.5, rx: 0.4, class: 'a' }],
+    ['rect', { x: 13, y: 7, width: 5, height: 4.5, rx: 0.4 }],
+    ['rect', { x: 6, y: 13, width: 5, height: 4.5, rx: 0.4 }],
+    ['rect', { x: 13, y: 13, width: 5, height: 4.5, rx: 0.4, class: 'a' }],
+  ],
+  drawingProjectedView: [
+    ['rect', { x: 2.5, y: 6, width: 7.5, height: 9, rx: 0.5, class: 'a' }],
+    ['rect', { x: 14, y: 6, width: 7.5, height: 9, rx: 0.5 }],
+    DASH('M10 10.5h4', '2 1.5'),
+    P('M12.5 9l1.5 1.5-1.5 1.5'),
+  ],
+  drawingSectionView: [
+    ['rect', { x: 3, y: 4, width: 18, height: 16, rx: 0.6, class: 's' }],
+    ['rect', { x: 6.5, y: 9, width: 11, height: 7, rx: 0.4, class: 'a' }],
+    P('M8 9l2.5 2.5M12 9l2.5 2.5M16 9l1.5 1.5'),
+    DASH('M1.5 7l21 9.5', '5 1.5 1 1.5'),
+    P('M1.5 5.5v3M22.5 8v3'),
+  ],
+  drawingDetailView: [
+    ['rect', { x: 2.5, y: 4.5, width: 12.5, height: 11, rx: 0.5, class: 's' }],
+    C(9, 10, 2.6, 'a'),
+    P('M11 12.5l7.5 7.5'),
+    P('M7.5 8.5v3M6 10h3'),
+  ],
+  drawingAuxiliaryView: [
+    ['rect', { x: 4, y: 7, width: 9, height: 8, rx: 0.5, class: 'a', transform: 'rotate(-24 8.5 11)' }],
+    P('M14 5l7 3.5'),
+    DASH('M11.5 7l7 3.5', '3 1.5'),
+  ],
+  drawingBreakView: [
+    ['rect', { x: 2.5, y: 5, width: 6.5, height: 14, rx: 0.4, class: 'a' }],
+    ['rect', { x: 15, y: 5, width: 6.5, height: 14, rx: 0.4, class: 'a' }],
+    P('M9 6l2 3-2 3 2 3-2 3'),
+    P('M15 8l-2 3 2 3-2 3'),
+    DASH('M9 18.5h6', '2 1.5'),
+  ],
+  drawingText: [
+    P('M4 5h8M8 5v12M5.5 17h5'),
+    P('M15 10l5 4'),
+    DOT(15, 10),
+    P('M16.5 15.5h4.5'),
+  ],
+  drawingLeaderText: [
+    P('M4 4.5h8M8 4.5v11M5.5 15.5h4'),
+    P('M14 9l5 4.5'),
+    ['path', { d: 'M14 7.5l-1 3 3-1z', class: 'a' }],
+    P('M15 16h5'),
+  ],
+  drawingRevisionCloud: [
+    P('M6 18c-2.5 0-3.5-2-2.5-4-2-3 1-5.5 4-4 1-3.5 5.5-3.5 6.5 0 4-1 5 2.5 3 3.5-1 2 1 4-1 4z', 'a'),
+    P('M18 15h3', 'thin'),
+  ],
+  drawingWeld: [
+    P('M2.5 8h19'),
+    P('M7 8l4 7 4-7', 'a'),
+    P('M4 17h16', 'thin'),
+    P('M4 17l1.5-2.5'),
+  ],
+  drawingDatum: [
+    ['rect', { x: 14, y: 3.5, width: 6.5, height: 5.5, rx: 0.4, class: 'a' }],
+    P('M14 9l-6 5.5'),
+    P('M6 17l1-4 4 1z', 'a'),
+  ],
+  drawingFeatureFrame: [
+    ['rect', { x: 3.5, y: 9.5, width: 5, height: 5.5 }],
+    ['rect', { x: 8.5, y: 9.5, width: 6, height: 5.5 }],
+    ['rect', { x: 14.5, y: 9.5, width: 6, height: 5.5, class: 'a' }],
+    P('M3.5 18.5l7 2.5', 'thin'),
+    P('M3.5 7.5l4-2.5 4 2.5'),
+  ],
+  drawingSurfaceFinish: [
+    P('M3 16l6-10 6 10'),
+    P('M9 6l4 10'),
+    P('M7 16h14', 'thin'),
+  ],
+  drawingCenterMark: [
+    C(12, 12, 4.2),
+    P('M12 9v6M9 12h6'),
+    DASH('M12 3.5v2.5M12 18v2.5M3.5 12h2.5M18 12h2.5', '2 1.5'),
+  ],
+  drawingDiameter: [
+    C(12, 12, 7),
+    P('M6.5 17.5L17.5 6.5'),
+    P('M6.5 17.5l1.5-4.5M6.5 17.5l4.5-1.5'),
+    P('M14.5 8.5l3-2M14.5 8.5l-2 3'),
+  ],
+  drawingRadius: [
+    C(11, 13, 7),
+    P('M11 13l7-7'),
+    C(11, 13, 1.2, 'f'),
+    P('M14.5 8l3-2M14.5 8l-2 3'),
+  ],
+  drawingHorizontalDimension: [
+    P('M3 5v14M21 5v14'),
+    P('M3 12h18'),
+    P('M6 9.5L3 12l3 2.5M18 9.5l3 2.5-3 2.5'),
+  ],
+  drawingVerticalDimension: [
+    P('M5 3h14M5 21h14'),
+    P('M12 3v18'),
+    P('M9.5 6L12 3l2.5 3M9.5 18l2.5 3 2.5-3'),
+  ],
+  drawingChainDimension: [
+    P('M3 5v14M21 5v14'),
+    P('M3 12h5M9 12h5M15 12h6'),
+    P('M5 9.5L3 12l2 2.5M7 9.5L9 12l-2 2.5M11 9.5L9 12l2 2.5'),
+  ],
+  drawingBaselineDimension: [
+    P('M4 4v16'),
+    P('M4 7h17M4 12h12M4 17h7'),
+    P('M18 5l3 2-3 2M9 10l3 2-3 2M4 15l3 2-3 2'),
+  ],
+  drawingTidy: [
+    P('M3 7h18M3 12h13M3 17h8'),
+    P('M3 5v4M21 5v4M3 10v4M16 10v4M3 15v4M11 15v4'),
+  ],
+  drawingPartsList: [
+    ['rect', { x: 3, y: 4, width: 18, height: 16, rx: 0.4 }],
+    P('M3 8h18M3 12.5h18M3 17h18M9 8v12M15.5 8v12'),
+    ['rect', { x: 3, y: 4, width: 6, height: 4, class: 'a' }],
+  ],
+  drawingTitleBlock: [
+    ['rect', { x: 3, y: 4, width: 18, height: 16, rx: 0.4, class: 's' }],
+    ['rect', { x: 11, y: 12.5, width: 10, height: 7.5, rx: 0.3, class: 'a' }],
+    P('M11 16.5h10M15.5 12.5v7.5'),
+    P('M5 8h7M5 11h5'),
+  ],
 };
 
 // Relation glyphs shown next to sketch geometry (16px grid).

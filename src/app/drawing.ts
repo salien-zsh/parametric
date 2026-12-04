@@ -14,6 +14,7 @@ import { toDxf } from '../drawing/dxf';
 import { download, safeName } from '../platform/files';
 import { h } from '../ui/dom';
 import { icon } from '../ui/icons';
+import { openMenu, type MenuItem } from '../ui/menu';
 import { toast } from '../ui/overlay';
 import type { App } from './app';
 import { PropertyPanel, checkbox, numberField, section, selectField } from './pm';
@@ -1632,7 +1633,15 @@ export class DrawingWorkspace {
   /** Opens or closes the tolerance editor for a manual dimension. */
   selectDimension(id: string | null) {
     this.selectedDimension = id;
-    if (id) this.selectedStandardDim = null;
+    if (id) {
+      this.selectedStandardDim = null;
+      this.selectedRoughness = null;
+      this.selectedDatum = null;
+      this.selectedFrame = null;
+      this.clearNoteSelection(false);
+      this.selected = null;
+      this.browserFocus = 'dimensions';
+    }
     this.syncPanel();
   }
 
@@ -1655,21 +1664,45 @@ export class DrawingWorkspace {
   /** Opens or closes the editor for a surface-roughness symbol. */
   selectRoughness(id: string | null) {
     this.selectedRoughness = id;
-    if (id) this.selectedStandardDim = null;
+    if (id) {
+      this.selectedStandardDim = null;
+      this.selectedDimension = null;
+      this.selectedDatum = null;
+      this.selectedFrame = null;
+      this.clearNoteSelection(false);
+      this.selected = null;
+      this.browserFocus = 'symbols';
+    }
     this.syncPanel();
   }
 
   /** Opens or closes the editor for a datum symbol. */
   selectDatum(id: string | null) {
     this.selectedDatum = id;
-    if (id) this.selectedStandardDim = null;
+    if (id) {
+      this.selectedStandardDim = null;
+      this.selectedDimension = null;
+      this.selectedRoughness = null;
+      this.selectedFrame = null;
+      this.clearNoteSelection(false);
+      this.selected = null;
+      this.browserFocus = 'symbols';
+    }
     this.syncPanel();
   }
 
   /** Opens or closes the editor for a feature-control frame. */
   selectFrame(id: string | null) {
     this.selectedFrame = id;
-    if (id) this.selectedStandardDim = null;
+    if (id) {
+      this.selectedStandardDim = null;
+      this.selectedDimension = null;
+      this.selectedRoughness = null;
+      this.selectedDatum = null;
+      this.clearNoteSelection(false);
+      this.selected = null;
+      this.browserFocus = 'symbols';
+    }
     this.syncPanel();
   }
 
@@ -2399,6 +2432,14 @@ export class DrawingWorkspace {
     const offset = Math.hypot(end[0] - pending.p[0], end[1] - pending.p[1]) * (end[1] <= pending.p[1] ? 1 : -1);
     this.browserFocus = 'symbols';
     this.annotationPending = null;
+    // A newly placed symbol starts unselected: the Symbols panel lists it with
+    // its own Edit button, and any earlier datum or note stops owning the panel.
+    this.selectedStandardDim = null;
+    this.selectedDimension = null;
+    this.selectedRoughness = null;
+    this.selectedDatum = null;
+    this.selectedFrame = null;
+    this.clearNoteSelection(false);
     if (pending.kind === 'callout') {
       const existing = d.callouts ?? [];
       let n = existing.length + 1;
@@ -2944,6 +2985,8 @@ export class DrawingWorkspace {
         this.el.setPointerCapture(e.pointerId);
         return;
       }
+      // The right button opens the context menu; it must not start a pan drag.
+      if (e.button === 2) return;
       this.el.focus({ preventScroll: true });
       const [x, y] = this.toSheet(e.clientX, e.clientY);
       if (this.textTool && e.button === 0) {
@@ -3079,7 +3122,11 @@ export class DrawingWorkspace {
           this.el.setPointerCapture(e.pointerId);
           this.selectedDimension = dim.id;
           this.selectedStandardDim = null;
+          this.selectedRoughness = null;
+          this.selectedDatum = null;
+          this.selectedFrame = null;
           this.clearNoteSelection(false);
+          this.browserFocus = 'dimensions';
           this.syncPanel();
           drag = {
             kind: 'dimension', sx: e.clientX, sy: e.clientY, ox: 0, oy: 0, id: dim.id, moved: false,
@@ -3141,8 +3188,13 @@ export class DrawingWorkspace {
       if (id) {
         const v = this.doc!.views.find((q) => q.id === id)!;
         this.clearNoteSelection(false);
+        this.selectedDimension = null;
         this.selectedStandardDim = null;
+        this.selectedRoughness = null;
+        this.selectedDatum = null;
+        this.selectedFrame = null;
         this.selected = id;
+        this.browserFocus = `view:${id}`;
         this.drawSelection();
         this.syncPanel();
         drag = {
@@ -3171,11 +3223,22 @@ export class DrawingWorkspace {
           this.selected = null;
           this.selectedStandardDim = null;
           this.clearNoteSelection(false);
+          if (this.browserFocus.startsWith('view:')) this.browserFocus = 'sheet';
           this.drawSelection();
           this.syncPanel();
         }
         drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, ox: this.pan.x, oy: this.pan.y, moved: false };
       }
+    });
+    this.el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const [x, y] = this.toSheet(e.clientX, e.clientY);
+      this.openContextMenu(x, y, e.clientX, e.clientY);
+    });
+    this.el.addEventListener('dblclick', (e) => {
+      const [x, y] = this.toSheet(e.clientX, e.clientY);
+      const viewId = this.viewAt(x, y);
+      if (viewId) this.select(viewId);
     });
     this.el.addEventListener('pointermove', (e) => {
       if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -3500,10 +3563,105 @@ export class DrawingWorkspace {
   /** Selects a view from the keyboard (the Views list) and focuses the sheet so arrow keys move it. */
   select(id: string) {
     this.clearNoteSelection(false);
+    this.selectedDimension = null;
+    this.selectedStandardDim = null;
+    this.selectedRoughness = null;
+    this.selectedDatum = null;
+    this.selectedFrame = null;
     this.selected = id;
+    // Fusion jumps straight from the graphics window into the view's properties.
+    this.browserFocus = `view:${id}`;
     this.drawSelection();
     this.syncPanel();
     this.el.focus({ preventScroll: true });
+  }
+
+  /**
+   * Fusion-style right-click: pick what is under the pointer first, then offer
+   * only the commands that act on it. A right-click on blank paper falls back
+   * to view creation and sheet settings.
+   */
+  private openContextMenu(x: number, y: number, clientX: number, clientY: number) {
+    const doc = this.doc;
+    if (!doc) return;
+    const sep: MenuItem = { separator: true };
+    let items: MenuItem[] | null = null;
+    const dim = this.dimensionAt(x, y);
+    if (dim) {
+      const view = doc.views.find((v) => v.id === dim.view);
+      this.selectDimension(dim.id);
+      if (view) this.browserFocus = `view:${view.id}`;
+      items = [
+        { label: tr("Edit dimension"), icon: 'smartDimension', run: () => this.selectDimension(dim.id) },
+        { label: tr("Clear tolerance"), icon: 'reset', run: () => this.updateFromPanel((d) => {
+          const q = (d.dimensions ?? []).find((r) => r.id === dim.id);
+          if (q) q.tolerance = undefined;
+        }, tr("Clear tolerance")) },
+        sep,
+        { label: tr("Delete dimension"), icon: 'trash', run: () => {
+          this.selectedDimension = null;
+          this.updateFromPanel((d) => {
+            d.dimensions = (d.dimensions ?? []).filter((r) => r.id !== dim.id);
+          }, tr("Delete dimension"));
+        } },
+      ];
+    }
+    const standard = !items ? this.standardDimensionAt(x, y) : null;
+    if (standard) {
+      const view = doc.views.find((v) => v.id === standard.view);
+      this.selectStandardDimension(standard.view, standard.axis);
+      if (view) this.browserFocus = `view:${view.id}`;
+      items = [
+        { label: tr("Edit standard dimension"), icon: 'smartDimension', run: () => this.selectStandardDimension(standard.view, standard.axis) },
+        { label: tr("Clear tolerance"), icon: 'reset', run: () => this.updateFromPanel((d) => {
+          const q = d.views.find((v) => v.id === standard.view);
+          const f = q?.dimFormats?.[standard.axis];
+          if (f) f.tolerance = undefined;
+        }, tr("Clear tolerance")) },
+        sep,
+        { label: tr("Edit view"), icon: 'drawingBaseView', run: () => this.select(standard.view) },
+      ];
+    }
+    const note = !items ? this.noteAt(x, y) : null;
+    if (note) {
+      this.selectNote(note.kind, note.id);
+      const edit = note.kind === 'text' ? tr("Edit text") : note.kind === 'revision' ? tr("Edit revision cloud") : tr("Edit weld symbol");
+      items = [
+        { label: edit, icon: note.kind === 'text' ? 'drawingText' : note.kind === 'revision' ? 'drawingRevisionCloud' : 'drawingWeld', run: () => this.selectNote(note.kind, note.id) },
+        { label: tr("Copy"), icon: 'copy', run: () => this.copySelected() },
+        sep,
+        { label: tr("Delete"), icon: 'trash', run: () => this.deleteSelected() },
+      ];
+    }
+    const viewId = !items ? this.viewAt(x, y) : null;
+    if (viewId) {
+      this.select(viewId);
+      items = [
+        { label: tr("Edit view"), icon: 'drawingBaseView', run: () => this.select(viewId) },
+        { label: tr("Create projected view"), icon: 'drawingProjectedView', run: () => this.startProjectedView() },
+        { label: tr("Create section view"), icon: 'drawingSectionView', run: () => this.startView('section') },
+        sep,
+        { label: tr("Copy view"), icon: 'copy', run: () => this.copySelected() },
+        { label: tr("Delete view"), icon: 'trash', run: () => this.deleteSelected() },
+        { label: tr("Align views"), icon: 'axis', run: () => this.alignStandardViews() },
+      ];
+    }
+    if (!items) {
+      this.browserFocus = 'sheet';
+      this.refreshPanel();
+      const directions = (['front', 'top', 'right', 'left', 'bottom', 'back', 'isometric'] as DrawingViewKind[]);
+      items = [
+        {
+          label: tr("Base View"), icon: 'drawingBaseView',
+          submenu: () => directions.map((kind) => ({ label: VIEW_LABELS[kind], run: () => this.startView(kind) })),
+        },
+        { label: tr("Create Sketch"), icon: 'sketch', run: () => this.startSketch('line') },
+        sep,
+        { label: tr("Sheet Settings"), icon: 'drawingTitleBlock', run: () => { this.browserFocus = 'sheet'; this.refreshPanel(); } },
+        { label: tr("Zoom to Fit"), icon: 'zoomFit', run: () => this.fit() },
+      ];
+    }
+    if (items) openMenu(items, clientX, clientY, { label: tr("Drawing") });
   }
 
   /** True when Delete can remove a view or an annotation picked on the sheet. */
@@ -4464,12 +4622,13 @@ export class DrawingPanel extends PropertyPanel {
     const head = h('div', { class: 'browser-head' }, icon('file', 16), h('div', { class: 'grow' }, tr("Drawing")), h('span', { class: 'browser-sub' }, `${d.sheet} ${d.landscape ? tr("Landscape") : tr("Portrait")}`));
     root.append(head);
     const folder = (label: string) => h('div', { class: 'browser-folder' }, icon('files', 14), label);
-    const row = (label: string, target: string, iconName: Parameters<typeof icon>[0], sub?: string, depth = 0) => {
+    const row = (label: string, target: string, iconName: Parameters<typeof icon>[0], sub?: string, depth = 0, onPick?: () => void, active = false) => {
       const b = h('button', {
-        class: `browser-row${this.focus === target ? ' on' : ''}`, type: 'button',
+        class: `browser-row${active || this.focus === target ? ' on' : ''}`, type: 'button',
         ...(depth ? { style: { paddingLeft: `${8 + depth * 14}px` } } : {}),
       }, icon(iconName, 14), h('span', { class: 'grow' }, label), sub ? h('span', { class: 'browser-sub' }, sub) : null);
       b.addEventListener('click', () => {
+        if (onPick) { onPick(); return; }
         this.focus = target;
         if (target.startsWith('view:')) {
           ws.select(target.slice(5));
@@ -4499,10 +4658,40 @@ export class DrawingPanel extends PropertyPanel {
       const i = d.views.indexOf(v) + 1;
       root.append(row(
         `${tr("View {0}", [String(i)])}: ${VIEW_LABELS[v.kind]}${v.parent ? ` · ${tr("Projected")}` : ''}${v.breakAlignment ? ` · ${tr("Alignment broken")}` : ''}${v.breaks?.length ? ` · ${tr("Break")}` : ''}`,
-        `view:${v.id}`, v.kind === 'isometric' ? 'viewIso' : 'viewFront',
+        `view:${v.id}`, v.kind === 'isometric' ? 'viewIso' : 'drawingBaseView',
         v.scale ? scaleLabel(v.scale) : '', depth,
       ));
       if (!depth) root.append(h('div', { class: 'browser-leaf' }, icon('part', 12), model));
+      // Fusion lists the annotations made in each view under that view, so the
+      // tree reads as model -> view -> dimension/note/symbol instead of folders.
+      const pick = (fn: () => void) => { this.focus = `view:${v.id}`; fn(); };
+      for (const dim of (d.dimensions ?? []).filter((q) => q.view === v.id)) {
+        root.append(row(
+          `${tr("Dimension")}${dim.text ? ` · ${dim.text}` : dim.kind && dim.kind !== 'aligned' ? ` · ${dim.kind}` : ''}`,
+          `ann:${dim.id}`, 'smartDimension', dim.prefix ?? '', depth + 1,
+          () => pick(() => ws.selectDimension(dim.id)), ws.selectedDimension === dim.id,
+        ));
+      }
+      for (const text of (d.texts ?? []).filter((q) => q.leader?.view === v.id)) {
+        root.append(row(text.text.split(/\r?\n/)[0] || tr("Leader text"), `ann:${text.id}`, 'drawingLeaderText', '', depth + 1,
+          () => pick(() => ws.selectText(text.id)), ws.selectedText === text.id));
+      }
+      for (const rough of (d.roughness ?? []).filter((q) => q.view === v.id)) {
+        root.append(row(`${rough.parameter} ${formatNumber(rough.value, 1)}`, `ann:${rough.id}`, 'drawingSurfaceFinish', '', depth + 1,
+          () => pick(() => ws.selectRoughness(rough.id)), ws.selectedRoughness === rough.id));
+      }
+      for (const datum of (d.datums ?? []).filter((q) => q.view === v.id)) {
+        root.append(row(`${tr("Datum")} ${datum.label}`, `ann:${datum.id}`, 'drawingDatum', '', depth + 1,
+          () => pick(() => ws.selectDatum(datum.id)), ws.selectedDatum === datum.id));
+      }
+      for (const frame of (d.featureFrames ?? []).filter((q) => q.view === v.id)) {
+        root.append(row(`${tr("Feature control frame")}${frame.diameter ? ' Ø' : ''}${formatNumber(frame.tolerance, 2)}`, `ann:${frame.id}`, 'drawingFeatureFrame', '', depth + 1,
+          () => pick(() => ws.selectFrame(frame.id)), ws.selectedFrame === frame.id));
+      }
+      for (const weld of (d.welds ?? []).filter((q) => q.view === v.id)) {
+        root.append(row(tr("Weld symbol"), `ann:${weld.id}`, 'drawingWeld', weld.size ? formatNumber(weld.size, 1) : '', depth + 1,
+          () => pick(() => ws.selectWeld(weld.id)), ws.selectedWeld === weld.id));
+      }
       for (const child of d.views.filter((q) => q.parent === v.id)) emit(child, depth + 1);
     };
     for (const v of d.views) if (!v.parent || !byId.has(v.parent)) emit(v, 0);
@@ -4513,12 +4702,8 @@ export class DrawingPanel extends PropertyPanel {
   /** Settings for the node picked in the browser; nothing else is shown. */
   private focusProperties(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement[] {
     const ws = this.ws;
-    if (this.focus === 'symbols') return [this.symbolSection(d), this.dimensionsSection(d), this.centerlinesSection(d), this.calloutsSection(d), this.roughnessSection(d), this.datumSection(d), this.featureFrameSection(d), this.weldsSection(d)];
-    if (this.focus === 'dimensions') return [this.dimensionsSection(d)];
-    if (this.focus === 'sketches') return [this.sketchesSection(d)];
-    if (this.focus === 'texts') return [this.textsSection(d)];
-    if (this.focus === 'revisions') return [this.revisionsSection(d)];
-    // A selected annotation opens its own editor, as in Inventor.
+    // A picked annotation opens only its own editor, as Fusion does, even when
+    // the browser is still sitting on the Symbols folder that launched it.
     if (ws.selectedText) return [this.textsSection(d)];
     if (ws.selectedRevision) return [this.revisionsSection(d)];
     if (ws.selectedWeld) return [this.weldsSection(d)];
@@ -4527,6 +4712,11 @@ export class DrawingPanel extends PropertyPanel {
     if (ws.selectedRoughness) return [this.roughnessSection(d)];
     if (ws.selectedDatum) return [this.datumSection(d)];
     if (ws.selectedFrame) return [this.featureFrameSection(d)];
+    if (this.focus === 'symbols') return [this.symbolSection(d), this.dimensionsSection(d), this.centerlinesSection(d), this.calloutsSection(d), this.roughnessSection(d), this.datumSection(d), this.featureFrameSection(d), this.weldsSection(d)];
+    if (this.focus === 'dimensions') return [this.dimensionsSection(d)];
+    if (this.focus === 'sketches') return [this.sketchesSection(d)];
+    if (this.focus === 'texts') return [this.textsSection(d)];
+    if (this.focus === 'revisions') return [this.revisionsSection(d)];
     if (this.focus.startsWith('view:')) {
       const v = d.views.find((q) => q.id === this.focus.slice(5));
       if (!v) { this.focus = 'sheet'; return this.focusProperties(d); }

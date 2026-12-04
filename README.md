@@ -208,7 +208,10 @@ The **Mechanical** tab holds the power-transmission generators. Every generator 
 - **Auxiliary views** look square on at a picked planar face (the face's normal is the view direction).
 - **Detail views** magnify a circular window of another view (centred on a hole when there is one), clipped to the window and labelled DETAIL A (2:1) with the window's circle drawn.
 - Each view can take its own scale; the selected view's controls (hidden lines, dimensions, section plane, detail window, scale) open in the drawing panel.
-- The Drawing toolbar follows Fusion's Create/Annotate/Tables/Export layout: base, projected, section, detail, auxiliary and break views, plus a paper-space sketch on the sheet.
+- The Drawing toolbar follows Fusion's Create/Annotate/Tables/Export layout: the Create tab groups View, Sketch, Modify and Arrange; Annotate groups Dimensions, Text, Symbols and Centres; every drawing command has its own Fusion-style sheet/frame glyph instead of reusing generic view or dimension icons.
+- Right-click on the sheet works like Fusion: it picks the view, dimension, standard dimension or note under the pointer, then offers only the commands that act on it (edit, projected/section view, copy, delete, align). Right-clicking blank paper offers Base View, Create Sketch and sheet settings; double-clicking a view opens its properties.
+- Dimensions and symbols got the I-beam style context actions too: a dimension can be retexted or lose its tolerance from the right-click menu, while views and annotations open their editor directly in the property panel.
+- Annotations are nested under the view that owns them in the drawing browser (dimensions, leader text, roughness, datums, feature-control frames and welds), so the tree reads model → view → annotation; picking one opens its editor and highlights the row.
 - Break views shorten a view between two break lines; projected views can keep or drop their alignment.
 - Text notes and leader text can be placed on the sheet and edited in the Text panel; revision clouds mark changed regions of a view, and weld symbols carry a type, leg size and optional length.
 - Text notes, revision clouds and weld symbols can be picked on the sheet, dragged to a new position, and removed with Delete; a deleted view also takes its leader notes and weld symbols with it.
