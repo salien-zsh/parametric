@@ -248,6 +248,10 @@ export class DrawingWorkspace {
     label?: string;
     text?: string;
   } | null = null;
+  /** Base view waiting for a click that creates its projected view. */
+  private projectedParent: string | null = null;
+  /** Planar face chosen for the next auxiliary view. */
+  auxiliaryFace = '';
   private pending = false;
   /** A refresh was asked for while views were being projected. */
   private refreshAgain = false;
@@ -435,7 +439,7 @@ export class DrawingWorkspace {
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
-    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.activeSheet, this.sheetCount, this.app.store.doc.name, d.sheet, d.landscape, d.scale, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.hidden, v.dims, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -939,6 +943,10 @@ export class DrawingWorkspace {
         this.drawAnnotationHints();
         return;
       }
+      if (this.projectedParent) {
+        this.drawProjectedHint();
+        return;
+      }
       if (this.pendingView || this.detailPick) {
         this.hintLayer.innerHTML = '';
         return;
@@ -1234,6 +1242,7 @@ export class DrawingWorkspace {
     this.datumTool = false;
     this.frameTool = false;
     this.annotationPending = null;
+    this.projectedParent = null;
     this.centerTool = null;
     this.centerFirst = null;
     this.pendingView = null;
@@ -1289,6 +1298,7 @@ export class DrawingWorkspace {
     this.datumTool = false;
     this.frameTool = false;
     this.annotationPending = null;
+    this.projectedParent = null;
     this.centerTool = null;
     this.centerFirst = null;
     this.pendingView = null;
@@ -1750,6 +1760,7 @@ export class DrawingWorkspace {
     this.datumTool = false;
     this.frameTool = false;
     this.annotationPending = null;
+    this.projectedParent = null;
     this.dimFirst = null;
     this.dimCircle = null;
     this.dimPending = null;
@@ -1872,6 +1883,7 @@ export class DrawingWorkspace {
     this.datumTool = false;
     this.frameTool = false;
     this.annotationPending = null;
+    this.projectedParent = null;
     this.dimFirst = null;
     this.dimCircle = null;
     this.dimPending = null;
@@ -1905,6 +1917,7 @@ export class DrawingWorkspace {
     this.roughnessTool = false;
     this.frameTool = false;
     this.annotationPending = null;
+    this.projectedParent = null;
     this.dimFirst = null;
     this.dimCircle = null;
     this.dimPending = null;
@@ -1982,6 +1995,7 @@ export class DrawingWorkspace {
       this.centerFirst = null;
       this.centerSecond = null;
       this.annotationPending = null;
+      this.projectedParent = null;
       this.el.style.cursor = '';
       this.hoverHit = null;
       this.drawHints();
@@ -1992,6 +2006,7 @@ export class DrawingWorkspace {
     this.centerFirst = null;
     this.centerSecond = null;
     this.annotationPending = null;
+    this.projectedParent = null;
     this.dimTool = false;
     this.calloutTool = false;
     this.roughnessTool = false;
@@ -2149,6 +2164,24 @@ export class DrawingWorkspace {
       .map((v) => ({ id: v.id, x: v.x, y: v.y, mx: xKinds.has(kind) && xKinds.has(v.kind), my: yKinds.has(kind) && yKinds.has(v.kind) }));
   }
 
+  /** All views projected from this one, directly or through another base. */
+  private dependentIds(id: string): string[] {
+    const d = this.doc;
+    if (!d) return [];
+    const out = new Set<string>();
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const v of d.views) {
+        if (!out.has(v.id) && v.parent && (v.parent === id || out.has(v.parent))) {
+          out.add(v.id);
+          grew = true;
+        }
+      }
+    }
+    return [...out];
+  }
+
   /** Lines the standard orthographic views back up on the front view. */
   alignStandardViews() {
     const d = this.doc;
@@ -2199,6 +2232,7 @@ export class DrawingWorkspace {
       id?: string; axis?: 'x' | 'y'; scale?: number; offset?: number; moved: boolean;
       dimKind?: string; ux?: number; uy?: number;
       align?: { id: string; x: number; y: number; mx: boolean; my: boolean }[];
+      viewParent?: string; viewAxis?: 'x' | 'y'; followers?: { id: string; x: number; y: number }[];
     } | null = null;
     // Two fingers pinch to zoom and pan (touch screens have no wheel).
     const pointers = new Map<number, { x: number; y: number }>();
@@ -2223,6 +2257,12 @@ export class DrawingWorkspace {
       }
       this.el.focus({ preventScroll: true });
       const [x, y] = this.toSheet(e.clientX, e.clientY);
+      if (this.projectedParent && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.placeProjectedView(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
       if (this.pendingView && e.button === 0) {
         const kind = this.pendingView;
         this.pendingView = null;
@@ -2331,6 +2371,12 @@ export class DrawingWorkspace {
         this.syncPanel();
         drag = {
           kind: 'view', sx: e.clientX, sy: e.clientY, ox: v.x, oy: v.y, id, moved: false,
+          viewParent: v.parent,
+          viewAxis: v.projection === 'left' || v.projection === 'right' ? 'x' : v.projection === 'top' || v.projection === 'bottom' ? 'y' : undefined,
+          followers: this.dependentIds(v.id).map((fid) => {
+            const q = this.doc!.views.find((r) => r.id === fid)!;
+            return { id: fid, x: q.x, y: q.y };
+          }),
           align: this.doc?.alignViews === false ? undefined : this.viewAlignTargets(v.kind),
         };
       } else {
@@ -2349,6 +2395,7 @@ export class DrawingWorkspace {
         this.applyTransform();
         return;
       }
+      if (!drag && this.projectedParent) { this.updateProjectedHover(e.clientX, e.clientY); return; }
       if (!drag && this.dimActive) { this.updateDimensionHover(e.clientX, e.clientY); return; }
       if (!drag && this.annotationActive) { this.updateAnnotationHover(e.clientX, e.clientY); return; }
       if (!drag && !this.dimActive) { this.updateDimensionLineHover(e.clientX, e.clientY); return; }
@@ -2379,6 +2426,22 @@ export class DrawingWorkspace {
           const q = d.views.find((r) => r.id === id);
           if (q?.section) q.section.offset = offset;
         }, tr("Move cutting line"));
+      } else if (drag.kind === 'view' && (drag.viewParent || drag.followers?.length)) {
+        const px = dx / this.zoom, py = dy / this.zoom;
+        const parent = drag.viewParent ? this.doc?.views.find((q) => q.id === drag!.viewParent) : null;
+        const nx = drag.ox + px, ny = drag.oy + py;
+        // A projected view slides only along its projection axis.
+        const x = parent && drag.viewAxis === 'y' ? parent.x : nx;
+        const y = parent && drag.viewAxis === 'x' ? parent.y : ny;
+        const mx = x - drag.ox, my = y - drag.oy;
+        this.update((d) => {
+          const v = d.views.find((q) => q.id === drag!.id);
+          if (v) { v.x = x; v.y = y; }
+          for (const f of drag!.followers ?? []) {
+            const c = d.views.find((q) => q.id === f.id);
+            if (c) { c.x = f.x + mx; c.y = f.y + my; }
+          }
+        }, tr("Move view"));
       } else if (drag.align?.length) {
         const align = drag.align;
         const px = dx / this.zoom, py = dy / this.zoom;
@@ -2438,6 +2501,15 @@ export class DrawingWorkspace {
         if (join) store.squash(mark, 'Move view');
         nudge = { id, mark, last: store.undoMark };
       };
+      if (e.key === 'Escape' && this.projectedParent) {
+        e.preventDefault();
+        this.projectedParent = null;
+        this.hoverAt = null;
+        this.el.style.cursor = '';
+        this.hintLayer.innerHTML = '';
+        this.app.setStatus(tr("Projected view cancelled."));
+        return;
+      }
       if (e.key === 'Escape' && this.annotationPending) {
         e.preventDefault();
         this.annotationPending = null;
@@ -2511,9 +2583,157 @@ export class DrawingWorkspace {
   deleteSelected(): boolean {
     const id = this.selected;
     if (!id) return false;
+    const d = this.doc;
+    if (!d) return false;
+    // A view owns the views projected from it and the annotations drawn on it.
+    const removed = new Set<string>([id]);
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const v of d.views) {
+        if (removed.has(v.id)) continue;
+        if ((v.parent && removed.has(v.parent))
+          || (v.detail?.source && removed.has(v.detail.source))
+          || (v.section?.source && removed.has(v.section.source))) {
+          removed.add(v.id);
+          grew = true;
+        }
+      }
+    }
     this.selected = null;
-    this.update((d) => { d.views = d.views.filter((v) => v.id !== id); }, tr("Delete view"));
+    this.update((doc) => {
+      doc.views = doc.views.filter((v) => !removed.has(v.id));
+      const keep = <T extends { view: string }>(list: T[] | undefined) => list?.filter((a) => !removed.has(a.view));
+      doc.dimensions = keep(doc.dimensions);
+      doc.centerlines = keep(doc.centerlines);
+      doc.callouts = keep(doc.callouts);
+      doc.roughness = keep(doc.roughness);
+      doc.datums = keep(doc.datums);
+      doc.featureFrames = keep(doc.featureFrames);
+    }, tr("Delete view"));
+    this.app.setStatus(removed.size > 1
+      ? tr("Deleted {0} views, including the projected views that depended on it.", [String(removed.size)])
+      : tr("View deleted."));
     return true;
+  }
+
+  /** Choose the projected view produced by dragging away from a base view. */
+  private projectedCandidate(parentId: string, x: number, y: number): {
+    kind: 'left' | 'right' | 'top' | 'bottom';
+    projection: 'left' | 'right' | 'top' | 'bottom';
+    x: number; y: number; w: number; h: number;
+  } | null {
+    const d = this.doc;
+    const b = this.app.bbox;
+    if (!d || !b) return null;
+    const parent = d.views.find((v) => v.id === parentId);
+    if (!parent) return null;
+    const dx = x - parent.x, dy = y - parent.y;
+    const kind = Math.abs(dx) >= Math.abs(dy)
+      ? (dx >= 0 ? 'right' : 'left')
+      : (dy >= 0 ? 'bottom' : 'top');
+    const [mw, mh] = projectedSize(kind, b.min, b.max);
+    const scale = parent.scale ?? d.scale;
+    const w = mw * scale, h = mh * scale;
+    const sheet = sheetDims(d);
+    const margin = 12;
+    const cx = kind === 'right' || kind === 'left'
+      ? Math.max(margin + w / 2, Math.min(sheet.w - margin - w / 2, x))
+      : parent.x;
+    const cy = kind === 'top' || kind === 'bottom'
+      ? Math.max(margin + h / 2, Math.min(sheet.h - margin - h / 2, y))
+      : parent.y;
+    return { kind, projection: kind, x: cx, y: cy, w, h };
+  }
+
+  /** Starts the Fusion-style projected-view command from the selected view. */
+  startProjectedView() {
+    const d = this.doc;
+    const base = d?.views.find((v) => v.id === this.selected);
+    if (!d || !base) {
+      this.app.setStatus(tr("Select a base view before creating a projected view."));
+      return;
+    }
+    if (base.kind === 'detail') {
+      this.app.setStatus(tr("A detail view cannot be used as a base view."));
+      return;
+    }
+    this.projectedParent = base.id;
+    this.pendingView = null;
+    this.detailPick = null;
+    this.annotationPending = null;
+    this.dimTool = false;
+    this.calloutTool = false;
+    this.roughnessTool = false;
+    this.datumTool = false;
+    this.frameTool = false;
+    this.centerTool = null;
+    this.centerFirst = null;
+    this.dimPending = null;
+    this.dimFirst = null;
+    this.dimCircle = null;
+    this.hoverHit = null;
+    this.hoverAt = [base.x + 55, base.y];
+    this.el.style.cursor = 'crosshair';
+    this.app.setStatus(tr("Move the pointer to choose the projection side, then click to place the projected view (Esc to cancel)."));
+    this.drawHints();
+    this.el.focus({ preventScroll: true });
+  }
+
+  /** Updates the projected-view frame while the pointer moves. */
+  private updateProjectedHover(clientX: number, clientY: number) {
+    const [x, y] = this.toSheet(clientX, clientY);
+    this.hoverAt = [x, y];
+    this.drawHints();
+  }
+
+  /** Dashed frame and label showing the projected view under the pointer. */
+  private drawProjectedHint() {    const d = this.doc;
+    const parent = this.projectedParent ? d?.views.find((v) => v.id === this.projectedParent) : null;
+    if (!d || !parent) { this.hintLayer.innerHTML = ''; return; }
+    const items: Item[] = [];
+    const px = this.px();
+    const at = this.hoverAt;
+    const cand = at ? this.projectedCandidate(parent.id, at[0], at[1]) : null;
+    items.push({ t: 'circle', x: parent.x, y: parent.y, r: 2.6 * px, sw: 1.4 * px });
+    items.push({ t: 'line', x1: parent.x - 6 * px, y1: parent.y, x2: parent.x + 6 * px, y2: parent.y, w: 1 * px });
+    items.push({ t: 'line', x1: parent.x, y1: parent.y - 6 * px, x2: parent.x, y2: parent.y + 6 * px, w: 1 * px });
+    if (cand) {
+      items.push({ t: 'rect', x: cand.x - cand.w / 2, y: cand.y - cand.h / 2, w: cand.w, h: cand.h, sw: 1.6 * px });
+      items.push({ t: 'text', s: VIEW_LABELS[cand.kind], x: cand.x, y: cand.y - cand.h / 2 - 3 * px, size: 11 * px, anchor: 'middle' });
+      items.push({ t: 'line', x1: parent.x, y1: parent.y, x2: cand.x, y2: cand.y, w: 1 * px, dash: [3 * px, 2 * px] });
+    }
+    this.paintHints(items, resolveDrawingStyle(d.style));
+  }
+
+  /** Second click of the projected-view command. */
+  private placeProjectedView(x: number, y: number) {
+    const d = this.doc;
+    if (!d || !this.projectedParent) return;
+    const parent = d.views.find((v) => v.id === this.projectedParent);
+    const cand = parent ? this.projectedCandidate(parent.id, x, y) : null;
+    if (!parent || !cand) { this.projectedParent = null; this.el.style.cursor = ''; return; }
+    const id = this.nextViewId();
+    this.selected = id;
+    this.projectedParent = null;
+    this.hoverAt = null;
+    this.el.style.cursor = '';
+    this.update((doc) => {
+      doc.views.push({
+        id, kind: cand.kind, x: cand.x, y: cand.y,
+        parent: parent.id, projection: cand.projection,
+        hidden: parent.hidden, dims: false, centers: false,
+        ...(parent.scale ? { scale: parent.scale } : {}),
+      });
+    }, tr("Add projected view"));
+    this.app.setStatus(tr("{0} view projected from the base view.", [VIEW_LABELS[cand.kind]]));
+    this.hintLayer.innerHTML = '';
+  }
+
+  /** The source view for a new standard view, when one can be projected from it. */
+  private standardParent(kind: DrawingViewKind): DrawingView | null {
+    if (!['left', 'right', 'top', 'bottom'].includes(kind)) return null;
+    return this.doc?.views.find((v) => v.kind === 'front') ?? null;
   }
 
   /** Ribbon command entry: auto-place, or wait for a click on the sheet. */
@@ -2530,6 +2750,7 @@ export class DrawingWorkspace {
       return;
     }
     this.pendingView = kind;
+    this.projectedParent = null;
     this.dimTool = false;
     this.calloutTool = false;
     this.roughnessTool = false;
@@ -2557,7 +2778,9 @@ export class DrawingWorkspace {
     }
     if (kind === 'auxiliary') {
       const faces = this.app.faces.filter((f) => f.type === 'plane' && f.normal && f.frame);
-      const face = faces[Math.min(faces.length - 1, 0)];
+      // The panel chooses the plane the auxiliary view looks square on. Without a
+      // choice, fall back to the first planar face (old drawings, quick reviews).
+      const face = faces.find((f) => f.name === this.auxiliaryFace) ?? faces[0];
       if (!face) {
         toast({ kind: 'warning', message: tr("Build a planar face before adding an auxiliary view.") });
         return;
@@ -2576,18 +2799,26 @@ export class DrawingWorkspace {
       }, tr("Add auxiliary view"));
       return;
     }
-    // A new section cuts across X through the middle until it is moved; the
-    // front view carries its cutting line and arrows.
-    const front = d.views.find((v) => v.kind === 'front');
+    // A section is cut from the selected base view, exactly as Fusion asks for
+    // a base view before the section line is drawn. The front view is the fallback.
+    const orthographic = (v?: DrawingView) => !!v && ['front', 'back', 'top', 'bottom', 'left', 'right'].includes(v.kind);
+    const picked = this.selected ? d.views.find((v) => v.id === this.selected) : undefined;
+    const source = orthographic(picked) ? picked! : d.views.find((v) => v.kind === 'front');
     const section = kind === 'section'
-      ? { axis: 'x' as SectionAxis, offset: 0, flip: false, ...(front ? { source: front.id } : {}) }
+      ? { axis: 'x' as SectionAxis, offset: 0, flip: false, ...(source ? { source: source.id } : {}) }
       : undefined;
-    const sized = kind === 'section' ? 'front' : kind;
+    const sized = kind === 'section'
+      ? source && orthographic(source) ? source.kind : 'front'
+      : kind;
     const [w, hh] = projectedSize(sized, b.min, b.max);
+    const parent = kind === 'section' ? null : this.standardParent(kind);
     const sheet = sheetDims(d);
     // Place it in the first free spot along the top row.
     let x = at ? at[0] : 40 + (w * d.scale) / 2;
     let y = at ? at[1] : 30 + (hh * d.scale) / 2;
+    // A projected view keeps one axis locked to its base, as in Fusion.
+    if (parent && (kind === 'top' || kind === 'bottom')) x = parent.x;
+    if (parent && (kind === 'left' || kind === 'right')) y = parent.y;
     if (!at) for (let tries = 0; tries < 20 && this.frames.some((f) => x + (w * d.scale) / 2 > f.x0 && x - (w * d.scale) / 2 < f.x1 && y + (hh * d.scale) / 2 > f.y0 && y - (hh * d.scale) / 2 < f.y1); tries++) {
       x += 30;
       if (x > sheet.w - 30) { x = 40; y += 30; }
@@ -2595,7 +2826,11 @@ export class DrawingWorkspace {
     const id = this.nextViewId();
     this.selected = id;
     this.update((dd) => {
-      dd.views.push({ id, kind, x, y, hidden: kind !== 'isometric' && kind !== 'section', dims: false, centers: false, ...(section ? { section } : {}) });
+      dd.views.push({
+        id, kind, x, y, hidden: kind !== 'isometric' && kind !== 'section', dims: false, centers: false,
+        ...(parent ? { parent: parent.id, projection: kind as 'left' | 'right' | 'top' | 'bottom' } : {}),
+        ...(section ? { section } : {}),
+      });
     }, tr("Add view"));
     this.app.setStatus(tr("Drawing. Drag views to arrange them; use Layout, Annotate, Parts & Tables and Review for drawing commands."));
   }
@@ -2624,7 +2859,9 @@ export class DrawingWorkspace {
       toast({ kind: 'warning', message: tr("Add a view before a detail view.") });
       return null;
     }
-    const source = sources.find((v) => v.kind === 'front') ?? sources[0];
+    const picked = this.selected ? sources.find((v) => v.id === this.selected) : undefined;
+    // Fusion details the base view the user picked; front is the fallback.
+    const source = picked ?? sources.find((v) => v.kind === 'front') ?? sources[0];
     const bounds = this.cache.get(source.id)?.result.bounds ?? [b.min[0], b.min[1], b.max[0], b.max[1]];
     // Centre the window on a hole when the view has one: there is geometry to
     // show, unlike the middle of a plain face.
@@ -2800,8 +3037,11 @@ export class DrawingPanel extends PropertyPanel {
     const head = h('div', { class: 'browser-head' }, icon('file', 16), h('div', { class: 'grow' }, tr("Drawing")), h('span', { class: 'browser-sub' }, `${d.sheet} ${d.landscape ? tr("Landscape") : tr("Portrait")}`));
     root.append(head);
     const folder = (label: string) => h('div', { class: 'browser-folder' }, icon('files', 14), label);
-    const row = (label: string, target: string, iconName: Parameters<typeof icon>[0], sub?: string) => {
-      const b = h('button', { class: `browser-row${this.focus === target ? ' on' : ''}`, type: 'button' }, icon(iconName, 14), h('span', { class: 'grow' }, label), sub ? h('span', { class: 'browser-sub' }, sub) : null);
+    const row = (label: string, target: string, iconName: Parameters<typeof icon>[0], sub?: string, depth = 0) => {
+      const b = h('button', {
+        class: `browser-row${this.focus === target ? ' on' : ''}`, type: 'button',
+        ...(depth ? { style: { paddingLeft: `${8 + depth * 14}px` } } : {}),
+      }, icon(iconName, 14), h('span', { class: 'grow' }, label), sub ? h('span', { class: 'browser-sub' }, sub) : null);
       b.addEventListener('click', () => {
         this.focus = target;
         if (target.startsWith('view:')) {
@@ -2824,10 +3064,18 @@ export class DrawingPanel extends PropertyPanel {
     root.append(folder(`${tr("Sheet {0}", [String(ws.activeSheetIndex + 1)])}`));
     root.append(row(tr("Default Frame"), 'sheet', 'files', d.frame === 'gb' ? tr("GB frame (binding edge)") : tr("No frame")));
     root.append(row(d.frame === 'gb' ? 'GB1' : tr("Title Block"), 'title', 'files', d.title || this.app.store.doc.name));
-    for (const [i, v] of d.views.entries()) {
-      root.append(row(`${tr("View {0}", [String(i + 1)])}: ${VIEW_LABELS[v.kind]}`, `view:${v.id}`, v.kind === 'isometric' ? 'viewIso' : 'viewFront', v.scale ? scaleLabel(v.scale) : ''));
-      root.append(h('div', { class: 'browser-leaf' }, icon('part', 12), model));
-    }
+    const byId = new Map(d.views.map((v) => [v.id, v]));
+    const emit = (v: DrawingView, depth: number) => {
+      const i = d.views.indexOf(v) + 1;
+      root.append(row(
+        `${tr("View {0}", [String(i)])}: ${VIEW_LABELS[v.kind]}${v.parent ? ` · ${tr("Projected")}` : ''}`,
+        `view:${v.id}`, v.kind === 'isometric' ? 'viewIso' : 'viewFront',
+        v.scale ? scaleLabel(v.scale) : '', depth,
+      ));
+      if (!depth) root.append(h('div', { class: 'browser-leaf' }, icon('part', 12), model));
+      for (const child of d.views.filter((q) => q.parent === v.id)) emit(child, depth + 1);
+    };
+    for (const v of d.views) if (!v.parent || !byId.has(v.parent)) emit(v, 0);
     if (!d.views.length) root.append(h('div', { class: 'browser-empty' }, tr("No views yet. Add them one by one from Model Views.")));
     return root;
   }
@@ -2902,10 +3150,21 @@ export class DrawingPanel extends PropertyPanel {
     }
     const auto = h('button', { class: 'btn small', type: 'button' }, icon('reset', 14), tr("Auto create standard views"));
     auto.addEventListener('click', () => ws.relayout());
+    const projected = h('button', { class: 'btn small', type: 'button' }, icon('viewFront', 14), tr("Projected View"));
+    projected.addEventListener('click', () => ws.startProjectedView());
+    const auxiliary = h('button', { class: 'btn small', type: 'button' }, icon('viewIso', 14), tr("Auxiliary View"));
+    auxiliary.addEventListener('click', () => ws.startView('auxiliary', true));
+    const planes = this.app.faces.filter((f) => f.type === 'plane' && f.normal && f.frame);
+    const face = planes.length
+      ? selectField(tr("Auxiliary face"), ws.auxiliaryFace || planes[0].name, planes.map((f) => ({ value: f.name, label: f.name })), (v) => { ws.auxiliaryFace = v; })
+      : null;
     return section(tr("Model Views"), [
       h('div', { class: 'model-name' }, icon('part', 16), h('span', { class: 'grow' }, `${this.app.store.doc.name}.${this.app.store.doc.kind === 'assembly' ? 'iam' : 'ipt'}`)),
       h('div', { class: 'field-label' }, tr("Pick an orientation, then click the sheet where the view belongs.")),
       grid,
+      ...(face ? [face] : []),
+      h('div', { class: 'field-label' }, tr("Select a base view (or the front view), then project a view from one of its sides.")),
+      h('div', { class: 'row' }, projected, auxiliary),
       h('div', { class: 'row' }, auto),
       h('div', { class: 'field-label' }, tr("Views are added manually; dimensions and annotations are added afterwards with the Annotate commands.")),
     ]);
@@ -3561,6 +3820,10 @@ export class DrawingPanel extends PropertyPanel {
       del);
     // Only the selected view opens its own controls, so the list stays short.
     const extra = ws.selected === v.id ? h('div', { class: 'rel-extra' }) : null;
+    if (extra && v.parent) {
+      const parent = ws.doc?.views.find((q) => q.id === v.parent);
+      if (parent) extra.append(h('div', { class: 'field-label' }, tr("Projected from {0}; it follows the base view.", [`${tr("View")} ${VIEW_LABELS[parent.kind]}`])));
+    }
     if (extra && v.kind === 'detail' && v.detail) {
       const det = v.detail;
       const sources = ws.doc?.views.filter((q) => q.kind !== 'detail') ?? [];

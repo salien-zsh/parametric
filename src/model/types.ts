@@ -1109,6 +1109,10 @@ export interface DrawingFeatureControl extends DrawingFeatureRow {
 export interface DrawingView {
   id: Id;
   kind: DrawingViewKind;
+  /** Orthographic view projected from another view; it follows that view as it moves. */
+  parent?: Id;
+  /** Side of the parent this projected view sits on. */
+  projection?: 'left' | 'right' | 'top' | 'bottom';
   /** Centre of the view on the sheet, in sheet millimetres (y down). */
   x: number;
   y: number;
