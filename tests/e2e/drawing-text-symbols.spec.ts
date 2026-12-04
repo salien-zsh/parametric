@@ -118,6 +118,33 @@ test('text notes can be picked, dragged and deleted on the sheet', async ({ page
   expect(errors).toEqual([]);
 });
 
+test('annotations can be nudged and copied from Modify', async ({ page }) => {
+  const errors = await openDrawing(page);
+  await page.locator('.cm-tools').getByRole('button', { name: 'Text', exact: true }).click();
+  const [x, y] = await sheetPoint(page, 48, 55);
+  await page.mouse.click(x, y);
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.texts?.length ?? 0)).toBe(1);
+  await page.mouse.click(x, y);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => page.evaluate(() => {
+    const note = (window as unknown as W).__parametric.store.doc.drawing!.texts![0];
+    return { x: Math.round(note.x), y: Math.round(note.y) };
+  })).toEqual({ x: 50, y: 56 });
+
+  await page.getByRole('tab', { name: 'Create', exact: true }).click();
+  await page.locator('.cm-tools').getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.texts?.length ?? 0)).toBe(2);
+  const copied = await page.evaluate(() => {
+    const d = (window as unknown as W).__parametric.store.doc.drawing!;
+    const note = d.texts![1];
+    return { x: Math.round(note.x), y: Math.round(note.y), selected: (window as unknown as W).__parametric.drawing.selectedText };
+  });
+  expect(copied).toEqual({ x: 55, y: 61, selected: 'text2' });
+  expect(errors).toEqual([]);
+});
+
 test('revision clouds can be picked and moved', async ({ page }) => {
   const errors = await openDrawing(page);
   await page.locator('.cm-tools').getByRole('button', { name: 'Revision Cloud', exact: true }).click();

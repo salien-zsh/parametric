@@ -3271,15 +3271,44 @@ export class DrawingWorkspace {
     this.el.addEventListener('keydown', (e) => {
       const step = e.shiftKey ? 10 : 1;
       const move = (dx: number, dy: number) => {
-        const id = this.selected;
+        const noteKind = this.selectedText ? 'text' : this.selectedRevision ? 'revision' : this.selectedWeld ? 'weld' : null;
+        const id = this.selectedText ?? this.selectedRevision ?? this.selectedWeld ?? this.selected;
         if (!id) return;
         e.preventDefault();
+        const key = noteKind ? `${noteKind}:${id}` : `view:${id}`;
         const store = this.app.store;
-        const join = e.repeat && nudge?.id === id && nudge.last === store.undoMark ? nudge : null;
+        const join = e.repeat && nudge?.id === key && nudge.last === store.undoMark ? nudge : null;
         const mark = join ? join.mark : store.undoMark;
-        this.update((d) => { const v = d.views.find((q) => q.id === id); if (v) { v.x += dx; v.y += dy; } }, 'Move view');
-        if (join) store.squash(mark, 'Move view');
-        nudge = { id, mark, last: store.undoMark };
+        const label = noteKind ? 'Move annotation' : 'Move view';
+        if (noteKind === 'text') {
+          this.update((d) => {
+            const note = d.texts?.find((q) => q.id === id);
+            if (note) { note.x += dx; note.y += dy; }
+          }, label);
+        } else if (noteKind === 'revision') {
+          this.update((d) => {
+            const cloud = d.revisions?.find((q) => q.id === id);
+            if (cloud) { cloud.x += dx; cloud.y += dy; }
+          }, label);
+        } else if (noteKind === 'weld') {
+          this.update((d) => {
+            const weld = d.welds?.find((q) => q.id === id);
+            const view = weld ? d.views.find((v) => v.id === weld.view) : null;
+            if (weld && view) {
+              const s = this.effectiveScale(view);
+              const end: [number, number] = weld.end
+                ? [weld.end[0] + dx / s, weld.end[1] + dy / s]
+                : [weld.p[0] + dx / s, weld.p[1] - dy / s];
+              weld.end = end;
+              weld.offset = this.displayedLeaderOffset(weld.p, end, weld.offset);
+            }
+          }, label);
+        } else {
+          this.update((d) => { const v = d.views.find((q) => q.id === id); if (v) { v.x += dx; v.y += dy; } }, label);
+        }
+        this.drawSelection();
+        if (join) store.squash(mark, label);
+        nudge = { id: key, mark, last: store.undoMark };
       };
       if (e.key === 'Escape' && this.projectedParent) {
         e.preventDefault();
@@ -3405,6 +3434,87 @@ export class DrawingWorkspace {
   /** True when Delete can remove a view or an annotation picked on the sheet. */
   hasSelection(): boolean {
     return !!(this.selected || this.selectedText || this.selectedRevision || this.selectedWeld);
+  }
+
+  /** Move command: directs the pointer/keyboard to the picked view or annotation. */
+  startMove() {
+    if (!this.hasSelection()) {
+      this.app.setStatus(tr("Select a view or annotation before moving it."));
+      return;
+    }
+    this.el.focus({ preventScroll: true });
+    this.app.setStatus(tr("Drag the selection, or use the arrow keys (Shift moves 10 mm)."));
+  }
+
+  /** Copies the selected annotation, or an independent view, a little to the right. */
+  copySelected(): boolean {
+    const d = this.doc;
+    if (!d) return false;
+    if (this.selectedText) {
+      const src = (d.texts ?? []).find((q) => q.id === this.selectedText);
+      if (!src) return false;
+      const used = new Set((d.texts ?? []).map((q) => q.id));
+      let n = used.size + 1;
+      while (used.has(`text${n}`)) n++;
+      const copy = { ...src, id: `text${n}`, x: src.x + 5, y: src.y + 5 };
+      this.update((doc) => { doc.texts = [...(doc.texts ?? []), copy]; }, tr("Copy annotation"));
+      this.selectedText = copy.id;
+      this.drawSelection();
+      this.syncPanel();
+      this.app.setStatus(tr("Annotation copied."));
+      return true;
+    }
+    if (this.selectedRevision) {
+      const src = (d.revisions ?? []).find((q) => q.id === this.selectedRevision);
+      if (!src) return false;
+      const used = new Set((d.revisions ?? []).map((q) => q.id));
+      let n = used.size + 1;
+      while (used.has(`rev${n}`)) n++;
+      const copy = { ...src, id: `rev${n}`, x: src.x + 5, y: src.y + 5 };
+      this.update((doc) => { doc.revisions = [...(doc.revisions ?? []), copy]; }, tr("Copy annotation"));
+      this.selectedRevision = copy.id;
+      this.drawSelection();
+      this.syncPanel();
+      this.app.setStatus(tr("Annotation copied."));
+      return true;
+    }
+    if (this.selectedWeld) {
+      const src = (d.welds ?? []).find((q) => q.id === this.selectedWeld);
+      const view = src ? d.views.find((v) => v.id === src.view) : null;
+      if (!src || !view) return false;
+      const used = new Set((d.welds ?? []).map((q) => q.id));
+      let n = used.size + 1;
+      while (used.has(`weld${n}`)) n++;
+      const s = this.effectiveScale(view);
+      const end: [number, number] = src.end
+        ? [src.end[0] + 5 / s, src.end[1] + 5 / s]
+        : [src.p[0] + 5 / s, src.p[1] - 5 / s];
+      const copy = { ...src, id: `weld${n}`, end };
+      this.update((doc) => { doc.welds = [...(doc.welds ?? []), copy]; }, tr("Copy annotation"));
+      this.selectedWeld = copy.id;
+      this.drawSelection();
+      this.syncPanel();
+      this.app.setStatus(tr("Annotation copied."));
+      return true;
+    }
+    const view = d.views.find((v) => v.id === this.selected);
+    if (view) {
+      const used = new Set(d.views.map((v) => v.id));
+      let n = 1;
+      while (used.has(`v${n}`)) n++;
+      const id = `v${n}`;
+      this.update((doc) => {
+        doc.views.push({ ...view, id, x: view.x + 10, y: view.y + 10, parent: undefined, breakAlignment: undefined });
+      }, tr("Copy view"));
+      this.selected = id;
+      this.selectedText = this.selectedRevision = this.selectedWeld = null;
+      this.drawSelection();
+      this.syncPanel();
+      this.app.setStatus(tr("View copied."));
+      return true;
+    }
+    this.app.setStatus(tr("Select a view or annotation to copy."));
+    return false;
   }
 
   deleteSelected(): boolean {

@@ -2995,5 +2995,16 @@
   "Delete annotation": "删除注释",
   "Annotation deleted.": "注释已删除。",
   "delete view annotation remove drawing": "删除 视图 注释 工程图",
-  "Delete the selected view, or the annotation picked on the sheet.": "删除所选视图，或图纸上选中的注释。"
+  "Delete the selected view, or the annotation picked on the sheet.": "删除所选视图，或图纸上选中的注释。",
+  "move view annotation position": "移动 视图 注释 位置",
+  "Drag the selected view or annotation, or use the arrow keys to move it.": "拖动所选视图或注释，或用方向键移动。",
+  "copy view annotation duplicate": "复制 视图 注释 副本",
+  "Copy the selected annotation, or an independent view, a little to the right.": "复制所选注释，或将独立视图稍微向右复制一份。",
+  "Select a view or annotation before moving it.": "请先选择要移动的视图或注释。",
+  "Drag the selection, or use the arrow keys (Shift moves 10 mm).": "拖动所选对象，或使用方向键（Shift 每次移动 10 mm）。",
+  "Copy annotation": "复制注释",
+  "Annotation copied.": "注释已复制。",
+  "Copy view": "复制视图",
+  "View copied.": "视图已复制。",
+  "Select a view or annotation to copy.": "请选择要复制的视图或注释。"
 }
