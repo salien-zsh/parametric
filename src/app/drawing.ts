@@ -145,6 +145,30 @@ function projectWorld(p: Vec3, basis: { u: Vec3; up: Vec3 }): [number, number] {
   return [dot(p, basis.u), -dot(p, basis.up)];
 }
 
+/** Endpoints where an infinite line through (cx, cy) crosses a rectangle. */
+function clipLineToRect(
+  cx: number, cy: number, dx: number, dy: number,
+  x0: number, y0: number, x1: number, y1: number,
+): [[number, number], [number, number]] | null {
+  const hits: [number, number][] = [];
+  if (Math.abs(dx) > 1e-9) {
+    for (const x of [x0, x1]) {
+      const t = (x - cx) / dx, y = cy + dy * t;
+      if (y >= y0 - 1e-6 && y <= y1 + 1e-6) hits.push([x, y]);
+    }
+  }
+  if (Math.abs(dy) > 1e-9) {
+    for (const y of [y0, y1]) {
+      const t = (y - cy) / dy, x = cx + dx * t;
+      if (x >= x0 - 1e-6 && x <= x1 + 1e-6) hits.push([x, y]);
+    }
+  }
+  const unique = hits.filter((p, i) => hits.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-5) === i);
+  if (unique.length < 2) return null;
+  unique.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]));
+  return [unique[0], unique[unique.length - 1]];
+}
+
 /** Path parameter of the closest point on a straight projected edge. */
 function segmentT(a: [number, number], b: [number, number], p: [number, number]): number {
   const dx = b[0] - a[0], dy = b[1] - a[1];
@@ -168,6 +192,17 @@ function viewRequest(
   }
   if (v.kind !== 'section') return VIEW_DIRS[v.kind];
   const s = v.section ?? { axis: 'x' as SectionAxis, offset: 0, flip: false };
+  if (s.normal && s.line) {
+    // An arbitrary cutting line keeps its plane and in-plane direction in model space.
+    const sign = s.flip ? -1 : 1;
+    const dir: Vec3 = [s.normal[0] * sign, s.normal[1] * sign, s.normal[2] * sign];
+    const p: Vec3 = [
+      center[0] + s.normal[0] * s.offset,
+      center[1] + s.normal[1] * s.offset,
+      center[2] + s.normal[2] * s.offset,
+    ];
+    return { dir, x: normalize(s.line), cut: { p, n: dir } };
+  }
   const axis: Vec3 = s.axis === 'x' ? [1, 0, 0] : s.axis === 'y' ? [0, 1, 0] : [0, 0, 1];
   const sign = s.flip ? -1 : 1;
   const dir: Vec3 = [axis[0] * sign, axis[1] * sign, axis[2] * sign];
@@ -253,9 +288,23 @@ export class DrawingWorkspace {
   /** Detail command: draw the window on the source view, then place the detail. */
   private detailCreate: { source: string; step: 'centre' | 'radius' | 'place'; centre?: [number, number]; radius?: number } | null = null;
   /** Section command: put the cutting line on the base view, then place the section. */
-  private sectionCreate: { source: string; step: 'cut' | 'place'; axis: SectionAxis; offset: number } | null = null;
+  private sectionCreate: {
+    source: string;
+    step: 'start' | 'end' | 'place';
+    start?: [number, number];
+    angle?: number;
+    at?: [number, number];
+    arrow?: [number, number];
+    axis?: SectionAxis;
+    offset?: number;
+    normal?: Vec3;
+    line?: Vec3;
+  } | null = null;
   /** Offset picked on the base view, consumed by the next section addView call. */
-  private sectionSeed: { source: string; axis: SectionAxis; offset: number } | null = null;
+  private sectionSeed: {
+    source: string; axis: SectionAxis; offset: number;
+    angle?: number; at?: [number, number]; arrow?: [number, number]; normal?: Vec3; line?: Vec3;
+  } | null = null;
   /** Planar face chosen for the next auxiliary view. */
   auxiliaryFace = '';
   private pending = false;
@@ -1676,7 +1725,7 @@ export class DrawingWorkspace {
       doc.dimensions = [...(doc.dimensions ?? []), dim];
     }, tr("Add angular dimension"));
     const shown = this.angleDegrees(pending.lines, sector);
-    this.app.setStatus(tr("Angle dimension added: {value}°.").replace('{value}', formatNumber(shown, 1)));
+    this.app.setStatus(tr("Angle dimension added: {v}°.").replace('{v}', formatNumber(shown, 1)));
   }
 
   /** Writes a dimension with a fresh id. */
@@ -2222,16 +2271,29 @@ export class DrawingWorkspace {
   }
 
   /** The selected section's cutting line under the pointer, for dragging it on its source view. */
-  private sectionCutAt(x: number, y: number): { id: string; axis: 'x' | 'y'; scale: number; offset: number } | null {
+  private sectionCutAt(x: number, y: number): {
+    id: string; axis?: 'x' | 'y'; scale: number; offset: number;
+    nx?: number; ny?: number; qx?: number; qy?: number; at?: [number, number];
+  } | null {
     const d = this.doc;
     const secView = d?.views.find((v) => v.id === this.selected && v.kind === 'section' && v.section?.source);
     if (!d || !secView?.section?.source) return null;
     const sec = secView.section;
-    if (sec.axis !== 'x' && sec.axis !== 'y') return null;
     const src = d.views.find((v) => v.id === sec.source);
     const f = this.frames.find((q) => q.id === sec.source);
     if (!src || !f) return null;
     const s = src.scale ?? d.scale;
+    if (sec.angle != null && sec.at) {
+      const cx = src.x + sec.at[0] * s, cy = src.y - sec.at[1] * s;
+      const rad = (sec.angle * Math.PI) / 180;
+      const qx = sec.arrow?.[0] ?? -Math.sin(rad), qy = sec.arrow?.[1] ?? Math.cos(rad);
+      const nx = qx, ny = -qy;
+      if (Math.abs((x - cx) * nx + (y - cy) * ny) <= 3.5 && x >= f.x0 - 6 && x <= f.x1 + 6 && y >= f.y0 - 6 && y <= f.y1 + 6) {
+        return { id: secView.id, scale: s, offset: sec.offset, nx, ny, qx, qy, at: sec.at };
+      }
+      return null;
+    }
+    if (sec.axis !== 'x' && sec.axis !== 'y') return null;
     if (sec.axis === 'x') {
       const lineX = src.x + sec.offset * s;
       if (Math.abs(x - lineX) <= 3.5 && y >= f.y0 - 6 && y <= f.y1 + 6) {
@@ -2246,10 +2308,50 @@ export class DrawingWorkspace {
     return null;
   }
 
+  /** Rotates an arbitrary cutting line about the point it was drawn through. */
+  setSectionLineAngle(id: string, degrees: number) {
+    const d = this.doc;
+    const b = this.app.bbox;
+    const v = d?.views.find((q) => q.id === id && q.kind === 'section');
+    const sec = v?.section;
+    const src = sec?.source ? d?.views.find((q) => q.id === sec.source) : undefined;
+    if (!d || !b || !v || !sec?.at || !src || !Number.isFinite(degrees)) return;
+    const rad = (degrees * Math.PI) / 180;
+    const ux = Math.cos(rad), uy = Math.sin(rad);
+    const nx = uy, ny = -ux;
+    const centre: Vec3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+    const basis = viewBasis(src, centre);
+    const line = normalize([
+      basis.u[0] * ux + basis.up[0] * uy,
+      basis.u[1] * ux + basis.up[1] * uy,
+      basis.u[2] * ux + basis.up[2] * uy,
+    ]);
+    const normal = normalize([
+      basis.u[0] * nx + basis.up[0] * ny,
+      basis.u[1] * nx + basis.up[1] * ny,
+      basis.u[2] * nx + basis.up[2] * ny,
+    ]);
+    const axis: SectionAxis = Math.abs(normal[0]) >= Math.abs(normal[1]) && Math.abs(normal[0]) >= Math.abs(normal[2])
+      ? 'x' : Math.abs(normal[1]) >= Math.abs(normal[2]) ? 'y' : 'z';
+    const offset = sec.at[0] * nx + sec.at[1] * ny;
+    this.update((doc) => {
+      const q = doc.views.find((r) => r.id === id);
+      if (q?.section) {
+        q.section.angle = degrees;
+        q.section.arrow = [nx, ny];
+        q.section.normal = normal;
+        q.section.line = line;
+        q.section.axis = axis;
+        q.section.offset = offset;
+      }
+    }, tr("Section angle"));
+  }
+
   private bind() {
     let drag: {
       kind: 'pan' | 'view' | 'section' | 'dimension'; sx: number; sy: number; ox: number; oy: number;
       id?: string; axis?: 'x' | 'y'; scale?: number; offset?: number; moved: boolean;
+      nx?: number; ny?: number; qx?: number; qy?: number; at?: [number, number];
       dimKind?: string; ux?: number; uy?: number;
       align?: { id: string; x: number; y: number; mx: boolean; my: boolean }[];
       viewParent?: string; viewAxis?: 'x' | 'y'; followers?: { id: string; x: number; y: number }[];
@@ -2391,7 +2493,11 @@ export class DrawingWorkspace {
       const cut = e.button === 0 ? this.sectionCutAt(x, y) : null;
       if (cut) {
         this.el.setPointerCapture(e.pointerId);
-        drag = { kind: 'section', sx: e.clientX, sy: e.clientY, ox: 0, oy: 0, id: cut.id, axis: cut.axis, scale: cut.scale, offset: cut.offset, moved: false };
+        drag = {
+          kind: 'section', sx: e.clientX, sy: e.clientY, ox: 0, oy: 0, id: cut.id,
+          axis: cut.axis, scale: cut.scale, offset: cut.offset,
+          nx: cut.nx, ny: cut.ny, qx: cut.qx, qy: cut.qy, at: cut.at, moved: false,
+        };
         return;
       }
       const id = e.button === 0 ? this.viewAt(x, y) : null;
@@ -2468,7 +2574,18 @@ export class DrawingWorkspace {
           if (dim) dim.offset = offset;
         }, tr("Move dimension line"));
       } else if (drag.kind === 'section') {
-        const id = drag.id!, axis = drag.axis!, s = drag.scale ?? 1;
+        const id = drag.id!, s = drag.scale ?? 1;
+        if (drag.at && drag.qx != null && drag.qy != null && drag.nx != null && drag.ny != null) {
+          const delta = (dx / this.zoom * drag.nx + dy / this.zoom * drag.ny) / s;
+          const at: [number, number] = [drag.at[0] + delta * drag.qx, drag.at[1] + delta * drag.qy];
+          const offset = drag.offset! + delta;
+          this.update((d) => {
+            const q = d.views.find((r) => r.id === id);
+            if (q?.section) { q.section.at = at; q.section.offset = offset; }
+          }, tr("Move cutting line"));
+          return;
+        }
+        const axis = drag.axis!;
         const offset = drag.offset! + (axis === 'x' ? dx / this.zoom / s : -dy / this.zoom / s);
         this.update((d) => {
           const q = d.views.find((r) => r.id === id);
@@ -2845,9 +2962,9 @@ export class DrawingWorkspace {
         this.el.style.cursor = '';
         return;
       }
-      this.sectionCreate = { source: source.id, step: 'cut', axis: 'x', offset: 0 };
+      this.sectionCreate = { source: source.id, step: 'start' };
       this.el.style.cursor = 'crosshair';
-      this.app.setStatus(tr("Section view: click on the base view to place the cutting line (Esc to cancel)."));
+      this.app.setStatus(tr("Section view: click the start of the cutting line on the base view (Esc to cancel)."));
       this.drawHints();
       this.el.focus({ preventScroll: true });
       return;
@@ -2903,6 +3020,11 @@ export class DrawingWorkspace {
         offset: seed?.offset ?? 0,
         flip: false,
         ...(source ? { source: source.id } : {}),
+        ...(seed?.angle != null ? { angle: seed.angle } : {}),
+        ...(seed?.at ? { at: seed.at } : {}),
+        ...(seed?.arrow ? { arrow: seed.arrow } : {}),
+        ...(seed?.normal ? { normal: seed.normal } : {}),
+        ...(seed?.line ? { line: seed.line } : {}),
       }
       : undefined;
     const sized = kind === 'section'
@@ -3056,20 +3178,73 @@ export class DrawingWorkspace {
     if (!d || !pick) return;
     const source = d.views.find((v) => v.id === pick.source);
     if (!source) { this.sectionCreate = null; this.pendingView = null; return; }
-    if (pick.step === 'cut') {
+    if (pick.step === 'start') {
       if (this.viewAt(x, y) !== source.id) {
-        this.app.setStatus(tr("Click inside the base view to place the cutting line."));
+        this.app.setStatus(tr("Click inside the base view to start the cutting line."));
         return;
       }
       const s = this.effectiveScale(source);
-      const offset = pick.axis === 'x' ? (x - source.x) / s : -(y - source.y) / s;
-      this.sectionCreate = { ...pick, step: 'place', offset };
+      const start: [number, number] = [(x - source.x) / s, -(y - source.y) / s];
+      this.sectionCreate = { ...pick, step: 'end', start };
+      this.hoverAt = [x, y];
+      this.drawHints();
+      this.app.setStatus(tr("Click a second point on the base view to set the cutting line direction."));
+      return;
+    }
+    if (pick.step === 'end') {
+      if (this.viewAt(x, y) !== source.id) {
+        this.app.setStatus(tr("Click the second cutting-line point inside the base view."));
+        return;
+      }
+      const s = this.effectiveScale(source);
+      const end: [number, number] = [(x - source.x) / s, -(y - source.y) / s];
+      const start = pick.start!;
+      const dx = end[0] - start[0], dy = end[1] - start[1];
+      const len = Math.hypot(dx, dy);
+      if (len < 0.5) {
+        this.app.setStatus(tr("The cutting line needs two different points."));
+        return;
+      }
+      const ux = dx / len, uy = dy / len;
+      // Arrows point to the right of the drawn line, so drawing downwards
+      // looks from +X exactly like the old vertical cut.
+      const nx = uy, ny = -ux;
+      const b = this.app.bbox;
+      if (!b) return;
+      const centre: Vec3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+      const basis = viewBasis(source, centre);
+      const line = normalize([
+        basis.u[0] * ux + basis.up[0] * uy,
+        basis.u[1] * ux + basis.up[1] * uy,
+        basis.u[2] * ux + basis.up[2] * uy,
+      ]);
+      const normal = normalize([
+        basis.u[0] * nx + basis.up[0] * ny,
+        basis.u[1] * nx + basis.up[1] * ny,
+        basis.u[2] * nx + basis.up[2] * ny,
+      ]);
+      const axis: SectionAxis = Math.abs(normal[0]) >= Math.abs(normal[1]) && Math.abs(normal[0]) >= Math.abs(normal[2])
+        ? 'x' : Math.abs(normal[1]) >= Math.abs(normal[2]) ? 'y' : 'z';
+      const offset = start[0] * nx + start[1] * ny;
+      const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+      this.sectionCreate = {
+        ...pick, step: 'place', start,
+        angle, at: start, arrow: [nx, ny], axis, offset, normal, line,
+      };
       this.hoverAt = [x, y];
       this.drawHints();
       this.app.setStatus(tr("Click on the sheet where the section view should sit (Esc to cancel)."));
       return;
     }
-    this.sectionSeed = { source: pick.source, axis: pick.axis, offset: pick.offset };
+    this.sectionSeed = {
+      source: pick.source,
+      axis: pick.axis ?? 'x', offset: pick.offset ?? 0,
+      ...(pick.angle != null ? { angle: pick.angle } : {}),
+      ...(pick.at ? { at: pick.at } : {}),
+      ...(pick.arrow ? { arrow: pick.arrow } : {}),
+      ...(pick.normal ? { normal: pick.normal } : {}),
+      ...(pick.line ? { line: pick.line } : {}),
+    };
     this.sectionCreate = null;
     this.pendingView = null;
     this.hoverAt = null;
@@ -3113,16 +3288,37 @@ export class DrawingWorkspace {
       if (base) {
         const s = this.effectiveScale(base);
         const frame = this.frames.find((f) => f.id === base.id);
-        const x = section.step === 'cut' && this.hoverAt
-          ? Math.max(frame ? frame.x0 : base.x - 40, Math.min(frame ? frame.x1 : base.x + 40, this.hoverAt[0]))
-          : base.x + section.offset * s;
-        const y0 = frame ? frame.y0 - 4 : base.y - 30 * px;
-        const y1 = frame ? frame.y1 + 4 : base.y + 30 * px;
-        items.push({ t: 'line', x1: x, y1: y0, x2: x, y2: y1, w: 1.6 * px, dash: [5 * px, 2 * px] });
-        if (section.step === 'place' && this.hoverAt) {
-          const [mw, mh] = projectedSize('front', this.app.bbox?.min ?? [0, 0, 0], this.app.bbox?.max ?? [0, 0, 0]);
-          items.push({ t: 'rect', x: this.hoverAt[0] - (mw * s) / 2, y: this.hoverAt[1] - (mh * s) / 2, w: mw * s, h: mh * s, sw: 1.4 * px });
-          items.push({ t: 'text', s: VIEW_LABELS.section, x: this.hoverAt[0], y: this.hoverAt[1] - (mh * s) / 2 - 2 * px, size: 10 * px, anchor: 'middle' });
+        const x0 = frame ? frame.x0 - 4 : base.x - 40 * s;
+        const y0 = frame ? frame.y0 - 4 : base.y - 30 * s;
+        const x1 = frame ? frame.x1 + 4 : base.x + 40 * s;
+        const y1 = frame ? frame.y1 + 4 : base.y + 30 * s;
+        let at: [number, number] | null = null;
+        let angle = 90;
+        if (section.step === 'start') {
+          if (this.hoverAt) {
+            items.push({ t: 'circle', x: this.hoverAt[0], y: this.hoverAt[1], r: 1.2 * px, sw: 1.5 * px });
+          }
+        } else if (section.step === 'end' && section.start && this.hoverAt) {
+          const end: [number, number] = [(this.hoverAt[0] - base.x) / s, -(this.hoverAt[1] - base.y) / s];
+          const dx = end[0] - section.start[0], dy = end[1] - section.start[1];
+          if (Math.hypot(dx, dy) > 0.5) angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+          at = section.start;
+        } else if (section.step === 'place' && section.at) {
+          at = section.at;
+          angle = section.angle ?? 90;
+        }
+        if (at) {
+          const cx = base.x + at[0] * s, cy = base.y - at[1] * s;
+          const rad = (angle * Math.PI) / 180;
+          const dx = Math.cos(rad), dy = -Math.sin(rad);
+          const ends = clipLineToRect(cx, cy, dx, dy, x0, y0, x1, y1);
+          if (ends) items.push({ t: 'line', x1: ends[0][0], y1: ends[0][1], x2: ends[1][0], y2: ends[1][1], w: 1.6 * px, dash: [5 * px, 2 * px] });
+          items.push({ t: 'circle', x: cx, y: cy, r: 1 * px, sw: 1.5 * px });
+          if (section.step === 'place' && this.hoverAt) {
+            const [mw, mh] = projectedSize(['front', 'back', 'top', 'bottom', 'left', 'right'].includes(base.kind) ? base.kind : 'front', this.app.bbox?.min ?? [0, 0, 0], this.app.bbox?.max ?? [0, 0, 0]);
+            items.push({ t: 'rect', x: this.hoverAt[0] - (mw * s) / 2, y: this.hoverAt[1] - (mh * s) / 2, w: mw * s, h: mh * s, sw: 1.4 * px });
+            items.push({ t: 'text', s: VIEW_LABELS.section, x: this.hoverAt[0], y: this.hoverAt[1] - (mh * s) / 2 - 2 * px, size: 10 * px, anchor: 'middle' });
+          }
         }
       }
       this.paintHints(items, resolveDrawingStyle(d.style));
@@ -4110,17 +4306,44 @@ export class DrawingPanel extends PropertyPanel {
       }, tr("Section source")));
       const axis = selectField<SectionAxis>(tr("Cut along"), sec.axis, [
         { value: 'x', label: 'X' }, { value: 'y', label: 'Y' }, { value: 'z', label: 'Z' },
-      ], (value) => ws.updateFromPanel((x) => { const q = x.views.find((r) => r.id === v.id); if (q) q.section = { ...sec, axis: value }; }, tr("Section axis")));
+      ], (value) => ws.updateFromPanel((x) => {
+        const q = x.views.find((r) => r.id === v.id);
+        if (q?.section) {
+          q.section = {
+            axis: value, offset: q.section.offset, flip: q.section.flip,
+            ...(q.section.source ? { source: q.section.source } : {}),
+          };
+        }
+      }, tr("Section axis")));
+      const arbitrary = sec.angle != null && sec.at != null;
+      const angleInput = h('input', { class: 'input', value: arbitrary ? String(Number(sec.angle!.toFixed(1))) : '', 'aria-label': tr("Section angle") }) as HTMLInputElement;
+      angleInput.addEventListener('change', () => {
+        const value = Number(angleInput.value);
+        if (Number.isFinite(value)) ws.setSectionLineAngle(v.id, value);
+      });
+      const angleRow = h('div', { class: 'rel-field' },
+        h('div', { class: 'field-label' }, tr("Section angle")), angleInput);
       const offsetInput = h('input', { class: 'input', value: String(sec.offset), 'aria-label': tr("Section offset") }) as HTMLInputElement;
       offsetInput.addEventListener('change', () => {
         const value = Number(offsetInput.value);
         if (!Number.isFinite(value)) return;
-        ws.updateFromPanel((x) => { const q = x.views.find((r) => r.id === v.id); if (q?.section) q.section.offset = value; }, tr("Section offset"));
+        ws.updateFromPanel((x) => {
+          const q = x.views.find((r) => r.id === v.id);
+          if (!q?.section) return;
+          const delta = value - q.section.offset;
+          q.section.offset = value;
+          if (q.section.at && q.section.arrow) {
+            q.section.at = [
+              q.section.at[0] + q.section.arrow[0] * delta,
+              q.section.at[1] + q.section.arrow[1] * delta,
+            ];
+          }
+        }, tr("Section offset"));
       });
       const offsetRow = h('div', { class: 'rel-field' },
         h('div', { class: 'field-label' }, tr("Section offset")), offsetInput);
       const flip = checkbox(tr("Look from the other side"), !!sec.flip, (value) => ws.updateFromPanel((x) => { const q = x.views.find((r) => r.id === v.id); if (q?.section) q.section.flip = value; }, tr("Section side")));
-      extra.append(source, axis, offsetRow, flip,
+      extra.append(source, ...(arbitrary ? [angleRow] : [axis]), offsetRow, flip,
         h('div', { class: 'field-label' }, tr("Drag the cutting line on the source view to move the section.")));
     }
     if (extra) {

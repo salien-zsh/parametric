@@ -2379,15 +2379,22 @@ export class ModelBuilder {
         const n = normalize(cutSpec.n);
         const b = bbox(body);
         if (b) {
-          const pad = Math.max(10, len(sub(b.max, b.min)) * 2);
-          const min: Vec3 = [b.min[0] - pad, b.min[1] - pad, b.min[2] - pad];
-          const max: Vec3 = [b.max[0] + pad, b.max[1] + pad, b.max[2] + pad];
-          for (let i = 0; i < 3; i++) {
-            if (Math.abs(n[i]) < 0.5) continue;
-            if (n[i] > 0) min[i] = cutSpec.p[i];
-            else max[i] = cutSpec.p[i];
+          // Any cutting plane, not just an axis-aligned one: build a very
+          // large half-space box in the plane's own frame (z >= 0) and turn
+          // its +Z face onto the requested normal. A single rotation about
+          // cross(Z, n) maps +Z to n, which keeps the box a rigid solid.
+          const size = Math.max(10, len(sub(b.max, b.min))) * 4;
+          let tool = R.makeBox([-size, -size, 0], [size, size, size]) as unknown as Sh;
+          const axis = cross([0, 0, 1], n);
+          const axisLen = len(axis);
+          if (axisLen > 1e-9) {
+            const angle = (Math.acos(Math.max(-1, Math.min(1, n[2]))) * 180) / Math.PI;
+            tool = (tool as unknown as { rotate(a: number, c: Vec3, d: Vec3): Sh }).rotate(angle, [0, 0, 0], scale(axis, 1 / axisLen));
+          } else if (n[2] < 0) {
+            tool = (tool as unknown as { rotate(a: number, c: Vec3, d: Vec3): Sh }).rotate(180, [0, 0, 0], [1, 0, 0]);
           }
-          shape = cut(body, R.makeBox(min, max) as unknown as Sh);
+          tool = (tool as unknown as { translate(x: number, y: number, z: number): Sh }).translate(cutSpec.p[0], cutSpec.p[1], cutSpec.p[2]);
+          shape = cut(body, tool);
           const cutFaces = subShapes(shape, 'face').filter((face) => {
             const d = describeFace(face);
             return d.type === 'plane' && dot(d.d, n) > 0.999 && Math.abs(dot(sub(d.center, cutSpec.p), n)) < 1e-4;

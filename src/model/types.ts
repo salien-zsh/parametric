@@ -944,6 +944,16 @@ export interface DrawingViewSection {
   flip?: boolean;
   /** View whose outline carries the cutting line and A-A arrows. */
   source?: Id;
+  /** Arbitrary cutting line: angle on the source view, degrees CCW from +X. */
+  angle?: number;
+  /** A point on the cutting line, in source-view paper millimetres with Y up. */
+  at?: [number, number];
+  /** Direction the section arrows point, in the same source-view paper coordinates. */
+  arrow?: [number, number];
+  /** Cut plane normal in model space (section view direction). */
+  normal?: Vec3;
+  /** Cutting line direction in model space (section view paper X). */
+  line?: Vec3;
 }
 
 /** How a manually placed dimension measures its geometry. */

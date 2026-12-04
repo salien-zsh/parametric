@@ -28,6 +28,7 @@ test('dragging the cutting line on the source view moves the section', async ({ 
     };
   });
   await page.mouse.click(cut.x, cut.y);
+  await page.mouse.click(cut.x, cut.y - 18);
   await page.mouse.click(paper!.x + paper!.width * 0.74, paper!.y + paper!.height * 0.74);
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.views.filter((v: any) => v.kind === 'section').length)).toBe(1);
 
@@ -41,7 +42,7 @@ test('dragging the cutting line on the source view moves the section', async ({ 
     dw.selected = sec.id;
     const r = dw.el.getBoundingClientRect();
     return {
-      x: r.left + dw.pan.x + (src.x + sec.section.offset * (src.scale ?? d.scale)) * dw.zoom,
+      x: r.left + dw.pan.x + (src.x + (sec.section.at?.[0] ?? sec.section.offset) * (src.scale ?? d.scale)) * dw.zoom,
       y: r.top + dw.pan.y + ((f.y0 + f.y1) / 2) * dw.zoom,
     };
   });

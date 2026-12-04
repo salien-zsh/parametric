@@ -58,17 +58,20 @@ test('section and detail inherit the base view the user selected', async ({ page
     const a = (window as unknown as W).__parametric;
     const dw = a.drawing;
     const f = dw.frames.find((q: any) => q.id === id);
+    const v = a.store.doc.drawing.views.find((q: any) => q.id === id);
     const r = dw.el.getBoundingClientRect();
     return {
       x: r.left + dw.pan.x + ((f.x0 + f.x1) / 2) * dw.zoom,
       y: r.top + dw.pan.y + ((f.y0 + f.y1) / 2) * dw.zoom,
-      cutX: r.left + dw.pan.x + ((f.x0 + f.x1) / 2 + 9) * dw.zoom,
+      cutX: r.left + dw.pan.x + (v.x + 9) * dw.zoom,
+      cutY2: r.top + dw.pan.y + ((f.y0 + f.y1) / 2 - 18) * dw.zoom,
       rimX: r.left + dw.pan.x + ((f.x0 + f.x1) / 2 + 8) * dw.zoom,
     };
   }, right);
 
   await page.evaluate(() => (window as unknown as W).__parametric.drawing.startView('section', true));
   await page.mouse.click(rightPoint.cutX, rightPoint.y);
+  await page.mouse.click(rightPoint.cutX, rightPoint.cutY2);
   await page.mouse.click(paper.x + paper.width * 0.72, paper.y + paper.height * 0.74);
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.views.filter((v: any) => v.kind === 'section').length)).toBe(1);
   const section = await page.evaluate(() => {

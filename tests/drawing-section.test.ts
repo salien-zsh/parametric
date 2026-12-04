@@ -45,6 +45,21 @@ describe('section views', () => {
     expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(20, 1);
   });
 
+  it('cuts along an arbitrary angled plane', async () => {
+    const builder = await box();
+    const n = [Math.SQRT1_2, Math.SQRT1_2, 0] as [number, number, number];
+    const line = [Math.SQRT1_2, -Math.SQRT1_2, 0] as [number, number, number];
+    const [section] = builder.project([{ id: 'v4', dir: n, x: line, cut: { p: [30, 20, 10], n } }]);
+    expect(section.section?.length).toBe(1);
+    const loops = parseLoops(section.section!);
+    const xs = loops.flat().map(([x]) => x);
+    const ys = loops.flat().map(([, y]) => y);
+    // The plane x+y=50 enters the 60 x 40 box at (10,40) and leaves at
+    // (50,0), so the cut face is 40*sqrt(2) mm long and 20 mm high.
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(40 * Math.SQRT2, 1);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(20, 1);
+  });
+
   it('keeps holes clear when hatching', () => {
     // Outer 20 x 20 square with a 6 x 6 hole: hatch lines must not cross the hole.
     const outer = parseLoops(['M 0 0 L 20 0 L 20 20 L 0 20 Z']);

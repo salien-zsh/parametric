@@ -716,6 +716,30 @@ function gdtIcon(items: Item[], kind: DrawingGdtSymbol, cx: number, cy: number) 
   }
 }
 
+/** The two points where an infinite line crosses a rectangle, if it does. */
+function lineRect(
+  cx: number, cy: number, dx: number, dy: number,
+  x0: number, y0: number, x1: number, y1: number,
+): [[number, number], [number, number]] | null {
+  const hits: [number, number][] = [];
+  if (Math.abs(dx) > 1e-9) {
+    for (const x of [x0, x1]) {
+      const t = (x - cx) / dx, y = cy + dy * t;
+      if (y >= y0 - 1e-6 && y <= y1 + 1e-6) hits.push([x, y]);
+    }
+  }
+  if (Math.abs(dy) > 1e-9) {
+    for (const y of [y0, y1]) {
+      const t = (y - cy) / dy, x = cx + dx * t;
+      if (x >= x0 - 1e-6 && x <= x1 + 1e-6) hits.push([x, y]);
+    }
+  }
+  const unique = hits.filter((p, i) => hits.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-5) === i);
+  if (unique.length < 2) return null;
+  unique.sort((a, b) => ((a[0] - cx) * dx + (a[1] - cy) * dy) - ((b[0] - cx) * dx + (b[1] - cy) * dy));
+  return [unique[0], unique[unique.length - 1]];
+}
+
 /**
  * Source-view marks for derived views: the cutting line, arrows and A-A
  * lettering for a section, and the circled window for a detail.
@@ -734,13 +758,36 @@ function derivedMarkers(
       const letter = letters.get(v.id) ?? 'A';
       if (!src) continue;
       const sec = v.section;
-      if (sec.axis !== 'x' && sec.axis !== 'y') continue;
+      if (sec.axis !== 'x' && sec.axis !== 'y' && sec.angle == null) continue;
       const w = Math.max(style.lineWidth, 0.18);
       const endW = Math.max(style.lineWidth * 3, 0.6);
       const arrow = Math.max(2.5, style.arrowSize);
       const dir = sec.flip ? -1 : 1;
       const labelSize = Math.max(3, style.textHeight * 1.2);
-      if (sec.axis === 'x') {
+      if (sec.angle != null && sec.at) {
+        // An oblique cutting line runs through its picked point at any angle.
+        const rad = (sec.angle * Math.PI) / 180;
+        const cx = src.v.x + sec.at[0] * src.scale;
+        const cy = src.v.y - sec.at[1] * src.scale;
+        const dx = Math.cos(rad), dy = -Math.sin(rad);
+        const x0 = src.f.x0 - 4, y0 = src.f.y0 - 4, x1 = src.f.x1 + 4, y1 = src.f.y1 + 4;
+        const ends = lineRect(cx, cy, dx, dy, x0, y0, x1, y1) ?? [[cx - dx * 40, cy - dy * 40], [cx + dx * 40, cy + dy * 40]];
+        const endLen = Math.min(8, Math.max(4, Math.hypot(ends[1][0] - ends[0][0], ends[1][1] - ends[0][1]) * 0.18));
+        items.push({ t: 'line', x1: ends[0][0], y1: ends[0][1], x2: ends[1][0], y2: ends[1][1], w, dash: [6, 2, 1.5, 2] });
+        for (const [i, e] of ends.entries()) {
+          const toward = i === 0 ? 1 : -1;
+          items.push({ t: 'line', x1: e[0], y1: e[1], x2: e[0] + dx * endLen * toward, y2: e[1] + dy * endLen * toward, w: endW });
+          const ax = (sec.arrow?.[0] ?? -dy) * dir, ay = -(sec.arrow?.[1] ?? dx) * dir;
+          items.push({ t: 'line', x1: e[0], y1: e[1], x2: e[0] + ax * arrow, y2: e[1] + ay * arrow, w });
+          items.push({
+            t: 'tri',
+            a: [e[0] + ax * arrow, e[1] + ay * arrow],
+            b: [e[0] - ay * 1.1, e[1] + ax * 1.1],
+            c: [e[0] + ay * 1.1, e[1] - ax * 1.1],
+          });
+          items.push({ t: 'text', s: letter, x: e[0] + ax * (arrow + 1.5), y: e[1] + ay * (arrow + 1.5), size: labelSize, anchor: 'middle' });
+        }
+      } else if (sec.axis === 'x') {
         const x = src.v.x + sec.offset * src.scale;
         const y0 = src.f.y0 - 4;
         const y1 = src.f.y1 + 4;

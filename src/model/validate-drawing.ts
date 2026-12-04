@@ -157,7 +157,13 @@ export function validDrawing(value: unknown, nested = false): value is DrawingDo
     if (v.balloons != null && typeof v.balloons !== 'boolean') return false;
     if (v.section != null && (!object(v.section) || typeof v.section.axis !== 'string' || !axes.has(v.section.axis)
       || !finite(v.section.offset) || (v.section.flip != null && typeof v.section.flip !== 'boolean')
-      || (v.section.source != null && (typeof v.section.source !== 'string' || !v.section.source)))) return false;
+      || (v.section.source != null && (typeof v.section.source !== 'string' || !v.section.source))
+      || (v.section.angle != null && !finite(v.section.angle))
+      || (v.section.at != null && (!Array.isArray(v.section.at) || v.section.at.length !== 2 || !v.section.at.every(finite)))
+      || (v.section.arrow != null && (!Array.isArray(v.section.arrow) || v.section.arrow.length !== 2 || !v.section.arrow.every(finite)))
+      || (v.section.normal != null && (!Array.isArray(v.section.normal) || v.section.normal.length !== 3 || !v.section.normal.every(finite)))
+      || (v.section.line != null && (!Array.isArray(v.section.line) || v.section.line.length !== 3 || !v.section.line.every(finite)))
+    )) return false;
     if (v.auxiliary != null && (!object(v.auxiliary) || !object(v.auxiliary.face) || typeof v.auxiliary.face.name !== 'string' || !v.auxiliary.face.name)) return false;
     if (v.detail != null && (!object(v.detail) || typeof v.detail.source !== 'string' || !v.detail.source
       || !finite(v.detail.x) || !finite(v.detail.y) || !finite(v.detail.radius) || v.detail.radius <= 0
