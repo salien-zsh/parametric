@@ -3028,5 +3028,9 @@
   "Automatic": "自动",
   "Show label": "显示标签",
   "View label": "视图标签",
-  "Show window": "显示窗口"
+  "Show window": "显示窗口",
+  "Custom scale": "自定义比例",
+  "Enter a scale such as 1:2.5 or 2:1.": "请输入比例，例如 1:2.5 或 2:1。",
+  "Show view": "显示视图",
+  "Hide view": "隐藏视图"
 }

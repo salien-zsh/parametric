@@ -69,6 +69,20 @@ export function scaleLabel(s: number): string {
   return `1:${Number((1 / s).toFixed(3))}`;
 }
 
+/** Reads a drawing scale typed as 2:1, 1:2.5 or a bare factor. */
+export function parseScaleLabel(text: string): number | null {
+  const t = text.trim().replace(/：/g, ':').replace(/\s+/g, '');
+  if (!t) return null;
+  const ratio = t.match(/^(\d+(?:\.\d+)?)[:/](\d+(?:\.\d+)?)$/);
+  if (ratio) {
+    const a = Number(ratio[1]);
+    const b = Number(ratio[2]);
+    return a > 0 && b > 0 ? a / b : null;
+  }
+  const factor = Number(t);
+  return Number.isFinite(factor) && factor > 0 ? factor : null;
+}
+
 const isoDir = normalize([1, 1, 1]);
 
 /** Direction toward the viewer and paper x axis of each standard view. */
@@ -303,6 +317,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
   }
   const placed: { v: DrawingView; pr: ProjectionResult; tx: number; ty: number; f: ViewFrame; scale: number }[] = [];
   for (const v of d.views) {
+    if (v.visible === false) continue;
     const pr = projections.get(v.id) ?? detailProjections.get(v.id);
     if (!pr || !pr.bounds) continue;
     const s = scales.get(v.id) ?? (v.scale ?? d.scale);

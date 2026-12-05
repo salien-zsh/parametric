@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSheet, type Item, type SheetInfo } from '../src/drawing/sheet';
+import { buildSheet, parseScaleLabel, type Item, type SheetInfo } from '../src/drawing/sheet';
 import { toDxf } from '../src/drawing/dxf';
 import type { DrawingDoc } from '../src/model/types';
 
@@ -501,5 +501,36 @@ describe('thread callouts', () => {
     }));
     const texts = sheet.items.filter((it) => it.t === 'text').map((it) => it.s);
     expect(texts).toContain('M6 × 1.0');
+  });
+});
+
+describe('view visibility', () => {
+  it('hidden views keep their data but leave the sheet and its frames', () => {
+    const sheet = buildSheet(doc({ visible: false }), new Map([['v1', projection]]), info());
+    expect(sheet.items.some((it) => it.t === 'path' && it.view === 'v1')).toBe(false);
+    expect(sheet.items.some((it) => it.t === 'text' && it.s === 'FRONT')).toBe(false);
+    expect(sheet.frames).toHaveLength(0);
+  });
+
+  it('views are visible unless the browser eye was switched off', () => {
+    const sheet = buildSheet(doc(), new Map([['v1', projection]]), info());
+    expect(sheet.items.some((it) => it.t === 'path' && it.view === 'v1')).toBe(true);
+    expect(sheet.frames).toHaveLength(1);
+  });
+});
+
+describe('custom drawing scales', () => {  it('reads ratios, fractions and bare factors as drawing scales', () => {
+    expect(parseScaleLabel('2:1')).toBe(2);
+    expect(parseScaleLabel('1:2.5')).toBeCloseTo(0.4);
+    expect(parseScaleLabel('1：5')).toBeCloseTo(0.2);
+    expect(parseScaleLabel('1/4')).toBeCloseTo(0.25);
+    expect(parseScaleLabel('3')).toBe(3);
+  });
+
+  it('rejects empty, zero and malformed scales', () => {
+    expect(parseScaleLabel('')).toBeNull();
+    expect(parseScaleLabel('1:0')).toBeNull();
+    expect(parseScaleLabel('wide')).toBeNull();
+    expect(parseScaleLabel('-1:2')).toBeNull();
   });
 });

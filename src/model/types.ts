@@ -1185,6 +1185,8 @@ export interface DrawingView {
   showLabel?: boolean;
   /** Detail views: show the circular boundary on the source view. */
   showWindow?: boolean;
+  /** Fusion browser eye: hidden views keep their settings but do not draw or export. */
+  visible?: boolean;
 }
 
 /** One extra row of the GB change table (rows 2 and 3; row 1 is revision + date). */

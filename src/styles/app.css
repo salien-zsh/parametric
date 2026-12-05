@@ -505,6 +505,10 @@ a.icon-btn { text-decoration: none; }
 .browser-row { display: flex; align-items: center; gap: 6px; width: 100%; border: 1px solid transparent; background: none; border-radius: 2px; padding: 3px 6px 3px 18px; text-align: left; font-size: var(--fs-sm); color: var(--text); }
 .browser-row:hover { background: var(--hover); }
 .browser-row.on { background: var(--accent-weak); border-color: var(--accent-border); color: var(--accent-on-weak); }
+.browser-line { display: flex; align-items: center; gap: 2px; }
+.browser-line .browser-row { width: auto; }
+.browser-eye { width: 24px; height: 24px; flex: 0 0 auto; color: var(--text-3); }
+.browser-eye:hover { color: var(--text); }
 .browser-leaf { display: flex; align-items: center; gap: 6px; padding: 1px 6px 3px 38px; color: var(--text-3); font-size: var(--fs-sm); }
 .browser-empty { padding: 4px 6px 6px 18px; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.4; }
 .browser-sub { color: var(--text-3); font-size: var(--fs-sm); max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
