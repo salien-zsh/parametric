@@ -893,14 +893,14 @@ export class DrawingWorkspace {
   }
 
   /** Adds an empty sheet after the active one and shows it. */
-  addSheet(size: SheetSize = this.app.store.doc.units === 'IPS' ? 'Letter' : 'A3', landscape = true) {
+  addSheet(size: SheetSize = this.app.store.doc.units === 'IPS' ? 'Letter' : 'A3', landscape = true, custom?: { w: number; h: number }) {
     const root = this.app.store.doc.drawing;
     if (!root) return;
     this.app.store.change(tr("Add sheet"), (doc) => {
       const root2 = doc.drawing;
       if (!root2) return;
       root2.sheets = [...(root2.sheets ?? []), {
-        sheet: size, landscape, scale: root.scale, views: [], title: '', drawnBy: '', notes: '',
+        sheet: size, landscape, ...(custom ? { customSheet: custom } : {}), scale: root.scale, views: [], title: '', drawnBy: '', notes: '',
         frame: root.frame, company: root.company,
       }];
     });
@@ -914,21 +914,43 @@ export class DrawingWorkspace {
   openAddSheet() {
     const d = this.doc;
     if (!d) return;
-    const size = selectField<SheetSize>(tr("Sheet size"), d.sheet ?? 'A3', (Object.keys(SHEETS) as SheetSize[]).map((s) => ({ value: s, label: `${s} (${SHEETS[s][0]} × ${SHEETS[s][1]} mm)` })), () => undefined);
+    const size = selectField<SheetSize | 'Custom'>(tr("Sheet size"), d.customSheet ? 'Custom' : (d.sheet ?? 'A3'), [
+      ...(Object.keys(SHEETS) as SheetSize[]).map((s) => ({ value: s, label: `${s} (${SHEETS[s][0]} × ${SHEETS[s][1]} mm)` })),
+      { value: 'Custom', label: tr("Custom size") },
+    ], () => undefined);
+    const customW = h('input', { class: 'input', type: 'number', min: '50', max: '2000', step: '1', 'aria-label': tr("Sheet width") }) as HTMLInputElement;
+    const customH = h('input', { class: 'input', type: 'number', min: '50', max: '2000', step: '1', 'aria-label': tr("Sheet height") }) as HTMLInputElement;
+    customW.value = customH.value = '';
+    if (d.customSheet) { customW.value = String(d.customSheet.w); customH.value = String(d.customSheet.h); }
+    const customRow = h('div', { class: 'row', hidden: !d.customSheet }, h('span', { class: 'field-label' }, tr("Width × height (mm)")), customW, customH);
+    const sizeSelect = size.querySelector('select') as HTMLSelectElement;
     const landscape = h('input', { type: 'checkbox', 'aria-label': tr("Landscape") }) as HTMLInputElement;
     landscape.checked = d.landscape !== false;
+    const syncCustom = () => { customRow.hidden = sizeSelect.value !== 'Custom'; landscape.disabled = sizeSelect.value === 'Custom'; };
+    sizeSelect.addEventListener('change', syncCustom);
+    syncCustom();
     const cancel = h('button', { class: 'btn small', type: 'button' }, tr("Cancel"));
     cancel.addEventListener('click', () => { this.sheetFloat.hidden = true; this.sheetFloat.replaceChildren(); });
     const ok = h('button', { class: 'btn small primary', type: 'button' }, tr("OK"));
     ok.addEventListener('click', () => {
-      const chosen = (size.querySelector('select') as HTMLSelectElement | null)?.value as SheetSize | undefined;
+      const chosen = sizeSelect.value as SheetSize | 'Custom';
+      if (chosen === 'Custom') {
+        const w = Math.max(50, Math.min(2000, Number(customW.value) || 0));
+        const hgt = Math.max(50, Math.min(2000, Number(customH.value) || 0));
+        if (w < 50 || hgt < 50) return;
+        this.sheetFloat.hidden = true;
+        this.sheetFloat.replaceChildren();
+        this.addSheet(d.sheet ?? 'A3', true, { w, h: hgt });
+        return;
+      }
       this.sheetFloat.hidden = true;
       this.sheetFloat.replaceChildren();
-      this.addSheet(chosen ?? d.sheet ?? 'A3', landscape.checked);
+      this.addSheet(chosen, landscape.checked);
     });
     this.sheetFloat.replaceChildren(section(tr("Add Sheet"), [
       size,
       h('label', { class: 'check-row' }, landscape, h('span', {}, tr("Landscape"))),
+      customRow,
       h('div', { class: 'hint' }, tr("The new sheet uses the current drawing scale.")),
       h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, cancel, ok),
     ], { icon: 'plus' }));
@@ -977,7 +999,7 @@ export class DrawingWorkspace {
     const d = this.doc;
     this.syncCreateFloat();
     this.syncTransformFloat();
-    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedStandardDim, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedCenterline, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, this.pendingView, this.projectedParent, this.placementScale, this.placementStyle, this.detailCreate?.step, this.sectionCreate?.step, this.breakCreate?.step, this.breakCreate?.source, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.displayStyle, v.label, v.showLabel, v.showWindow, v.visible, v.dims, v.dimFormats, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons, v.rotation, v.breakouts])]) : '';
+    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedStandardDim, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedCenterline, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, this.pendingView, this.projectedParent, this.placementScale, this.placementStyle, this.detailCreate?.step, this.sectionCreate?.step, this.breakCreate?.step, this.breakCreate?.source, d.sheet, d.landscape, d.customSheet, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.displayStyle, v.label, v.showLabel, v.showWindow, v.visible, v.dims, v.dimFormats, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons, v.rotation, v.breakouts])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -6008,7 +6030,8 @@ export class DrawingPanel extends PropertyPanel {
   private browser(d: NonNullable<DrawingWorkspace['doc']>) {
     const ws = this.ws;
     const root = h('div', { class: 'drawing-browser' });
-    const head = h('div', { class: 'browser-head' }, icon('file', 16), h('div', { class: 'grow' }, tr("Drawing")), h('span', { class: 'browser-sub' }, `${d.sheet} ${d.landscape ? tr("Landscape") : tr("Portrait")}`));
+    const sheetName = d.customSheet ? tr("Custom {0} × {1}", [String(Math.round(d.customSheet.w)), String(Math.round(d.customSheet.h))]) : `${d.sheet} ${d.landscape ? tr("Landscape") : tr("Portrait")}`;
+    const head = h('div', { class: 'browser-head' }, icon('file', 16), h('div', { class: 'grow' }, tr("Drawing")), h('span', { class: 'browser-sub' }, sheetName));
     root.append(head);
     const open = (key?: string) => !key || !ws.collapsedFolders.has(key);
     const folder = (label: string, depth = 0, key?: string) => {
@@ -6182,7 +6205,27 @@ export class DrawingPanel extends PropertyPanel {
 
   private sheetSection(d: NonNullable<DrawingWorkspace['doc']>) {
     const ws = this.ws;
-    const sheet = selectField<SheetSize>(tr("Sheet size"), d.sheet, (Object.keys(SHEET_LABELS) as SheetSize[]).map((k) => ({ value: k, label: SHEET_LABELS[k] })), (v) => ws.updateFromPanel((x) => { x.sheet = v; }, tr("Sheet size")));
+    const sheet = selectField<SheetSize | 'Custom'>(tr("Sheet size"), d.customSheet ? 'Custom' : d.sheet, [
+      ...(Object.keys(SHEET_LABELS) as SheetSize[]).map((k) => ({ value: k, label: SHEET_LABELS[k] })),
+      { value: 'Custom', label: tr("Custom size") },
+    ], (v) => ws.updateFromPanel((x) => {
+      if (v === 'Custom') { x.customSheet ??= { w: 420, h: 297 }; return; }
+      x.sheet = v;
+      delete x.customSheet;
+    }, tr("Sheet size")));
+    let customRow: HTMLElement | null = null;
+    if (d.customSheet) {
+      const wIn = h('input', { class: 'input', type: 'number', min: '50', max: '2000', step: '1', 'aria-label': tr("Sheet width"), value: String(d.customSheet.w) }) as HTMLInputElement;
+      const hIn = h('input', { class: 'input', type: 'number', min: '50', max: '2000', step: '1', 'aria-label': tr("Sheet height"), value: String(d.customSheet.h) }) as HTMLInputElement;
+      const apply = () => {
+        const w = Math.max(50, Math.min(2000, Number(wIn.value) || 0));
+        const hgt = Math.max(50, Math.min(2000, Number(hIn.value) || 0));
+        ws.updateFromPanel((x) => { x.customSheet = { w, h: hgt }; }, tr("Custom sheet size"));
+      };
+      wIn.addEventListener('change', apply);
+      hIn.addEventListener('change', apply);
+      customRow = h('div', { class: 'row' }, h('span', { class: 'field-label' }, tr("Width × height (mm)")), wIn, hIn);
+    }
     const scales = STANDARD_SCALES.map((s) => ({ value: String(s), label: scaleLabel(s) }));
     if (!scales.some((s) => Number(s.value) === d.scale)) scales.push({ value: String(d.scale), label: scaleLabel(d.scale) });
     const scale = selectField(tr("Scale"), String(d.scale), scales, (v) => ws.updateFromPanel((x) => { x.scale = Number(v); }, tr("Sheet scale")));
@@ -6202,6 +6245,7 @@ export class DrawingPanel extends PropertyPanel {
     alignButton.addEventListener('click', () => ws.alignStandardViews());
     return section(tr("Sheet"), [
       sheet,
+      ...(customRow ? [customRow] : []),
       checkbox(tr("Landscape"), d.landscape, (v) => ws.updateFromPanel((x) => { x.landscape = v; }, tr("Sheet orientation"))),
       scale,
       angle,

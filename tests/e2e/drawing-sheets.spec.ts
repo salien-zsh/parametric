@@ -40,3 +40,24 @@ test('drawings have several sheets and export one PDF page each', async ({ page 
   expect(text.split('\n').filter((line) => line === 'stream').length).toBe(2);
   expect(errors).toEqual([]);
 });
+
+test('a sheet can be added at a custom width and height', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /Mounting Bracket/ }).click();
+  await waitForFeature(page, 'Fillet1');
+  await page.evaluate(() => (window as unknown as W).__parametric.openDrawing());
+  await createStandardViews(page);
+
+  await page.getByRole('button', { name: 'Add sheet' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add Sheet' });
+  await dialog.getByLabel('Sheet size').selectOption('Custom');
+  await dialog.getByLabel('Sheet width').fill('500');
+  await dialog.getByLabel('Sheet height').fill('400');
+  await dialog.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(page.locator('.paper')).toHaveCSS('width', '500px');
+  await expect(page.locator('.paper')).toHaveCSS('height', '400px');
+  const custom = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.sheets?.[0]?.customSheet);
+  expect(custom).toEqual({ w: 500, h: 400 });
+  await expect(page.locator('.drawing-browser .browser-head .browser-sub')).toContainText('Custom 500 × 400');
+  expect(errors).toEqual([]);
+});

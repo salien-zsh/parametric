@@ -61,6 +61,8 @@ describe('sheet layout', () => {
   it('chooses a standard scale that fits the views', () => {
     const sheet = sheetDims({ sheet: 'A4', landscape: true });
     expect(sheet).toEqual({ w: 297, h: 210 });
+    // A custom size overrides the standard format and its orientation.
+    expect(sheetDims({ sheet: 'A4', landscape: true, customSheet: { w: 500, h: 400 } })).toEqual({ w: 500, h: 400 });
     const small = standardLayout(sheet, [0, 0, 0], [40, 20, 10]);
     expect(small.scale).toBeGreaterThanOrEqual(1);
     const big = standardLayout(sheet, [0, 0, 0], [800, 300, 200]);

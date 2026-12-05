@@ -31,7 +31,10 @@ export const SHEET_LABELS: Record<SheetSize, string> = {
   Letter: tr("Letter (11 x 8.5 in)"), Tabloid: tr("Tabloid (17 x 11 in)"),
 };
 
-export function sheetDims(d: Pick<DrawingDoc, 'sheet' | 'landscape'>): { w: number; h: number } {
+export function sheetDims(d: Pick<DrawingDoc, 'sheet' | 'landscape' | 'customSheet'>): { w: number; h: number } {
+  if (d.customSheet && d.customSheet.w > 0 && d.customSheet.h > 0) {
+    return { w: d.customSheet.w, h: d.customSheet.h };
+  }
   const [a, b] = SHEETS[d.sheet];
   return d.landscape ? { w: b, h: a } : { w: a, h: b };
 }

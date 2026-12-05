@@ -1368,6 +1368,8 @@ export interface DrawingDoc {
   frame?: 'gb' | 'none';
   sheet: SheetSize;
   landscape: boolean;
+  /** A non-standard sheet size in millimetres; overrides sheet and landscape. */
+  customSheet?: { w: number; h: number };
   /** Model to paper scale, e.g. 0.5 for 1:2. */
   scale: number;
   views: DrawingView[];

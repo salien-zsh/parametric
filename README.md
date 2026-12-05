@@ -1,3 +1,4 @@
+- **Custom sheet sizes**: Add Sheet offers a Custom size as well as A4–A1, Letter and Tabloid; the width and height in millimetres drive the frame, title block, SVG and PDF, and the Sheet properties palette can change them later.
 - **True shaded views**: Shaded and Shaded with edges now paint the model's display mesh triangle by triangle with a fixed light, back-to-front and back-face culled, so faces facing different directions read at different tones and holes stay open; the shaded triangles export to SVG and PDF just like the edges.
 - **Curve Min Max and Flip Arrows**: Curve Min Max measures the nearest gap between two curves or holes (Shift takes the farthest gap), and Flip Arrows turns a selected dimension's arrowheads outward when the line is too tight.
 - **Insert Image**: a JPEG or PNG picture is read into the sheet as a self-contained JPEG, placed with a click and exported inside the PDF as an image XObject, without shipping separate files.

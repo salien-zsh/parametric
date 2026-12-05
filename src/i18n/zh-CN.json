@@ -3093,5 +3093,11 @@
   "Farthest gap dimension added. Click the first curve for another, or Esc.": "已添加最远距离尺寸。可继续点击第一条曲线，或按 Esc。",
   "Those two selections cannot be measured.": "这两个选择无法测量。",
   "The two curves are touching at that point.": "两条曲线在该点相接。",
+  "Custom size": "自定义尺寸",
+  "Sheet width": "图纸宽度",
+  "Sheet height": "图纸高度",
+  "Width × height (mm)": "宽 × 高（毫米）",
+  "Custom {0} × {1}": "自定义 {0} × {1}",
+  "Custom sheet size": "自定义图纸尺寸",
   "Browser": "浏览器"
 }
