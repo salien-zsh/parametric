@@ -1537,9 +1537,31 @@ export class DrawingWorkspace {
   }
 
   /** The leader end a first click would use, matching the placed symbol's default. */
-  private defaultAnnotationEnd(kind: 'callout' | 'roughness' | 'datum' | 'frame' | 'weld', p: [number, number]): [number, number] {
+  private defaultAnnotationEnd(kind: 'callout' | 'roughness' | 'datum' | 'frame' | 'weld', p: [number, number], viewId?: string): [number, number] {
     if (kind === 'callout') return [p[0] + 12, p[1] - 15];
     const dist = kind === 'roughness' ? 10 : kind === 'datum' ? 12 : kind === 'weld' ? 16 : 14;
+    // Datum, frame and roughness symbols leave the part through the nearest
+    // outside edge rather than always up-right, which used to drop their
+    // frames inside the geometry when the picked edge was at the bottom or left.
+    if (viewId && kind !== 'weld') {
+      const pr = this.cache.get(viewId)?.result;
+      const b = pr?.bounds;
+      if (pr && b) {
+        const edge = projectionEdgeNearest(pr, p);
+        const edx = edge ? edge.b[0] - edge.a[0] : 0, edy = edge ? edge.b[1] - edge.a[1] : 0;
+        const elen = Math.hypot(edx, edy);
+        if (elen > 1e-6) {
+          // The surface normal, flipped to the side that leaves the outline.
+          let nx = -edy / elen, ny = edx / elen;
+          const rx = p[0] - (b[0] + b[2]) / 2, ry = p[1] - (b[1] + b[3]) / 2;
+          if (nx * rx + ny * ry < 0) { nx = -nx; ny = -ny; }
+          return [p[0] + nx * dist, p[1] + ny * dist];
+        }
+        const dx = p[0] - (b[0] + b[2]) / 2, dy = p[1] - (b[1] + b[3]) / 2;
+        const len = Math.hypot(dx, dy);
+        if (len > 1e-6) return [p[0] + (dx / len) * dist, p[1] + (dy / len) * dist];
+      }
+    }
     return [p[0] + dist * 0.62, p[1] - dist * 0.78];
   }
 
@@ -2731,7 +2753,7 @@ export class DrawingWorkspace {
     this.hoverAt = [x, y];
     this.annotationPending = {
       kind, view: hit.view, p,
-      end: this.defaultAnnotationEnd(kind, p),
+      end: this.defaultAnnotationEnd(kind, p, hit.view),
       label: kind === 'datum' ? this.nextDatumLabel() : undefined,
       text: kind === 'callout' ? tr("Position 0.2 A") : undefined,
     };
