@@ -245,12 +245,13 @@ export interface ItemTransform {
 }
 
 export type Item =
-  | { t: 'path'; d: string; tx: number; ty: number; s: number; w: number; dash?: number[]; view?: string; xf?: ItemTransform }
+  | { t: 'path'; d: string; tx: number; ty: number; s: number; w: number; dash?: number[]; fill?: string; view?: string; xf?: ItemTransform }
   | { t: 'line'; x1: number; y1: number; x2: number; y2: number; w: number; dash?: number[]; xf?: ItemTransform }
   | { t: 'rect'; x: number; y: number; w: number; h: number; sw: number; fill?: boolean; view?: string; xf?: ItemTransform }
   | { t: 'circle'; x: number; y: number; r: number; sw: number; xf?: ItemTransform }
   | { t: 'tri'; a: [number, number]; b: [number, number]; c: [number, number]; xf?: ItemTransform }
-  | { t: 'text'; s: string; x: number; y: number; size: number; bold?: boolean; anchor?: 'start' | 'middle' | 'end'; rotate?: number; xf?: ItemTransform };
+  | { t: 'text'; s: string; x: number; y: number; size: number; bold?: boolean; anchor?: 'start' | 'middle' | 'end'; rotate?: number; xf?: ItemTransform }
+  | { t: 'image'; href: string; x: number; y: number; w: number; h: number; pxW: number; pxH: number; xf?: ItemTransform };
 
 /** Applies a view's clockwise rotation to a sheet-space point. */
 export function rotateItemPoint(x: number, y: number, xf?: ItemTransform): [number, number] {
@@ -375,12 +376,18 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     let labelIndex = -1;
     const [bx0, by0, bx1, by1] = pr.bounds!;
     const display = viewDisplayStyle(v);
-    if (display !== 'visible') for (const p of pr.hidden) {
+    const filled = display === 'shaded' || display === 'shadedEdges';
+    if (filled && pr.visible.length) {
+      // A flat shaded fill stands in for Fusion's shaded view; joined subpaths
+      // keep holes open through the even-odd rule.
+      items.push({ t: 'path', d: pr.visible.join(' '), tx, ty, s: scale, w: 0, fill: '#d9dde3', view: v.id });
+    }
+    if (display === 'hidden' || display === 'wireframe') for (const p of pr.hidden) {
       items.push(display === 'wireframe'
         ? { t: 'path', d: p, tx, ty, s: scale, w: VISIBLE_W, view: v.id }
         : { t: 'path', d: p, tx, ty, s: scale, w: HIDDEN_W, dash: [1.6, 0.8], view: v.id });
     }
-    for (const p of pr.visible) items.push({ t: 'path', d: p, tx, ty, s: scale, w: VISIBLE_W, view: v.id });
+    if (display !== 'shaded') for (const p of pr.visible) items.push({ t: 'path', d: p, tx, ty, s: scale, w: VISIBLE_W, view: v.id });
     // The cut face of a section view is hatched; its outline is already drawn.
     if (v.kind === 'detail' && v.detail && v.showWindow !== false) {
       items.push({ t: 'circle', x: v.x, y: v.y, r: v.detail.radius * (scales.get(v.id) ?? d.scale), sw: 0.25 });
@@ -589,6 +596,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     }
   }
   for (const table of d.holeTables ?? []) holeTable(items, table, style);
+  for (const image of d.images ?? []) items.push({ t: 'image', href: image.href, x: image.x, y: image.y, w: image.w, h: image.h, pxW: image.pxW, pxH: image.pxH });
   derivedMarkers(items, d, placed, letters, style);
   const notesLines = d.notes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   // One note fits the title block cell; several become a notes list at the top left.
@@ -2115,7 +2123,7 @@ export function toSvg(items: Item[], w: number, h: number, opts: { background?: 
     const start = parts.length;
     switch (it.t) {
       case 'path':
-        parts.push(`<path d="${it.d}" transform="translate(${it.tx.toFixed(4)} ${it.ty.toFixed(4)}) scale(${it.s})" fill="none" stroke="${ink}" stroke-width="${(it.w / it.s).toFixed(5)}" stroke-linecap="round" stroke-linejoin="round"${it.dash ? ` stroke-dasharray="${it.dash.map((x) => (x / it.s).toFixed(4)).join(' ')}"` : ''}/>`);
+        parts.push(`<path d="${it.d}" transform="translate(${it.tx.toFixed(4)} ${it.ty.toFixed(4)}) scale(${it.s})" fill="${it.fill ?? 'none'}"${it.fill ? ' fill-rule="evenodd" stroke="none"' : ` stroke="${ink}" stroke-width="${(it.w / it.s).toFixed(5)}" stroke-linecap="round" stroke-linejoin="round"${it.dash ? ` stroke-dasharray="${it.dash.map((x) => (x / it.s).toFixed(4)).join(' ')}"` : ''}`}/>`);
         break;
       case 'line':
         parts.push(`<line x1="${it.x1}" y1="${it.y1}" x2="${it.x2}" y2="${it.y2}" stroke="${ink}" stroke-width="${it.w}"${it.dash ? ` stroke-dasharray="${it.dash.join(' ')}"` : ''}/>`);
@@ -2128,6 +2136,9 @@ export function toSvg(items: Item[], w: number, h: number, opts: { background?: 
         break;
       case 'circle':
         parts.push(`<circle cx="${it.x}" cy="${it.y}" r="${it.r}" fill="none" stroke="${ink}" stroke-width="${it.sw}"/>`);
+        break;
+      case 'image':
+        parts.push(`<image x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" href="${esc(it.href)}" preserveAspectRatio="none"/>`);
         break;
       case 'text': {
         const anchor = it.anchor === 'middle' ? 'middle' : it.anchor === 'end' ? 'end' : 'start';
@@ -2150,7 +2161,7 @@ function drawItems(pdf: PdfPage, items: Item[]) {
   for (const it of items) {
     const xf = it.xf;
     switch (it.t) {
-      case 'path': pdf.path(it.d, it.tx, it.ty, it.s, { width: it.w, dash: it.dash }, xf); break;
+      case 'path': pdf.path(it.d, it.tx, it.ty, it.s, { width: it.w, dash: it.dash, fillGray: it.fill ? 0.86 : undefined }, xf); break;
       case 'line': {
         const a = rotateItemPoint(it.x1, it.y1, xf), b = rotateItemPoint(it.x2, it.y2, xf);
         pdf.line(a[0], a[1], b[0], b[1], { width: it.w, dash: it.dash });
@@ -2171,6 +2182,10 @@ function drawItems(pdf: PdfPage, items: Item[]) {
       case 'circle': {
         const c = rotateItemPoint(it.x, it.y, xf);
         pdf.circle(c[0], c[1], it.r, { width: it.sw });
+        break;
+      }
+      case 'image': {
+        pdf.image(it.href, it.x, it.y, it.w, it.h, it.pxW, it.pxH);
         break;
       }
       case 'text': {

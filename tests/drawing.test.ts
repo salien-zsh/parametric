@@ -121,6 +121,36 @@ describe('sheet layout', () => {
     expect(svg).toContain('⌒62.8');
   });
 
+  it('fills a shaded view with a flat tone and drops its edges', () => {
+    const doc: DrawingDoc = {
+      sheet: 'A4', landscape: true, scale: 1, title: 'Plate', drawnBy: 'Tester', notes: '',
+      views: [{ id: 'v1', kind: 'front', x: 100, y: 100, hidden: false, displayStyle: 'shaded', dims: false }],
+    };
+    const proj = new Map([['v1', { id: 'v1', visible: ['M 0 0 L 40 0 L 40 -20 L 0 -20 Z', 'M 10 -10 L 30 -10 L 30 -15 L 10 -15 Z'], hidden: [], bounds: [0, -20, 40, 0] as [number, number, number, number] }]]);
+    const sheet = buildSheet(doc, proj, { partName: 'Plate', material: 'Steel', units: 'mm', date: '2026-10-12', formatLength: (v) => v.toFixed(1) });
+    const svg = toSvg(sheet.items, sheet.w, sheet.h);
+    expect(svg).toContain('fill="#d9dde3"');
+    expect(svg).toContain('fill-rule="evenodd"');
+    const pdf = new TextDecoder().decode(toPdf(sheet.items, sheet.w, sheet.h, 'Plate'));
+    expect(pdf).toContain('0.860 g');
+    expect(pdf).toContain('f*');
+  });
+
+  it('places an image on the sheet and embeds it in the PDF', () => {
+    const doc: DrawingDoc = {
+      sheet: 'A4', landscape: true, scale: 1, title: 'Plate', drawnBy: 'Tester', notes: '',
+      views: [],
+      images: [{ id: 'img1', href: 'data:image/jpeg;base64,AAAA', x: 10, y: 10, w: 40, h: 20, pxW: 4, pxH: 2 }],
+    };
+    const sheet = buildSheet(doc, new Map(), { partName: 'Plate', material: 'Steel', units: 'mm', date: '2026-10-12', formatLength: (v) => v.toFixed(1) });
+    const svg = toSvg(sheet.items, sheet.w, sheet.h);
+    expect(svg).toContain('<image');
+    const pdf = new TextDecoder().decode(toPdf(sheet.items, sheet.w, sheet.h, 'Plate'));
+    expect(pdf).toContain('/Subtype /Image');
+    expect(pdf).toContain('/Im1 Do');
+    expect(pdf).toContain('/XObject');
+  });
+
   it('formats standard dimensions with a symbol, an override and a tolerance', () => {
     const doc: DrawingDoc = {
       sheet: 'A4', landscape: true, scale: 1, title: 'Plate', drawnBy: 'Tester', notes: '',

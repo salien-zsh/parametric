@@ -1,3 +1,6 @@
+- **Shaded views**: Display style now includes Shaded and Shaded with edges; a flat tone fills the projected outline (holes stay open with the even-odd rule), and the filled view exports to both SVG and PDF.
+- **Insert Image**: a JPEG or PNG picture is read into the sheet as a self-contained JPEG, placed with a click and exported inside the PDF as an image XObject, without shipping separate files.
+- **Add Sheet card**: the plus on the sheet bar opens Fusion's Add Sheet card with the sheet format and orientation, instead of silently adding an A3 sheet; OK adds the sheet at the drawing's current scale.
 - **Ordinate, Jogged Radial and Arc Length dimensions**: the Dimensions panel now offers Fusion's Ordinate (datum, then each feature), Jogged Radial (leader with a jog) and Arc Length (⌒ length of a circular edge) in addition to linear, diameter, radius and angular dimensions.
 - **Match Dimension and Dimension Break**: Match Dimension copies the chosen dimension's prefix and tolerance onto the dimensions clicked next without changing their measured values, and Dimension Break puts a small zigzag break into the selected dimension line.
 - **Edge Extension and Hole Table**: Edge Extension continues a projected edge past its end where the user clicks, and Hole Table tabulates every circular edge of the active view as TAG / X / Y / SIZE on the sheet.

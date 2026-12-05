@@ -1048,6 +1048,21 @@ export interface DrawingCenterline {
   kind?: 'line' | 'mark' | 'symmetry' | 'circular';
 }
 
+/** A raster image placed on the sheet, stored as a JPEG data URL. */
+export interface DrawingImage {
+  id: Id;
+  /** `data:image/jpeg;base64,...` so the file stays self-contained. */
+  href: string;
+  /** Top-left corner and size on the sheet, in sheet millimetres. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Source pixel size, needed for the PDF image dictionary. */
+  pxW: number;
+  pxH: number;
+}
+
 /** A line that continues an existing edge past its end, as Fusion Edge Extension does. */
 export interface DrawingEdgeExtension {
   id: Id;
@@ -1184,7 +1199,7 @@ export interface DrawingViewBreakout {
 }
 
 /** Fusion display styles the 2D drawing renderer can honour. */
-export type DrawingViewDisplayStyle = 'hidden' | 'visible' | 'wireframe';
+export type DrawingViewDisplayStyle = 'hidden' | 'visible' | 'wireframe' | 'shaded' | 'shadedEdges';
 
 export interface DrawingView {
   id: Id;
@@ -1362,6 +1377,8 @@ export interface DrawingDoc {
   extensions?: DrawingEdgeExtension[];
   /** Hole tables placed on the sheet. */
   holeTables?: DrawingHoleTable[];
+  /** Raster images placed on the sheet. */
+  images?: DrawingImage[];
   /** Standard views keep their projection axes linked while dragged; missing means linked. */
   alignViews?: boolean;
   /** Orthographic projection convention: first angle (GB/ISO) or third angle (ASME). */

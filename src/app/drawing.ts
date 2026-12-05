@@ -6,7 +6,7 @@ import type { ProjectionResult } from '../kernel/protocol';
 import type { DrawingAngleLine, DrawingAnchor, DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDimensionFormat, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingSketch, DrawingView, DrawingViewBreak, DrawingViewDisplayStyle, DrawingViewKind, DrawingWeld, EdgeRef, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
-import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, calloutPreviewItems, datumPreviewItems, dimensionAngleDegrees, dimensionPreviewItems, dimensionValueLabel, drawingFontFamily, framePreviewItems, noteWidth, parseScaleLabel, projectedSize, resolveDrawingStyle, roughnessPreviewItems, scaleLabel, sheetDims, standardLayout, textPreviewItems, toPdfPages, toSvg, toleranceSuffix, viewDisplayStyle, viewHasLabel, weldPreviewItems, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
+import { SHEET_LABELS, SHEETS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, calloutPreviewItems, datumPreviewItems, dimensionAngleDegrees, dimensionPreviewItems, dimensionValueLabel, drawingFontFamily, framePreviewItems, noteWidth, parseScaleLabel, projectedSize, resolveDrawingStyle, roughnessPreviewItems, scaleLabel, sheetDims, standardLayout, textPreviewItems, toPdfPages, toSvg, toleranceSuffix, viewDisplayStyle, viewHasLabel, weldPreviewItems, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
 import { cross, dot, normalize, toWorld } from '../math/vec';
 import { THREAD_PRESETS } from '../model/features';
 import { componentInstanceCount } from '../model/assembly';
@@ -281,6 +281,8 @@ export class DrawingWorkspace {
   /** Edge Extension: the edge end picked, and the direction it should continue. */
   private extensionTool = false;
   private extensionFirst: { view: string; p: [number, number]; dir: [number, number] } | null = null;
+  /** Insert Image: a JPEG data URL waiting for its placement click. */
+  private imagePending: { href: string; pxW: number; pxH: number } | null = null;
   private centerSecond: { view: string; p: [number, number] } | null = null;
   /** Text tool: a plain note, or a leader note that first picks a projected point. */
   private textTool: 'text' | 'leader' | null = null;
@@ -384,6 +386,8 @@ export class DrawingWorkspace {
   private sheetbar!: HTMLElement;
   /** Fusion floats the Create View settings above the sheet instead of the left pane. */
   private createFloat!: HTMLElement;
+  /** Fusion Add Sheet card: format and orientation before the tab is added. */
+  private sheetFloat!: HTMLElement;
   private createKey = '';
   /** Fusion's Modify commands keep a floating dialog open until OK or Cancel. */
   private transformFloat: HTMLDivElement;
@@ -401,12 +405,15 @@ export class DrawingWorkspace {
     this.hintLayer = h('div', { class: 'drawing-hints' });
     this.createFloat = h('div', { class: 'drawing-create-float', hidden: true, role: 'dialog', 'aria-label': tr("Drawing View") });
     this.transformFloat = h('div', { class: 'drawing-transform-float', hidden: true, role: 'dialog', 'aria-label': tr("Move or Rotate") });
+    this.sheetFloat = h('div', { class: 'drawing-create-float', hidden: true, role: 'dialog', 'aria-label': tr("Add Sheet") });
     this.host = h('div', { class: 'sheet-host' }, this.paper, this.selBox, this.hintLayer);
     this.sheetbar = h('div', { class: 'drawing-sheetbar', role: 'tablist', 'aria-label': tr("Sheets") });
-    this.el = h('div', { class: 'drawing-ws', hidden: true, tabindex: '0', 'aria-label': tr("Drawing. Drag views to move them, use the wheel to zoom. Arrow keys move the selected view and Delete removes it.") }, this.host, this.createFloat, this.transformFloat,
+    this.el = h('div', { class: 'drawing-ws', hidden: true, tabindex: '0', 'aria-label': tr("Drawing. Drag views to move them, use the wheel to zoom. Arrow keys move the selected view and Delete removes it.") }, this.host, this.createFloat, this.transformFloat, this.sheetFloat,
       h('div', { class: 'drawing-empty', hidden: true }, tr("There is no solid to draw yet. Build the part in the Model tab first.")), this.sheetbar);
     this.createFloat.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.createFloat.addEventListener('wheel', (event) => event.stopPropagation());
+    this.sheetFloat.addEventListener('pointerdown', (event) => event.stopPropagation());
+    this.sheetFloat.addEventListener('wheel', (event) => event.stopPropagation());
     this.transformFloat.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.transformFloat.addEventListener('wheel', (event) => event.stopPropagation());
     this.sheetbar.addEventListener('pointerdown', (event) => event.stopPropagation());
@@ -883,13 +890,14 @@ export class DrawingWorkspace {
   }
 
   /** Adds an empty sheet after the active one and shows it. */
-  addSheet() {
-    const size: SheetSize = this.app.store.doc.units === 'IPS' ? 'Letter' : 'A3';
+  addSheet(size: SheetSize = this.app.store.doc.units === 'IPS' ? 'Letter' : 'A3', landscape = true) {
+    const root = this.app.store.doc.drawing;
+    if (!root) return;
     this.app.store.change(tr("Add sheet"), (doc) => {
-      const root = doc.drawing;
-      if (!root) return;
-      root.sheets = [...(root.sheets ?? []), {
-        sheet: size, landscape: true, scale: root.scale, views: [], title: '', drawnBy: '', notes: '',
+      const root2 = doc.drawing;
+      if (!root2) return;
+      root2.sheets = [...(root2.sheets ?? []), {
+        sheet: size, landscape, scale: root.scale, views: [], title: '', drawnBy: '', notes: '',
         frame: root.frame, company: root.company,
       }];
     });
@@ -897,6 +905,31 @@ export class DrawingWorkspace {
     void this.refresh();
     this.syncPanel();
     this.syncSheetbar();
+  }
+
+  /** Opens the Add Sheet card instead of silently adding an A3 sheet. */
+  openAddSheet() {
+    const d = this.doc;
+    if (!d) return;
+    const size = selectField<SheetSize>(tr("Sheet size"), d.sheet ?? 'A3', (Object.keys(SHEETS) as SheetSize[]).map((s) => ({ value: s, label: `${s} (${SHEETS[s][0]} × ${SHEETS[s][1]} mm)` })), () => undefined);
+    const landscape = h('input', { type: 'checkbox', 'aria-label': tr("Landscape") }) as HTMLInputElement;
+    landscape.checked = d.landscape !== false;
+    const cancel = h('button', { class: 'btn small', type: 'button' }, tr("Cancel"));
+    cancel.addEventListener('click', () => { this.sheetFloat.hidden = true; this.sheetFloat.replaceChildren(); });
+    const ok = h('button', { class: 'btn small primary', type: 'button' }, tr("OK"));
+    ok.addEventListener('click', () => {
+      const chosen = (size.querySelector('select') as HTMLSelectElement | null)?.value as SheetSize | undefined;
+      this.sheetFloat.hidden = true;
+      this.sheetFloat.replaceChildren();
+      this.addSheet(chosen ?? d.sheet ?? 'A3', landscape.checked);
+    });
+    this.sheetFloat.replaceChildren(section(tr("Add Sheet"), [
+      size,
+      h('label', { class: 'check-row' }, landscape, h('span', {}, tr("Landscape"))),
+      h('div', { class: 'hint' }, tr("The new sheet uses the current drawing scale.")),
+      h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, cancel, ok),
+    ], { icon: 'plus' }));
+    this.sheetFloat.hidden = false;
   }
 
   /** Removes an extra sheet; the first sheet cannot be removed. */
@@ -1187,7 +1220,7 @@ export class DrawingWorkspace {
       return b;
     });
     const add = h('button', { class: 'icon-btn sheet-add', type: 'button', 'aria-label': tr("Add sheet"), title: tr("Add sheet") }, icon('plus', 14));
-    add.addEventListener('click', () => this.addSheet());
+    add.addEventListener('click', () => this.openAddSheet());
     this.sheetbar.replaceChildren(...buttons, add);
   }
 
@@ -3316,6 +3349,60 @@ export class DrawingWorkspace {
     this.app.setStatus(tr("Edge extension added. Click another edge, or press Esc."));
   }
 
+  /** Fusion Insert Image: choose a picture, then click where it should sit. */
+  insertImage() {
+    const input = h('input', { type: 'file', accept: 'image/*' }) as HTMLInputElement;
+    input.style.display = 'none';
+    document.body.append(input);
+    input.addEventListener('change', () => {
+      const file = input.files?.[0];
+      input.remove();
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const max = 1600;
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const pxW = Math.max(1, Math.round(img.width * k));
+        const pxH = Math.max(1, Math.round(img.height * k));
+        const canvas = document.createElement('canvas');
+        canvas.width = pxW; canvas.height = pxH;
+        canvas.getContext('2d')!.drawImage(img, 0, 0, pxW, pxH);
+        URL.revokeObjectURL(url);
+        this.imagePending = { href: canvas.toDataURL('image/jpeg', 0.88), pxW, pxH };
+        this.el.style.cursor = 'crosshair';
+        this.app.setStatus(tr("Insert Image: click on the sheet where the picture should sit (Esc to cancel)."));
+        this.el.focus({ preventScroll: true });
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        this.app.setStatus(tr("That file is not a picture this drawing can place."), true);
+      };
+      img.src = url;
+    });
+    input.click();
+  }
+
+  private pickImagePoint(x: number, y: number) {
+    const pending = this.imagePending;
+    const d = this.doc;
+    if (!pending || !d) return;
+    const w = Math.min(80, this.sheetW / 3);
+    const h = w * pending.pxH / pending.pxW;
+    const px = Math.max(5, Math.min(this.sheetW - w - 5, x - w / 2));
+    const py = Math.max(5, Math.min(this.sheetH - h - 5, y - h / 2));
+    const existing = d.images ?? [];
+    let n = existing.length + 1;
+    const used = new Set(existing.map((q) => q.id));
+    while (used.has(`img${n}`)) n++;
+    this.update((doc) => {
+      doc.images = [...(doc.images ?? []), { id: `img${n}`, href: pending.href, x: px, y: py, w, h, pxW: pending.pxW, pxH: pending.pxH }];
+    }, tr("Insert image"));
+    this.imagePending = null;
+    this.el.style.cursor = '';
+    this.app.setStatus(tr("Image placed on the sheet."));
+  }
+
   private pickCenterPoint(x: number, y: number) {
     const d = this.doc;
     const id = d ? this.viewAt(x, y) : null;
@@ -3709,6 +3796,12 @@ export class DrawingWorkspace {
       if (this.centerActive && e.button === 0) {
         this.el.setPointerCapture(e.pointerId);
         this.pickCenterPoint(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
+      if (this.imagePending && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickImagePoint(x, y);
         this.el.focus({ preventScroll: true });
         return;
       }
@@ -4218,6 +4311,19 @@ export class DrawingWorkspace {
       if (e.key === 'Escape' && this.centerActive) {
         e.preventDefault();
         this.toggleCenterTool(this.centerTool!);
+        return;
+      }
+      if (e.key === 'Escape' && !this.sheetFloat.hidden) {
+        e.preventDefault();
+        this.sheetFloat.hidden = true;
+        this.sheetFloat.replaceChildren();
+        return;
+      }
+      if (e.key === 'Escape' && this.imagePending) {
+        e.preventDefault();
+        this.imagePending = null;
+        this.el.style.cursor = '';
+        this.app.setStatus(this.defaultDrawingStatus());
         return;
       }
       if (e.key === 'Escape' && this.extensionTool) {
@@ -4835,6 +4941,8 @@ export class DrawingWorkspace {
       { value: 'hidden', label: tr("Visible with hidden edges") },
       { value: 'visible', label: tr("Visible") },
       { value: 'wireframe', label: tr("Wireframe") },
+      { value: 'shaded', label: tr("Shaded") },
+      { value: 'shadedEdges', label: tr("Shaded with edges") },
     ], (v) => this.setPlacementStyle(v));
     // Fusion shows a strip of orientation thumbnails in the panel, so the
     // orientation is chosen with one click before the view is placed.
@@ -6844,6 +6952,8 @@ export class DrawingPanel extends PropertyPanel {
       { value: 'hidden', label: tr("Visible with hidden edges") },
       { value: 'visible', label: tr("Visible") },
       { value: 'wireframe', label: tr("Wireframe") },
+      { value: 'shaded', label: tr("Shaded") },
+      { value: 'shadedEdges', label: tr("Shaded with edges") },
     ], (value) => ws.updateFromPanel((d) => {
       const x = d.views.find((q) => q.id === v.id);
       if (x) { x.displayStyle = value; x.hidden = value === 'hidden'; }

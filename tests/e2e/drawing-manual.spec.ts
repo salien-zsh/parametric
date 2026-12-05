@@ -199,6 +199,26 @@ test('edge extension carries a projected edge on, and a hole table lists the vie
   expect(errors).toEqual([]);
 });
 
+test('an image can be placed on the sheet and stays in the SVG', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /Mounting Bracket/ }).click();
+  await waitForFeature(page, 'Fillet1');
+  await page.evaluate(() => (window as unknown as W).__parametric.openDrawing());
+  await createStandardViews(page);
+  await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    a.drawing.imagePending = { href: 'data:image/jpeg;base64,AAAA', pxW: 8, pxH: 4 };
+  });
+  const paper = await page.locator('.paper').boundingBox();
+  await page.mouse.click(paper!.x + paper!.width * 0.7, paper!.y + paper!.height * 0.4);
+  await expect.poll(() => page.evaluate(() => ((window as unknown as W).__parametric.store.doc.drawing.images ?? []).length)).toBe(1);
+  await expect(page.locator('.paper svg image')).toHaveCount(1);
+  const image = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.images[0]);
+  expect(image.w).toBeGreaterThan(10);
+  expect(image.h).toBeCloseTo(image.w / 2, 0);
+  expect(errors).toEqual([]);
+});
+
 test('jogged radial, arc length and ordinate dimensions place from clicks', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();

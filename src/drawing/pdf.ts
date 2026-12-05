@@ -165,11 +165,21 @@ export interface StrokeStyle {
   gray?: number;
   /** Fills the shape white before stroking it (breakout masks). */
   fill?: boolean;
+  /** Fills the shape in this gray tone (0 black – 1 white) before stroking it. */
+  fillGray?: number;
+}
+
+export interface PdfImage {
+  name: string;
+  hex: string;
+  pxW: number;
+  pxH: number;
 }
 
 /** A single-page vector PDF. */
 export class PdfPage {
   private ops: string[] = [];
+  private images: PdfImage[] = [];
 
   constructor(readonly widthMm: number, readonly heightMm: number) {}
 
@@ -184,7 +194,6 @@ export class PdfPage {
   path(d: string, tx: number, ty: number, s: number, style: StrokeStyle, xf?: { angle: number; cx: number; cy: number }) {
     const segs = parseSvgPath(d);
     if (!segs.length) return;
-    this.style(style);
     const turn = (x: number, y: number): [number, number] => {
       if (!xf || !xf.angle) return [x, y];
       const r = (xf.angle * Math.PI) / 180;
@@ -192,12 +201,27 @@ export class PdfPage {
       return [xf.cx + dx * Math.cos(r) - dy * Math.sin(r), xf.cy + dx * Math.sin(r) + dy * Math.cos(r)];
     };
     const X = (v: number) => this.x(turn(v * s + tx, v * s + ty)[0]), Y = (v: number) => this.y(turn(v * s + tx, v * s + ty)[1]);
-    for (const g of segs) {
-      if (g.op === 'M') this.ops.push(`${X(g.p[0])} ${Y(g.p[1])} m`);
-      else if (g.op === 'L') this.ops.push(`${X(g.p[0])} ${Y(g.p[1])} l`);
-      else if (g.op === 'C') this.ops.push(`${X(g.c1[0])} ${Y(g.c1[1])} ${X(g.c2[0])} ${Y(g.c2[1])} ${X(g.p[0])} ${Y(g.p[1])} c`);
-      else this.ops.push('h');
+    const emit = () => {
+      for (const g of segs) {
+        if (g.op === 'M') this.ops.push(`${X(g.p[0])} ${Y(g.p[1])} m`);
+        else if (g.op === 'L') this.ops.push(`${X(g.p[0])} ${Y(g.p[1])} l`);
+        else if (g.op === 'C') this.ops.push(`${X(g.c1[0])} ${Y(g.c1[1])} ${X(g.c2[0])} ${Y(g.c2[1])} ${X(g.p[0])} ${Y(g.p[1])} c`);
+        else this.ops.push('h');
+      }
+    };
+    if (style.fillGray != null) {
+      this.ops.push(`${style.fillGray.toFixed(3)} g`);
+      emit();
+      this.ops.push('f*', '0 g');
+      if (style.width > 0) {
+        this.style(style);
+        emit();
+        this.ops.push('S');
+      }
+      return;
     }
+    this.style(style);
+    emit();
     this.ops.push('S');
   }
 
@@ -243,7 +267,24 @@ export class PdfPage {
     } else this.ops.push('0 g', 'BT', `${font} ${size.toFixed(2)} Tf`, `${this.x(x + dx)} ${this.y(y)} Td`, `(${esc}) Tj`, 'ET');
   }
 
-  /** The page's content stream, for a multi-page document. */
+  /** Places a JPEG data URL as an image XObject; ASCIIHex keeps the PDF text-only. */
+  image(href: string, x: number, y: number, w: number, h: number, pxW: number, pxH: number) {
+    const comma = href.indexOf(',');
+    if (comma < 0) return;
+    const bin = atob(href.slice(comma + 1));
+    let hex = '';
+    for (let i = 0; i < bin.length; i++) hex += bin.charCodeAt(i).toString(16).padStart(2, '0');
+    const name = `Im${this.images.length + 1}`;
+    this.images.push({ name, hex: hex.toUpperCase(), pxW, pxH });
+    this.ops.push('q', `${(w * PT).toFixed(3)} 0 0 ${(h * PT).toFixed(3)} ${this.x(x)} ${this.y(y + h)} cm`, `/${name} Do`, 'Q');
+  }
+
+  /** Images placed on this page, for the page resource dictionary. */
+  imageList(): PdfImage[] {
+    return this.images;
+  }
+
+
   content(): string {
     return this.ops.join('\n');
   }
@@ -251,14 +292,20 @@ export class PdfPage {
   /** Serialises the document. */
   build(title = tr("Drawing")): Uint8Array {
     const content = this.ops.join('\n');
+    const xo = this.images.length
+      ? ` /XObject << ${this.images.map((im, i) => `/${im.name} ${8 + i} 0 R`).join(' ')} >>`
+      : '';
     const objs: string[] = [];
     objs.push('<< /Type /Catalog /Pages 2 0 R >>');
     objs.push('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
-    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${(this.widthMm * PT).toFixed(2)} ${(this.heightMm * PT).toFixed(2)}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>`);
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${(this.widthMm * PT).toFixed(2)} ${(this.heightMm * PT).toFixed(2)}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >>${xo} >> /Contents 6 0 R >>`);
     objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
     objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
     objs.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
     objs.push(`<< /Title ${pdfTextString(title)} /Producer (Parametric) >>`);
+    for (const im of this.images) {
+      objs.push(`<< /Type /XObject /Subtype /Image /Width ${im.pxW} /Height ${im.pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${im.hex.length + 1} >>\nstream\n${im.hex}>\nendstream`);
+    }
     let out = '%PDF-1.4\n';
     const offsets: number[] = [];
     objs.forEach((o, i) => {
@@ -268,7 +315,7 @@ export class PdfPage {
     const xref = out.length;
     out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
     for (const off of offsets) out += `${String(off).padStart(10, '0')} 00000 n \n`;
-    out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info ${objs.length} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info 7 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
     return new TextEncoder().encode(out);
   }
 }
@@ -279,6 +326,8 @@ export function buildPdf(pages: { widthMm: number; heightMm: number; draw: (page
   // Object layout: 1 catalog, 2 pages, 3/4 fonts, then two objects per page.
   const kids: string[] = [];
   const pageObjs: string[] = [];
+  const allImages: PdfImage[] = [];
+  const imageBase = 5 + pages.length * 2 + 1;
   pages.forEach((spec, i) => {
     const pageObj = 5 + i * 2;
     const contentObj = pageObj + 1;
@@ -286,7 +335,11 @@ export function buildPdf(pages: { widthMm: number; heightMm: number; draw: (page
     const page = new PdfPage(spec.widthMm, spec.heightMm);
     spec.draw(page);
     const content = page.content();
-    pageObjs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${(spec.widthMm * PT).toFixed(2)} ${(spec.heightMm * PT).toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObj} 0 R >>`);
+    const images = page.imageList();
+    const refs = images.map((im, j) => `/${im.name} ${imageBase + allImages.length + j} 0 R`).join(' ');
+    allImages.push(...images);
+    const xo = images.length ? ` /XObject << ${refs} >>` : '';
+    pageObjs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${(spec.widthMm * PT).toFixed(2)} ${(spec.heightMm * PT).toFixed(2)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${xo} >> /Contents ${contentObj} 0 R >>`);
     pageObjs.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
   });
   const infoObj = 5 + pages.length * 2;
@@ -297,6 +350,7 @@ export function buildPdf(pages: { widthMm: number; heightMm: number; draw: (page
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
     ...pageObjs,
     `<< /Title ${pdfTextString(title)} /Producer (Parametric) >>`,
+    ...allImages.map((im) => `<< /Type /XObject /Subtype /Image /Width ${im.pxW} /Height ${im.pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${im.hex.length + 1} >>\nstream\n${im.hex}>\nendstream`),
   ];
   let out = '%PDF-1.4\n';
   const offsets: number[] = [];

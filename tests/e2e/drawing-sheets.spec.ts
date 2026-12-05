@@ -13,6 +13,8 @@ test('drawings have several sheets and export one PDF page each', async ({ page 
 
   // A second sheet starts empty and becomes the active one.
   await page.getByRole('button', { name: 'Add sheet' }).click();
+  await expect(page.getByRole('dialog', { name: 'Add Sheet' })).toBeVisible();
+  await page.getByRole('button', { name: 'OK', exact: true }).click();
   const sheetTabs = page.locator('.drawing-sheetbar');
   await expect(sheetTabs.getByRole('tab', { name: 'Sheet 2', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.paper g[data-view]')).toHaveCount(0);

@@ -3073,5 +3073,12 @@
   "Title Block Properties": "标题栏属性",
   "Sheet Format Properties": "图纸格式属性",
   "Sheet Properties": "图纸属性",
+  "Shaded with edges": "带边着色",
+  "Insert Image": "插入图像",
+  "Add Sheet": "添加图纸",
+  "The new sheet uses the current drawing scale.": "新图纸使用当前工程图比例。",
+  "Insert Image: click on the sheet where the picture should sit (Esc to cancel).": "插入图像：在图纸上点击图片的位置（Esc 取消）。",
+  "Image placed on the sheet.": "图片已放到图纸上。",
+  "That file is not a picture this drawing can place.": "该文件不是此工程图可以放置的图片。",
   "Browser": "浏览器"
 }
