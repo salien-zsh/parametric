@@ -376,7 +376,7 @@ export class App {
         h('button', { class: 'icon-btn ok', type: 'button', 'aria-label': tr("OK"), title: tr("OK (Enter)"), onclick: () => void this.closePanel(true) }, icon('check', 16), h('span', {}, tr("OK"))),
       );
     } else {
-      actions.append(h('button', { class: 'btn small', type: 'button', onclick: () => (p.onCloseClick ? p.onCloseClick() : void this.closePanel(false)) }, p.closeLabel));
+      if (p.showClose) actions.append(h('button', { class: 'btn small', type: 'button', onclick: () => (p.onCloseClick ? p.onCloseClick() : void this.closePanel(false)) }, p.closeLabel));
     }
     const wrap = h('div', { class: 'pm' }, head, actions, p.mount());
     if (p.helpText) wrap.append(h('div', { class: 'pm-msg', style: { margin: '10px' } }, p.helpText));
@@ -385,7 +385,7 @@ export class App {
 
   private buildRibbonTabs() {
     for (const t of this.hooks.ribbonTabs) {
-      const b = h('button', { role: 'tab', type: 'button', 'aria-selected': String(t.id === this.ribbonTab), 'data-tab': t.id }, t.label);
+      const b = h('button', { role: 'tab', type: 'button', 'aria-selected': String(t.id === this.ribbonTab), 'data-tab': t.id, ...(t.id === 'drawing' ? { 'aria-label': tr("Draw") } : {}) }, t.label);
       b.addEventListener('click', () => this.setRibbonTab(t.id));
       this.shell.cmTabs.append(b);
     }
@@ -398,16 +398,16 @@ export class App {
     // Assembly commands live on their own tab, as in Fusion.
     if (id === 'assembly' && !this.isAssembly) id = 'features';
     if (id === 'features' && this.isAssembly) id = 'assembly';
-    // Older code and files called the drawing's first tab simply "drawing".
-    if (id === 'drawing' || id === 'drawing-layout') id = 'drawing-create';
+    // The drawing workspace is one contextual tab named Drawing.
+    if (id === 'drawing-create' || id === 'drawing-layout') id = 'drawing';
     this.ribbonTab = id;
     this.viewCube?.sync();
     for (const b of this.shell.cmTabs.querySelectorAll<HTMLElement>('[role="tab"]')) {
       b.setAttribute('aria-selected', String(b.dataset.tab === id));
-      // The drawing has four contextual tabs; model tabs are hidden while it is open.
+      // Drawing has one contextual tab; model tabs are hidden while it is open.
       // The assembly tab only shows for assemblies.
-      const drawing = id.startsWith('drawing-');
-      const drawingTab = b.dataset.tab?.startsWith('drawing-') ?? false;
+      const drawing = id === 'drawing' || id.startsWith('drawing-');
+      const drawingTab = b.dataset.tab === 'drawing' || (b.dataset.tab?.startsWith('drawing-') ?? false);
       b.hidden = drawingTab !== drawing
         || (b.dataset.tab === 'assembly' && !this.isAssembly)
         || (b.dataset.tab === 'sheetmetal' && this.isAssembly);
@@ -534,6 +534,13 @@ export class App {
   toggleTaskPane: (id: string) => void = () => {};
   /** The open task pane panel, if any. */
   taskPaneOpen: () => string | null = () => null;
+  /** Shows the selected drawing object's properties on the right, as Fusion does. */
+  showDrawingTaskPane: (panel: DrawingPanel, force?: boolean) => void = () => {};
+  hideDrawingTaskPane: () => void = () => {};
+  /** Picking a drawing object brings its properties to the right palette. */
+  showDrawingProperties() {
+    if (this.drawingPanel) this.showDrawingTaskPane(this.drawingPanel, true);
+  }
 
   openViewMenu() {
     const m = this.viewport.mouse;
@@ -1698,6 +1705,8 @@ export class App {
   /** Incremented after every rebuild (drawings re-project when it changes). */
   buildVersion = 0;
   drawing!: DrawingWorkspace;
+  /** The drawing browser/properties panel currently mounted. */
+  drawingPanel: DrawingPanel | null = null;
 
   get inDrawing(): boolean {
     return !!this.drawing?.active;
@@ -1709,8 +1718,8 @@ export class App {
     this.selection.clear();
     this.drawing.open();
     this.syncSheetTabs();
-    this.setRibbonTab('drawing-create');
-    this.showDrawingPanel();
+    this.setRibbonTab('drawing');
+    this.showDrawingPanel(true);
     const blank = (this.drawing.doc?.views.length ?? 0) === 0;
     this.setStatus(blank
       ? tr("Blank sheet. Pick an orientation in Model Views, then click where the view belongs.")
@@ -1721,6 +1730,9 @@ export class App {
   closeDrawing() {
     if (!this.drawing.active) return;
     this.drawing.close();
+    this.drawingPanel = null;
+    this.shell.lpTabs.hidden = false;
+    this.hideDrawingTaskPane();
     this.syncSheetTabs();
     this.setRibbonTab(this.isAssembly ? 'assembly' : 'features');
     this.showLeft('tree');
@@ -1728,10 +1740,13 @@ export class App {
     this.commands.changed();
   }
 
-  private showDrawingPanel() {
+  private showDrawingPanel(forceProperties = false) {
     this.leftTab = 'pm';
+    this.shell.lpTabs.hidden = true;
     selectTabs(this.shell.lpTabs, (b) => b.dataset.tab === 'pm');
-    this.shell.lpBody.replaceChildren(this.panelElement(new DrawingPanel(this, this.drawing)));
+    this.drawingPanel = new DrawingPanel(this, this.drawing);
+    this.shell.lpBody.replaceChildren(this.panelElement(this.drawingPanel));
+    this.showDrawingTaskPane(this.drawingPanel, forceProperties);
   }
 
   private sheetTabs!: HTMLElement;

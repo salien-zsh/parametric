@@ -207,7 +207,7 @@ export function renderRibbon(target: HTMLElement, tab: RibbonTab, cmds: CommandR
   target.textContent = '';
   // Fusion's Drawing tab is icon-first: compact buttons named by tooltips, with
   // the group caption underneath. Model tabs keep the wider CommandManager cards.
-  target.classList.toggle('fusion-ribbon', tab.id.startsWith('drawing-'));
+  target.classList.toggle('fusion-ribbon', tab.id === 'drawing' || tab.id.startsWith('drawing-'));
   tab.groups.forEach((group, i) => {
     const name = tab.labels?.[i];
     // Fusion-style groups: the tools sit above a caption naming the group.

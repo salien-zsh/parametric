@@ -343,7 +343,7 @@ a.icon-btn { text-decoration: none; }
 /* Fusion's drawing ribbon: compact icon buttons, group names underneath. */
 .cm-tools.fusion-ribbon { min-height: 58px; padding: 4px 6px 1px; }
 .cm-tools.fusion-ribbon .tool {
-  min-width: 32px; max-width: 36px; height: 34px; padding: 3px; justify-content: center; gap: 0;
+  min-width: 30px; max-width: 34px; height: 32px; padding: 2px; justify-content: center; gap: 0;
 }
 .cm-tools.fusion-ribbon .tool .lbl {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
@@ -734,6 +734,14 @@ a.icon-btn { text-decoration: none; }
 .tp-strip [role='tab']:hover { background: var(--hover); }
 .tp-strip .spacer { flex: 1; }
 .tp-panel { width: 280px; overflow: auto; order: 1; display: flex; flex-direction: column; }
+/* Fusion's SHEET PROPERTIES palette is a little wider than the other panes. */
+.tp-panel.drawing-props { width: 310px; }
+.tp-panel.drawing-props .tp-body { gap: 4px; }
+/* The selected view's controls fill this palette; keep the Fusion-neutral
+   surface instead of tinting the whole property body. */
+.tp-panel.drawing-props .rel-btn.on { background: transparent; border-color: transparent; }
+.tp-panel.drawing-props .pm-section.headless > .sec-head { display: none; }
+.tp-panel.drawing-props .pm-section.headless > .sec-body { padding-top: 8px; }
 .tp-panel .tp-head { display: flex; align-items: center; gap: 2px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--border); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
 .tp-panel .tp-head .grow { flex: 1; }
 .tp-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }

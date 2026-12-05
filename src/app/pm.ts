@@ -83,6 +83,8 @@ export abstract class PropertyPanel {
   helpText = '';
   /** Label and action of the single button shown when confirm is false. */
   closeLabel = tr("Close");
+  /** A browser-style panel can leave the close action to the workspace tabs. */
+  showClose = true;
   onCloseClick: (() => void) | null = null;
 
   abstract render(): HTMLElement[];

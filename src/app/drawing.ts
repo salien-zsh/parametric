@@ -3713,6 +3713,7 @@ export class DrawingWorkspace {
     this.browserFocus = `view:${id}`;
     this.drawSelection();
     this.syncPanel();
+    this.app.showDrawingProperties();
     this.el.focus({ preventScroll: true });
     this.app.syncCommands();
   }
@@ -5096,9 +5097,10 @@ const bomReserve = (rows: number) => rows ? 8 + Math.min(rows, 10) * 4 : 0;
 
 /** PropertyManager for the drawing: sheet, scale, views and title block. */
 export class DrawingPanel extends PropertyPanel {
-  title = tr("Drawing");
+  title = tr("Browser");
   icon = 'file';
   confirm = false;
+  showClose = false;
 
   private get focus() { return this.ws.browserFocus; }
   private set focus(value: string) { this.ws.browserFocus = value; }
@@ -5116,7 +5118,30 @@ export class DrawingPanel extends PropertyPanel {
   render(): HTMLElement[] {
     const d = this.ws.doc;
     if (!d) return [];
-    return [this.browser(d), this.pagesSection(), ...this.focusProperties(d)];
+    // The browser stays on the left; the selected object's properties sit in
+    // the right task pane, as in Fusion's drawing workspace.
+    return [this.browser(d), this.pagesSection()];
+  }
+
+  /** The properties palette heading, named for the object picked. */
+  propertiesTitle(): string {
+    const ws = this.ws;
+    if (ws.selectedText || ws.selectedRevision || ws.selectedWeld || ws.selectedStandardDim || ws.selectedDimension || ws.selectedRoughness || ws.selectedDatum || ws.selectedFrame) return tr("Annotation Properties");
+    if (this.focus.startsWith('view:')) return tr("View Properties");
+    if (this.focus === 'title') return tr("Title Block Properties");
+    if (this.focus === 'style') return tr("Sheet Format Properties");
+    return tr("Sheet Properties");
+  }
+
+  /** Fusion's right-side properties palette for the selected drawing object. */
+  renderProperties(): HTMLElement[] {
+    const d = this.ws.doc;
+    if (!d) return [];
+    const out = this.focusProperties(d);
+    // The palette heading already names the object, so a lone section's own
+    // heading would repeat it; several sections keep theirs as group names.
+    if (out.length === 1 && out[0].classList.contains('pm-section')) out[0].classList.add('headless');
+    return out;
   }
 
   /** Fusion-style drawing browser: a sheet owns its views, annotations and resources. */
@@ -5144,8 +5169,9 @@ export class DrawingPanel extends PropertyPanel {
         ...(depth ? { style: { paddingLeft: `${8 + depth * 14}px`, flex: '1', minWidth: '0' } } : trailing ? { style: { flex: '1', minWidth: '0' } } : {}),
       }, icon(iconName, 14), h('span', { class: 'grow' }, label), sub ? h('span', { class: 'browser-sub' }, sub) : null);
       b.addEventListener('click', () => {
-        if (onPick) { onPick(); return; }
+        if (onPick) { onPick(); this.app.showDrawingTaskPane(this, true); return; }
         this.focus = target;
+        this.app.showDrawingTaskPane(this, true);
         if (target.startsWith('view:')) {
           ws.select(target.slice(5));
           // The view may already be selected (a newly added view is); the tree still

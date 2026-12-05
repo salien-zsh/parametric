@@ -8,8 +8,11 @@ test('a drawing opens blank and views are added one by one from the model browse
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-
-  // Nothing is projected until the user asks for it.
+  // Fusion's drawing workspace has one contextual ribbon tab, and the left
+  // pane is just the browser: properties live on the right.
+  await expect(page.getByRole('tab', { name: 'Draw', exact: true })).toBeVisible();
+  await expect(page.locator('.lp-tabs')).toBeHidden();
+  await expect(page.locator('.tp-panel')).toContainText('Sheet Properties');
   await expect(page.locator('.paper g[data-view]')).toHaveCount(0);
   await expect(page.locator('.browser-empty')).toContainText('No views yet');
   await clickDrawingNode(page, 'Model Views');
@@ -43,6 +46,7 @@ test('a drawing opens blank and views are added one by one from the model browse
   // Selecting a view in the tree opens only its own settings.
   await clickDrawingNode(page, /View 1: Front/);
   await expect(page.getByLabel('Display style in Front view')).toHaveValue('visible');
+  await expect(page.locator('.tp-panel')).toContainText('View Properties');
 
   // Fusion Rotate keeps a floating dialog open; Cancel rolls the preview back.
   await page.locator('[data-cmd="drawing:rotate"]').click();
@@ -87,7 +91,7 @@ test('a drawing opens blank and views are added one by one from the model browse
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.views[0].rotation)).toBeUndefined();
 
   // Breakout View cuts a dragged region into the view and masks its front face.
-  await page.locator('.lp-body').getByRole('button', { name: 'Breakout view', exact: true }).click();
+  await page.locator('.tp-panel').getByRole('button', { name: 'Breakout view', exact: true }).click();
   await page.mouse.move(paper.x + paper.width * 0.43, paper.y + paper.height * 0.5);
   await page.mouse.down();
   await page.mouse.move(paper.x + paper.width * 0.47, paper.y + paper.height * 0.57, { steps: 5 });

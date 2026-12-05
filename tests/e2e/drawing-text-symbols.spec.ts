@@ -8,7 +8,6 @@ async function openDrawing(page: import('@playwright/test').Page) {
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await page.getByRole('tab', { name: 'Annotate', exact: true }).click();
   return errors;
 }
 
@@ -133,7 +132,6 @@ test('annotations can be nudged and copied from Modify', async ({ page }) => {
     return { x: Math.round(note.x), y: Math.round(note.y) };
   })).toEqual({ x: 50, y: 56 });
 
-  await page.getByRole('tab', { name: 'Create', exact: true }).click();
   await page.locator('.cm-tools').getByRole('button', { name: 'Copy', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.texts?.length ?? 0)).toBe(2);
   const copied = await page.evaluate(() => {

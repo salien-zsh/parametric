@@ -819,8 +819,8 @@ export const RIBBON: RibbonTab[] = [
     labels: [tr("Inspect"), tr("Manage"), tr("Library")],
   },
   {
-    // Fusion's Drawing tab keeps view creation in Create and view edits in Modify.
-    id: 'drawing-create', label: tr("Create"),
+    // Fusion's Drawing workspace is one tab with nine panels, in this order.
+    id: 'drawing', label: tr("Drawing"),
     groups: [
       [
         { cmd: 'drawing:base', menu: ['drawing:add:front', 'drawing:add:top', 'drawing:add:right', 'drawing:add:left', 'drawing:add:bottom', 'drawing:add:back', 'drawing:add:isometric'] },
@@ -830,36 +830,11 @@ export const RIBBON: RibbonTab[] = [
         { cmd: 'drawing:add:auxiliary' },
         { cmd: 'drawing:add:break' },
         { cmd: 'drawing:breakout' },
-      ],
-      [
         { cmd: 'drawing:sketch', menu: ['drawing:sketch:line', 'drawing:sketch:rectangle', 'drawing:sketch:circle'] },
-        { cmd: 'drawing:sketch:finish' },
-      ],
-      [{ cmd: 'drawing:rotate' }, { cmd: 'drawing:move' }, { cmd: 'drawing:copy' }, { cmd: 'drawing:delete' }, { cmd: 'drawing:align' }],
-      [{ cmd: 'drawing:arrange' }, { cmd: 'zoomFit' }],
-    ],
-    labels: [tr("View"), tr("Sketch"), tr("Modify"), tr("Arrange")],
-  },
-  {
-    id: 'drawing-annotate', label: tr("Annotate"),
-    groups: [
-      [
-        { cmd: 'drawing:dimension' },
-        { stack: [{ cmd: 'drawing:hdimension' }, { cmd: 'drawing:vdimension' }] },
-        { stack: [{ cmd: 'drawing:diameter' }, { cmd: 'drawing:radius' }] },
-        { stack: [{ cmd: 'drawing:chain' }, { cmd: 'drawing:baseline' }] },
-        { cmd: 'drawing:tidy' },
       ],
       [
-        { cmd: 'drawing:text' },
-        { cmd: 'drawing:leadertext' },
-      ],
-      [
-        { cmd: 'drawing:roughness' },
-        { stack: [{ cmd: 'drawing:datum' }, { cmd: 'drawing:frame' }] },
-        { cmd: 'drawing:weld' },
-        { cmd: 'drawing:callout' },
-        { cmd: 'drawing:revision' },
+        { cmd: 'drawing:move' }, { cmd: 'drawing:rotate' }, { cmd: 'drawing:delete' },
+        { cmd: 'drawing:copy' }, { cmd: 'drawing:align' },
       ],
       [
         { cmd: 'drawing:centerline' },
@@ -867,24 +842,26 @@ export const RIBBON: RibbonTab[] = [
         { cmd: 'drawing:centermark' },
         { cmd: 'drawing:centers' },
       ],
+      [
+        { cmd: 'drawing:dimension' },
+        { stack: [{ cmd: 'drawing:hdimension' }, { cmd: 'drawing:vdimension' }] },
+        { stack: [{ cmd: 'drawing:diameter' }, { cmd: 'drawing:radius' }] },
+        { stack: [{ cmd: 'drawing:chain' }, { cmd: 'drawing:baseline' }] },
+        { cmd: 'drawing:tidy' },
+      ],
+      [{ cmd: 'drawing:text' }, { cmd: 'drawing:leadertext' }],
+      [
+        { cmd: 'drawing:roughness' },
+        { stack: [{ cmd: 'drawing:datum' }, { cmd: 'drawing:frame' }] },
+        { cmd: 'drawing:weld' },
+        { cmd: 'drawing:callout' },
+        { cmd: 'drawing:revision' },
+      ],
+      [{ cmd: 'drawing:titleblock' }],
+      [{ cmd: 'drawing:balloons' }, { cmd: 'drawing:bom' }, { cmd: 'drawing:revisions' }],
+      [{ cmd: 'drawing:pdf' }, { cmd: 'drawing:svg' }, { cmd: 'drawing:dxf' }, { cmd: 'backToModel' }],
     ],
-    labels: [tr("Dimensions"), tr("Text"), tr("Symbols"), tr("Centres")],
-  },
-  {
-    id: 'drawing-tables', label: tr("Tables"),
-    groups: [
-      [{ cmd: 'drawing:balloons' }, { cmd: 'drawing:bom' }],
-      [{ cmd: 'drawing:revisions' }, { cmd: 'drawing:titleblock' }],
-    ],
-    labels: [tr("Tables"), tr("Sheet")],
-  },
-  {
-    id: 'drawing-export', label: tr("Export"),
-    groups: [
-      [{ cmd: 'drawing:pdf' }, { cmd: 'drawing:svg' }, { cmd: 'drawing:dxf' }],
-      [{ cmd: 'backToModel' }],
-    ],
-    labels: [tr("Export"), tr("Exit")],
+    labels: [tr("Create"), tr("Modify"), tr("Geometry"), tr("Dimensions"), tr("Text"), tr("Symbols"), tr("Insert"), tr("Tables"), tr("Export")],
   },
   {
     id: 'view', label: tr("View"),

@@ -14,27 +14,69 @@ import { tr } from '../i18n';
 
 const SWATCHES = ['#b8c4d2', '#d0d3d8', '#8e9aa8', '#5d6b7c', '#3a4452', '#c9b28b', '#d48a4e', '#c45a4a', '#c9a33d', '#6aa36a', '#4f8fc0', '#7a6bc2'];
 
-type PaneId = 'assistant' | 'files' | 'appearance' | 'help';
+type PaneId = 'assistant' | 'files' | 'appearance' | 'help' | 'drawing';
 
 export class TaskPane {
   private current: PaneId | null = null;
+  /** The pane to restore when the drawing closes. */
+  private previousPane: PaneId | null = null;
+  private drawingTab: HTMLButtonElement;
 
   constructor(private app: App, private files: FileOps, private assistant: AssistantPanel) {
     const s = app.shell;
-    const tabs: [PaneId, string, string][] = [['assistant', 'assistant', tr("Assistant")], ['files', 'files', tr("Parts")], ['appearance', 'appearance', tr("Appearance")], ['help', 'help', tr("Getting started")]];
+    const tabs: [PaneId, string, string][] = [['assistant', 'assistant', tr("Assistant")], ['drawing', 'settings', tr("Properties")], ['files', 'files', tr("Parts")], ['appearance', 'appearance', tr("Appearance")], ['help', 'help', tr("Getting started")]];
     for (const [id, ic, label] of tabs) {
       const b = h('button', { role: 'tab', type: 'button', 'aria-selected': 'false', 'aria-label': label, 'data-pane': id }, icon(ic, 18));
       attachTooltip(b, label);
       b.addEventListener('click', () => this.toggle(id));
       s.tpStrip.append(b);
     }
+    this.drawingTab = s.tpStrip.querySelector<HTMLButtonElement>('[data-pane="drawing"]')!;
+    this.drawingTab.hidden = true;
     // Opening a pane can move focus into it, so the arrow keys only move focus.
     tabKeys(s.tpStrip, { vertical: true, activate: false });
     app.openTaskPane = (id) => this.open(id as PaneId);
     app.toggleTaskPane = (id) => this.toggle(id as PaneId);
     app.taskPaneOpen = () => this.current;
+    app.showDrawingTaskPane = (_panel, force) => this.showDrawing(force);
+    app.hideDrawingTaskPane = () => this.hideDrawing();
     onPartsChanged(() => this.refreshFiles());
   }
+
+  /** Opens the right-side properties palette while a drawing is active. */
+  private showDrawing(force = false) {
+    this.drawingTab.hidden = false;
+    if (this.current === 'drawing') {
+      this.renderDrawingBody();
+      return;
+    }
+    // The palette opens with the drawing; after that the user's chosen pane
+    // stays put until they pick a drawing object.
+    if (!force && this.current !== null) return;
+    this.previousPane = this.current;
+    this.open('drawing', false);
+  }
+
+  private hideDrawing() {
+    this.drawingTab.hidden = true;
+    if (this.current !== 'drawing') return;
+    this.current = null;
+    this.app.shell.tpPanel.hidden = true;
+    this.sync();
+    this.app.viewport.resize();
+    if (this.previousPane) this.open(this.previousPane, false);
+    this.previousPane = null;
+  }
+
+  private renderDrawingBody() {
+    const panel = this.app.drawingPanel;
+    const old = this.app.shell.tpPanel.querySelector<HTMLElement>('.tp-body');
+    if (!panel || !old) return;
+    const head = this.app.shell.tpPanel.querySelector<HTMLElement>('.tp-head .grow');
+    if (head) head.textContent = panel.propertiesTitle();
+    old.replaceChildren(...panel.renderProperties());
+  }
+
 
   /** Lists the parts again after a save, rename or delete while Parts is open. */
   private refreshFiles() {
@@ -64,6 +106,7 @@ export class TaskPane {
     this.current = null;
     this.app.shell.tpPanel.hidden = true;
     this.app.shell.tpPanel.classList.remove('wide');
+    this.app.shell.tpPanel.classList.remove('drawing-props');
     this.sync();
     this.app.viewport.resize();
     tab?.focus();
@@ -73,11 +116,13 @@ export class TaskPane {
     this.current = id;
     const p = this.app.shell.tpPanel;
     p.hidden = false;
-    const title = id === 'assistant' ? tr("Assistant") : id === 'files' ? tr("Parts") : id === 'appearance' ? tr("Appearance") : tr("Getting Started");
+    const dpanel = id === 'drawing' ? this.app.drawingPanel : null;
+    const title = id === 'assistant' ? tr("Assistant") : id === 'drawing' ? (dpanel?.propertiesTitle() ?? tr("Drawing Properties")) : id === 'files' ? tr("Parts") : id === 'appearance' ? tr("Appearance") : tr("Getting Started");
     const close = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Close task pane") }, icon('close', 16));
     close.addEventListener('click', () => this.close());
     const head = h('div', { class: 'tp-head' }, h('span', { class: 'grow', role: 'heading', 'aria-level': '2' }, title), ...(id === 'assistant' ? this.assistant.headActions : []), close);
     p.classList.toggle('wide', id === 'assistant');
+    p.classList.toggle('drawing-props', id === 'drawing');
     if (id === 'assistant') {
       p.replaceChildren(head, this.assistant.el);
       if (focus) this.assistant.focus();
@@ -87,7 +132,11 @@ export class TaskPane {
     }
     const body = h('div', { class: 'tp-body' });
     p.replaceChildren(head, body);
-    if (id === 'files') void this.renderFiles(body);
+    if (id === 'drawing') {
+      const panel = this.app.drawingPanel;
+      if (panel) body.append(...panel.renderProperties());
+      else body.append(h('div', { class: 'pm-msg info' }, tr("Select a view or annotation to see its properties.")));
+    } else if (id === 'files') void this.renderFiles(body);
     else if (id === 'appearance') this.renderAppearance(body);
     else renderHelp(body);
     this.sync();

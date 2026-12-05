@@ -16,19 +16,15 @@ test('Draw the Fusion Drawing panel names and view commands', async ({ page }) =
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  for (const name of ['Create', 'Annotate', 'Tables', 'Export']) {
-    await expect(page.getByRole('tab', { name, exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Draw', exact: true })).toBeVisible();
+  for (const name of ['Create', 'Modify', 'Geometry', 'Dimensions', 'Text', 'Symbols', 'Insert', 'Tables', 'Export']) {
+    await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
   }
-  await page.getByRole('tab', { name: 'Create', exact: true }).click();
   for (const name of ['Base View', 'Projected View', 'Section View', 'Detail View', 'Auxiliary View', 'Break View', 'Create Sketch']) {
     await expect(page.getByRole('button', { name: new RegExp(name) }).first()).toBeVisible();
   }
-  await page.getByRole('tab', { name: 'Annotate', exact: true }).click();
-  for (const name of ['Dimensions', 'Text', 'Symbols', 'Centres']) {
-    await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
-  }
   for (const name of ['Text', 'Leader Text', 'Weld Symbol', 'Revision Cloud']) {
-    await expect(page.locator('.cm-tools').getByRole('button', { name, exact: true })).toBeVisible();
+    await expect(page.locator('.cm-tools').getByRole('button', { name, exact: true }).first()).toBeVisible();
   }
   expect(errors).toEqual([]);
 });
@@ -38,7 +34,6 @@ test('Create Sketch draws paper-space line work and ends with Esc', async ({ pag
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
   await page.getByRole('tab', { name: 'Drawing' }).click();
-  await page.getByRole('tab', { name: 'Create', exact: true }).click();
 
   await page.getByRole('button', { name: 'Create Sketch', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.drawing.sketchTool)).toBe('line');
