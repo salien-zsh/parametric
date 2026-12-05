@@ -90,6 +90,19 @@ describe('sheet layout', () => {
     expect(pdf).toContain('(Plate) Tj');
   });
 
+  it('runs an aligned dimension value along its line, like Fusion', () => {
+    const doc: DrawingDoc = {
+      sheet: 'A4', landscape: true, scale: 1, title: 'Plate', drawnBy: 'Tester', notes: '',
+      views: [{ id: 'v1', kind: 'front', x: 100, y: 100, hidden: true, dims: false }],
+      dimensions: [{ id: 'dim1', view: 'v1', a: [0, 0], b: [20, -20], offset: 8, kind: 'aligned' }],
+    };
+    const proj = new Map([['v1', { id: 'v1', visible: ['M 0 0 L 40 0 L 40 -20 L 0 -20 Z'], hidden: [], bounds: [0, -20, 40, 0] as [number, number, number, number] }]]);
+    const sheet = buildSheet(doc, proj, { partName: 'Plate', material: 'Steel', units: 'mm', date: '2026-10-12', formatLength: (v) => v.toFixed(1) });
+    const label = sheet.items.find((it) => it.t === 'text' && it.s === '28.3') as Extract<typeof sheet.items[number], { t: 'text' }> | undefined;
+    expect(label).toBeTruthy();
+    expect(label!.rotate).toBeCloseTo(-45, 1);
+  });
+
   it('formats standard dimensions with a symbol, an override and a tolerance', () => {
     const doc: DrawingDoc = {
       sheet: 'A4', landscape: true, scale: 1, title: 'Plate', drawnBy: 'Tester', notes: '',

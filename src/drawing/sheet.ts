@@ -790,13 +790,15 @@ function datumSymbol(items: Item[], at: [number, number], offset: number, end: [
   const ux = dx / dist, uy = dy / dist;
   const height = Math.max(4, style.textHeight * 1.8);
   const halfBase = height / Math.sqrt(3);
-  const base: [number, number] = [at[0] + ux * height, at[1] + uy * height];
   const nx = -uy, ny = ux;
-  items.push({ t: 'tri', a: at, b: [base[0] + nx * halfBase, base[1] + ny * halfBase], c: [base[0] - nx * halfBase, base[1] - ny * halfBase] });
+  // ISO 5459: the triangle's base rests on the datum surface and its apex
+  // carries the leader; the old shape pointed the tip into the surface.
+  const apex: [number, number] = [at[0] + ux * height, at[1] + uy * height];
+  items.push({ t: 'tri', a: apex, b: [at[0] + nx * halfBase, at[1] + ny * halfBase], c: [at[0] - nx * halfBase, at[1] - ny * halfBase] });
   const right = target[0] >= at[0];
   const boxX = right ? target[0] : target[0] - box;
   const edge: [number, number] = [target[0], target[1]];
-  items.push({ t: 'line', x1: base[0], y1: base[1], x2: edge[0], y2: edge[1], w: style.lineWidth });
+  items.push({ t: 'line', x1: apex[0], y1: apex[1], x2: edge[0], y2: edge[1], w: style.lineWidth });
   items.push({ t: 'rect', x: boxX, y: target[1] - box / 2, w: box, h: box, sw: Math.max(style.lineWidth, 0.25) });
   const letter = Math.max(style.textHeight * 1.3, 2.6);
   items.push({ t: 'text', s: label, x: boxX + box / 2, y: target[1] + letter * 0.35, size: letter, bold: true, anchor: 'middle' });
@@ -1145,10 +1147,11 @@ function dimensionLabel(
   const mainW = textWidth(main, size);
   const tolW = Math.max(upperText ? textWidth(upperText, tolSize) : 0, lowerText ? textWidth(lowerText, tolSize) : 0);
   const total = mainW + (tolW ? gap + tolW : 0);
-  // Text runs along `right`; `up` points above the glyphs. Only the sheet's
-  // vertical dimensions rotate (-90), where both are swapped accordingly.
-  const right: [number, number] = rotate ? [0, -1] : [1, 0];
-  const up: [number, number] = rotate ? [-1, 0] : [0, -1];
+  // Text runs along `right`; `up` points above the glyphs. Works for any
+  // angle, so slanted and vertical dimensions rotate their tolerances too.
+  const rad = (rotate * Math.PI) / 180;
+  const right: [number, number] = [Math.cos(rad), Math.sin(rad)];
+  const up: [number, number] = [Math.sin(rad), -Math.cos(rad)];
   let at: [number, number];
   let tolAt: [number, number];
   let tolAnchor: DimensionAnchor;
@@ -1217,8 +1220,15 @@ function linearDimension(
   arrow(q1, 1);
   arrow(q2, -1);
   const mid: [number, number] = [(q1[0] + q2[0]) / 2, (q1[1] + q2[1]) / 2];
-  const lift = offset >= 0 ? -style.lineGap : style.lineGap;
-  dimensionLabel(items, text, tol, formatValue, mid[0] + nx * lift, mid[1] + ny * lift + style.textHeight * 0.35, style.textHeight, 'middle', 0, style.lineGap);
+  // ISO 129: the value runs parallel to the dimension line and stays readable
+  // from the bottom or right of the sheet.
+  let angle = (Math.atan2(uy, ux) * 180) / Math.PI;
+  if (angle > 90) angle -= 180;
+  if (angle <= -90) angle += 180;
+  const side = offset >= 0 ? -1 : 1;
+  const gap = style.lineGap;
+  const labelAt: [number, number] = [mid[0] + nx * side * gap, mid[1] + ny * side * gap];
+  dimensionLabel(items, text, tol, formatValue, labelAt[0], labelAt[1], style.textHeight, 'middle', angle, style.lineGap);
 }
 
 /**
