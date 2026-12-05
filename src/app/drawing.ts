@@ -408,7 +408,7 @@ export class DrawingWorkspace {
     this.hintLayer = h('div', { class: 'drawing-hints' });
     this.createFloat = h('div', { class: 'drawing-create-float', hidden: true, role: 'dialog', 'aria-label': tr("Drawing View") });
     this.transformFloat = h('div', { class: 'drawing-transform-float', hidden: true, role: 'dialog', 'aria-label': tr("Move or Rotate") });
-    this.sheetFloat = h('div', { class: 'drawing-create-float', hidden: true, role: 'dialog', 'aria-label': tr("Add Sheet") });
+    this.sheetFloat = h('div', { class: 'drawing-sheet-float', hidden: true, role: 'dialog', 'aria-label': tr("Add Sheet") });
     this.host = h('div', { class: 'sheet-host' }, this.paper, this.selBox, this.hintLayer);
     this.sheetbar = h('div', { class: 'drawing-sheetbar', role: 'tablist', 'aria-label': tr("Sheets") });
     this.el = h('div', { class: 'drawing-ws', hidden: true, tabindex: '0', 'aria-label': tr("Drawing. Drag views to move them, use the wheel to zoom. Arrow keys move the selected view and Delete removes it.") }, this.host, this.createFloat, this.transformFloat, this.sheetFloat,
@@ -1166,6 +1166,48 @@ export class DrawingWorkspace {
     return out;
   }
 
+  /**
+   * Flat shading for Shaded views: project the display mesh triangles, keep the
+   * ones facing the view and paint them back to front with a fixed light.
+   */
+  private shadedViews(d: DrawingDoc): Map<string, { d: string; gray: number }[]> {
+    const out = new Map<string, { d: string; gray: number }[]>();
+    const mesh = this.app.renderer.meshData();
+    const b = this.app.bbox;
+    if (!mesh || !b) return out;
+    const center: Vec3 = [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, (b.min[2] + b.max[2]) / 2];
+    const light: Vec3 = normalize([-0.35, 0.55, 0.75]);
+    for (const v of d.views) {
+      if (v.visible === false) continue;
+      const display = viewDisplayStyle(v);
+      if (display !== 'shaded' && display !== 'shadedEdges') continue;
+      if (v.kind === 'detail' || v.kind === 'auxiliary') continue;
+      const { dir, x } = viewRequest(v, center);
+      const u = normalize(x);
+      const up = cross(dir, u);
+      const pos = mesh.positions;
+      const nor = mesh.normals;
+      const idx = mesh.indices;
+      if (!nor.length || idx.length > 300_000) continue;
+      type Tri = { z: number; d: string; gray: number };
+      const tris: Tri[] = [];
+      for (let i = 0; i + 2 < idx.length; i += 3) {
+        const a = idx[i] * 3, c = idx[i + 1] * 3, e = idx[i + 2] * 3;
+        const n: Vec3 = [nor[a] + nor[c] + nor[e], nor[a + 1] + nor[c + 1] + nor[e + 1], nor[a + 2] + nor[c + 2] + nor[e + 2]];
+        if (dot(n, dir) <= 0) continue;
+        const nn = normalize(n);
+        const shade = 0.55 + 0.38 * Math.max(0, dot(nn, light));
+        const p = (k: number): [number, number] => [dot([pos[k], pos[k + 1], pos[k + 2]], u), -dot([pos[k], pos[k + 1], pos[k + 2]], up)];
+        const p0 = p(a), p1 = p(c), p2 = p(e);
+        const z = dot([(pos[a] + pos[c] + pos[e]) / 3, (pos[a + 1] + pos[c + 1] + pos[e + 1]) / 3, (pos[a + 2] + pos[c + 2] + pos[e + 2]) / 3], dir);
+        tris.push({ z, d: `M ${p0[0].toFixed(2)} ${p0[1].toFixed(2)} L ${p1[0].toFixed(2)} ${p1[1].toFixed(2)} L ${p2[0].toFixed(2)} ${p2[1].toFixed(2)} Z`, gray: shade });
+      }
+      tris.sort((p, q) => p.z - q.z);
+      out.set(v.id, tris);
+    }
+    return out;
+  }
+
   private sheet() {
     const d = this.doc!;
     const projections = new Map<string, ProjectionResult>();
@@ -1173,7 +1215,7 @@ export class DrawingWorkspace {
       const c = this.cache.get(v.id);
       if (this.app.bbox && c?.version === this.app.buildVersion && c.kind === v.kind) projections.set(v.id, c.result);
     }
-    return buildSheet(d, projections, { ...this.info(), annotations: this.annotations(d, projections) });
+    return buildSheet(d, projections, { ...this.info(), annotations: this.annotations(d, projections), shaded: this.shadedViews(d) });
   }
 
   render() {

@@ -703,18 +703,18 @@ a.icon-btn { text-decoration: none; }
 .drawing-ws { position: absolute; inset: 0; z-index: 7; background: #71747a; overflow: hidden; cursor: default; touch-action: none; outline: none; }
 .drawing-ws:active { cursor: default; }
 /* Fusion floats the Create View settings over the sheet while the command is live. */
-.drawing-create-float, .drawing-transform-float {
+.drawing-create-float, .drawing-sheet-float, .drawing-transform-float {
   position: absolute; top: 14px; left: 16px; z-index: 30; width: 300px; max-width: calc(100% - 32px);
   pointer-events: auto; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 8px;
   box-shadow: 0 18px 44px var(--shadow, rgba(0, 0, 0, 0.42)); overflow: hidden;
 }
-.drawing-create-float[hidden], .drawing-transform-float[hidden] { display: none; }
-.drawing-create-float .pm-section, .drawing-transform-float .pm-section { border: 0; }
-.drawing-create-float .sec-head, .drawing-transform-float .sec-head { padding: 10px 12px 6px; font-weight: 600; cursor: default; }
-.drawing-create-float .sec-head .chev, .drawing-transform-float .sec-head .chev { display: none; }
-.drawing-create-float .sec-body, .drawing-transform-float .sec-body { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 7px; }
-.drawing-create-float .sec-body .row, .drawing-transform-float .sec-body .row { margin-top: 2px; }
-.drawing-create-float .sec-body .hint, .drawing-transform-float .sec-body .hint { color: var(--text-3); font-size: var(--fs-sm); line-height: 1.4; }
+.drawing-create-float[hidden], .drawing-sheet-float[hidden], .drawing-transform-float[hidden] { display: none; }
+.drawing-create-float .pm-section, .drawing-sheet-float .pm-section, .drawing-transform-float .pm-section { border: 0; }
+.drawing-create-float .sec-head, .drawing-sheet-float .sec-head, .drawing-transform-float .sec-head { padding: 10px 12px 6px; font-weight: 600; cursor: default; }
+.drawing-create-float .sec-head .chev, .drawing-sheet-float .sec-head .chev, .drawing-transform-float .sec-head .chev { display: none; }
+.drawing-create-float .sec-body, .drawing-sheet-float .sec-body, .drawing-transform-float .sec-body { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 7px; }
+.drawing-create-float .sec-body .row, .drawing-sheet-float .sec-body .row, .drawing-transform-float .sec-body .row { margin-top: 2px; }
+.drawing-create-float .sec-body .hint, .drawing-sheet-float .sec-body .hint, .drawing-transform-float .sec-body .hint { color: var(--text-3); font-size: var(--fs-sm); line-height: 1.4; }
 .drawing-ws:focus-visible { outline: 1px solid color-mix(in srgb, var(--focus) 45%, transparent); outline-offset: -1px; }
 /* Fusion's orientation strip in the Create View panel. */
 .orient-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }

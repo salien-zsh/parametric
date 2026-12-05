@@ -387,6 +387,11 @@ export class Renderer {
   private preview: GpuMesh | null = null;
   /** CPU copies of the meshes, re-uploaded when a lost context is restored. */
   private modelMesh: MeshData | null = null;
+
+  /** The assembled display mesh, used by drawings to shade a view. */
+  meshData(): MeshData | null {
+    return this.modelMesh;
+  }
   private previewMesh: MeshData | null = null;
   private previewKind: 'tool' | 'body' = 'tool';
   previewCut = false;

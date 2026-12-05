@@ -245,7 +245,7 @@ export interface ItemTransform {
 }
 
 export type Item =
-  | { t: 'path'; d: string; tx: number; ty: number; s: number; w: number; dash?: number[]; fill?: string; view?: string; xf?: ItemTransform }
+  | { t: 'path'; d: string; tx: number; ty: number; s: number; w: number; dash?: number[]; fill?: string; fillGray?: number; view?: string; xf?: ItemTransform }
   | { t: 'line'; x1: number; y1: number; x2: number; y2: number; w: number; dash?: number[]; xf?: ItemTransform }
   | { t: 'rect'; x: number; y: number; w: number; h: number; sw: number; fill?: boolean; view?: string; xf?: ItemTransform }
   | { t: 'circle'; x: number; y: number; r: number; sw: number; xf?: ItemTransform }
@@ -278,6 +278,8 @@ export interface SheetInfo {
   date: string;
   formatLength: (mm: number) => string;
   bom?: { item: number; part: string; description?: string; quantity: number; material: string }[];
+  /** Flat-shaded triangles per view, already in the view's projection coordinates. */
+  shaded?: Map<string, { d: string; gray: number }[]>;
   /** Annotations per view id (centre marks, balloons). */
   annotations?: Map<string, ViewAnnotations>;
   /** The assembly is shown exploded, so its isometric view says so. */
@@ -377,7 +379,12 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     const [bx0, by0, bx1, by1] = pr.bounds!;
     const display = viewDisplayStyle(v);
     const filled = display === 'shaded' || display === 'shadedEdges';
-    if (filled && pr.visible.length) {
+    const shade = info.shaded?.get(v.id);
+    if (filled && shade?.length) {
+      for (const t of shade) {
+        items.push({ t: 'path', d: t.d, tx, ty, s: scale, w: 0, fill: `rgb(${Math.round(t.gray * 255)},${Math.round(t.gray * 255)},${Math.round(t.gray * 255)})`, fillGray: t.gray, view: v.id });
+      }
+    } else if (filled && pr.visible.length) {
       // A flat shaded fill stands in for Fusion's shaded view; joined subpaths
       // keep holes open through the even-odd rule.
       items.push({ t: 'path', d: pr.visible.join(' '), tx, ty, s: scale, w: 0, fill: '#d9dde3', view: v.id });
@@ -2163,7 +2170,7 @@ function drawItems(pdf: PdfPage, items: Item[]) {
   for (const it of items) {
     const xf = it.xf;
     switch (it.t) {
-      case 'path': pdf.path(it.d, it.tx, it.ty, it.s, { width: it.w, dash: it.dash, fillGray: it.fill ? 0.86 : undefined }, xf); break;
+      case 'path': pdf.path(it.d, it.tx, it.ty, it.s, { width: it.w, dash: it.dash, fillGray: it.fill ? (it.fillGray ?? 0.86) : undefined }, xf); break;
       case 'line': {
         const a = rotateItemPoint(it.x1, it.y1, xf), b = rotateItemPoint(it.x2, it.y2, xf);
         pdf.line(a[0], a[1], b[0], b[1], { width: it.w, dash: it.dash });
