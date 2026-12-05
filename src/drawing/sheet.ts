@@ -229,13 +229,28 @@ export function standardLayout(sheet: { w: number; h: number }, min: Vec3, max: 
 
 // ---------- display list ----------
 
+export interface ItemTransform {
+  /** Clockwise sheet rotation in degrees, a multiple of 90. */
+  angle: number;
+  cx: number;
+  cy: number;
+}
+
 export type Item =
-  | { t: 'path'; d: string; tx: number; ty: number; s: number; w: number; dash?: number[]; view?: string }
-  | { t: 'line'; x1: number; y1: number; x2: number; y2: number; w: number; dash?: number[] }
-  | { t: 'rect'; x: number; y: number; w: number; h: number; sw: number }
-  | { t: 'circle'; x: number; y: number; r: number; sw: number }
-  | { t: 'tri'; a: [number, number]; b: [number, number]; c: [number, number] }
-  | { t: 'text'; s: string; x: number; y: number; size: number; bold?: boolean; anchor?: 'start' | 'middle' | 'end'; rotate?: number };
+  | { t: 'path'; d: string; tx: number; ty: number; s: number; w: number; dash?: number[]; view?: string; xf?: ItemTransform }
+  | { t: 'line'; x1: number; y1: number; x2: number; y2: number; w: number; dash?: number[]; xf?: ItemTransform }
+  | { t: 'rect'; x: number; y: number; w: number; h: number; sw: number; fill?: boolean; view?: string; xf?: ItemTransform }
+  | { t: 'circle'; x: number; y: number; r: number; sw: number; xf?: ItemTransform }
+  | { t: 'tri'; a: [number, number]; b: [number, number]; c: [number, number]; xf?: ItemTransform }
+  | { t: 'text'; s: string; x: number; y: number; size: number; bold?: boolean; anchor?: 'start' | 'middle' | 'end'; rotate?: number; xf?: ItemTransform };
+
+/** Applies a view's clockwise rotation to a sheet-space point. */
+export function rotateItemPoint(x: number, y: number, xf?: ItemTransform): [number, number] {
+  if (!xf || !xf.angle) return [x, y];
+  const r = (xf.angle * Math.PI) / 180;
+  const dx = x - xf.cx, dy = y - xf.cy;
+  return [xf.cx + dx * Math.cos(r) - dy * Math.sin(r), xf.cy + dx * Math.sin(r) + dy * Math.cos(r)];
+}
 
 /** Per-view 2D annotations in model space, ready to be placed with the view. */
 export interface ViewAnnotations {
@@ -315,7 +330,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     const hidden = clipPathsToCircle(source.hidden, detail.x, detail.y, detail.radius);
     detailProjections.set(v.id, { id: v.id, visible: visible.paths, hidden: hidden.paths, bounds: visible.bounds });
   }
-  const placed: { v: DrawingView; pr: ProjectionResult; tx: number; ty: number; f: ViewFrame; scale: number }[] = [];
+  const placed: { v: DrawingView; pr: ProjectionResult; tx: number; ty: number; f: ViewFrame; rf: ViewFrame; scale: number }[] = [];
   for (const v of d.views) {
     if (v.visible === false) continue;
     const pr = projections.get(v.id) ?? detailProjections.get(v.id);
@@ -325,12 +340,17 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     const tx = v.x - (s * (bx0 + bx1)) / 2;
     const ty = v.y - (s * (by0 + by1)) / 2;
     const f = { id: v.id, x0: tx + bx0 * s, y0: ty + by0 * s, x1: tx + bx1 * s, y1: ty + by1 * s };
-    frames.push(f);
-    placed.push({ v, pr, tx, ty, f, scale: s });
+    const turned = ((v.rotation ?? 0) % 360 + 360) % 360;
+    const hw = (f.x1 - f.x0) / 2, hh = (f.y1 - f.y0) / 2;
+    const rf = turned === 90 || turned === 270
+      ? { id: v.id, x0: v.x - hh, x1: v.x + hh, y0: v.y - hw, y1: v.y + hw }
+      : f;
+    frames.push(rf);
+    placed.push({ v, pr, tx, ty, f, rf, scale: s });
   }
   // What a view label must stay clear of: every view with its dimensions,
   // the labels already placed and the title block.
-  const taken: Box[] = placed.map(({ v, f }) => (hasDims(v) ? [f.x0 - DIM_LEFT, f.y0, f.x1, f.y1 + DIM_BELOW] : [f.x0, f.y0, f.x1, f.y1]));
+  const taken: Box[] = placed.map(({ v, rf }) => (hasDims(v) ? [rf.x0 - DIM_LEFT, rf.y0, rf.x1, rf.y1 + DIM_BELOW] : [rf.x0, rf.y0, rf.x1, rf.y1]));
   if (d.showTitleBlock !== false) taken.push([frame.x1 - TITLE_W, frame.y1 - TITLE_H, frame.x1, frame.y1]);
   // Section views are lettered in the order they appear: A-A, B-B, ...
   let sectionLetter = 0;
@@ -342,7 +362,9 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     else if (v.kind === 'detail') letters.set(v.id, String.fromCharCode(65 + detailLetter++));
     else if (v.kind === 'auxiliary') letters.set(v.id, String.fromCharCode(65 + auxLetter++));
   }
-  for (const [i, { v, pr, tx, ty, f, scale }] of placed.entries()) {
+  for (const [i, { v, pr, tx, ty, f, rf, scale }] of placed.entries()) {
+    const itemStart = items.length;
+    let labelIndex = -1;
     const [bx0, by0, bx1, by1] = pr.bounds!;
     const display = viewDisplayStyle(v);
     if (display !== 'visible') for (const p of pr.hidden) {
@@ -378,7 +400,8 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       ? `${shown} (${scaleLabel(v.detail.scale)})`
       : v.scale != null && v.scale !== d.scale ? `${shown} (${scaleLabel(v.scale)})` : shown;
     if (v.showLabel !== false) {
-      const label = viewLabel(scaled, f, hasDims(v), taken.filter((_, j) => j !== i), w, h);
+      const label = viewLabel(scaled, rf, hasDims(v), taken.filter((_, j) => j !== i), w, h);
+      labelIndex = items.length;
       items.push(label.item);
       taken.push(label.box);
     }
@@ -475,6 +498,24 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       const length = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
       linearDimension(items, p1, p2, dim.offset, dimensionValueLabel(info.formatLength(length), dim), dim.tolerance, info.formatLength, style);
     }
+    // Breakout views: mask the front face inside the region, then show the
+    // edges that were hidden behind it, closed by a Fusion-style boundary.
+    for (const bo of v.breakouts ?? []) {
+      const bx0 = Math.min(bo.x, bo.x + bo.w), bx1 = Math.max(bo.x, bo.x + bo.w);
+      const by0 = Math.min(bo.y, bo.y + bo.h), by1 = Math.max(bo.y, bo.y + bo.h);
+      const sx = tx + bx0 * scale, sy = ty + by0 * scale;
+      const sw = (bx1 - bx0) * scale, sh = (by1 - by0) * scale;
+      if (sw < 1 || sh < 1) continue;
+      items.push({ t: 'rect', x: sx, y: sy, w: sw, h: sh, sw: 0, fill: true, view: v.id } as Item);
+      for (const p of clipPathsToRect(pr.hidden, bx0, by0, bx1, by1))
+        items.push({ t: 'path', d: p, tx, ty, s: scale, w: VISIBLE_W, view: v.id });
+      items.push({ t: 'rect', x: sx, y: sy, w: sw, h: sh, sw: 0.35, view: v.id } as Item);
+    }
+    const angle = ((v.rotation ?? 0) % 360 + 360) % 360;
+    if (angle) {
+      const xf = { angle, cx: v.x, cy: v.y };
+      for (let k = itemStart; k < items.length; k++) if (k !== labelIndex) items[k].xf = xf;
+    }
   }
   // Free notes and leader text ride on sheet millimetres, not on a view.
   const placedById = new Map(placed.map((p) => [p.v.id, p]));
@@ -483,7 +524,8 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     const at: [number, number] | null = leader && note.leader
       ? [leader.tx + note.leader.p[0] * leader.scale, leader.ty + note.leader.p[1] * leader.scale]
       : null;
-    textNote(items, note, at, style);
+    const turned = leader ? ((leader.v.rotation ?? 0) % 360 + 360) % 360 : 0;
+    textNote(items, note, at && turned ? rotateItemPoint(at[0], at[1], { angle: turned, cx: leader!.v.x, cy: leader!.v.y }) : at, style);
   }
   // Revision clouds are sheet-space symbols and ignore view scale.
   for (const cloud of d.revisions ?? []) {
@@ -493,9 +535,12 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
   for (const weld of d.welds ?? []) {
     const owner = placedById.get(weld.view);
     if (!owner) continue;
+    const start = items.length;
     weldSymbol(items, [owner.tx + weld.p[0] * owner.scale, owner.ty + weld.p[1] * owner.scale], weld.offset,
       weld.end ? [owner.tx + weld.end[0] * owner.scale, owner.ty + weld.end[1] * owner.scale] : undefined,
       weld.type, weld.size, weld.length, style);
+    const angle = ((owner.v.rotation ?? 0) % 360 + 360) % 360;
+    if (angle) for (let k = start; k < items.length; k++) items[k].xf = { angle, cx: owner.v.x, cy: owner.v.y };
   }
   // Paper-space sketches: line work drawn directly on the sheet.
   for (const sketch of d.sketches ?? []) {
@@ -1487,6 +1532,51 @@ export function clipPathsToCircle(
   return { paths: out, bounds: [cx - r, cy - r, cx + r, cy + r] };
 }
 
+/** Cuts projected polylines down to what falls inside an axis-aligned rectangle. */
+export function clipPathsToRect(
+  paths: string[], x0: number, y0: number, x1: number, y1: number,
+): string[] {
+  const out: string[] = [];
+  const loX = Math.min(x0, x1), hiX = Math.max(x0, x1);
+  const loY = Math.min(y0, y1), hiY = Math.max(y0, y1);
+  const clipSeg = (a: [number, number], b: [number, number]): [[number, number], [number, number]] | null => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    let t0 = 0, t1 = 1;
+    const tests: [number, number][] = [[-dx, a[0] - loX], [dx, hiX - a[0]], [-dy, a[1] - loY], [dy, hiY - a[1]]];
+    for (const [p, q] of tests) {
+      if (Math.abs(p) < 1e-12) { if (q < 0) return null; continue; }
+      const t = q / p;
+      if (p < 0) t0 = Math.max(t0, t);
+      else t1 = Math.min(t1, t);
+      if (t0 > t1) return null;
+    }
+    return [[a[0] + dx * t0, a[1] + dy * t0], [a[0] + dx * t1, a[1] + dy * t1]];
+  };
+  for (const d of paths) {
+    for (const loop of parseLoops([d])) {
+      let run: [number, number][] = [];
+      const flush = () => {
+        if (run.length >= 2) out.push('M ' + run.map((p, i) => `${i ? 'L ' : ''}${p[0].toFixed(4)} ${p[1].toFixed(4)}`).join(' '));
+        run = [];
+      };
+      for (let i = 1; i < loop.length; i++) {
+        const cut = clipSeg(loop[i - 1], loop[i]);
+        if (!cut) { flush(); continue; }
+        if (!run.length) run.push(cut[0]);
+        else {
+          const last = run[run.length - 1];
+          if (Math.hypot(last[0] - cut[0][0], last[1] - cut[0][1]) > 1e-6) { flush(); run.push(cut[0]); }
+        }
+        run.push(cut[1]);
+        const p = loop[i];
+        if (p[0] < loX || p[0] > hiX || p[1] < loY || p[1] > hiY) flush();
+      }
+      flush();
+    }
+  }
+  return out;
+}
+
 /**
  * Polyline loops from projected SVG paths (M/L/Z, absolute or relative).
  * Other commands are skipped, which loses curved segments but never the shape.
@@ -1878,12 +1968,13 @@ export function toSvg(items: Item[], w: number, h: number, opts: { background?: 
   parts.push(`<rect x="0" y="0" width="${w}" height="${h}" fill="${opts.background ?? '#fff'}"/>`);
   let view: string | undefined;
   for (const it of items) {
-    const v = it.t === 'path' ? it.view : undefined;
+    const v = (it as { view?: string }).view;
     if (v !== view) {
       if (view) parts.push('</g>');
       if (v) parts.push(`<g data-view="${esc(v)}">`);
       view = v;
     }
+    const start = parts.length;
     switch (it.t) {
       case 'path':
         parts.push(`<path d="${it.d}" transform="translate(${it.tx.toFixed(4)} ${it.ty.toFixed(4)}) scale(${it.s})" fill="none" stroke="${ink}" stroke-width="${(it.w / it.s).toFixed(5)}" stroke-linecap="round" stroke-linejoin="round"${it.dash ? ` stroke-dasharray="${it.dash.map((x) => (x / it.s).toFixed(4)).join(' ')}"` : ''}/>`);
@@ -1892,7 +1983,7 @@ export function toSvg(items: Item[], w: number, h: number, opts: { background?: 
         parts.push(`<line x1="${it.x1}" y1="${it.y1}" x2="${it.x2}" y2="${it.y2}" stroke="${ink}" stroke-width="${it.w}"${it.dash ? ` stroke-dasharray="${it.dash.join(' ')}"` : ''}/>`);
         break;
       case 'rect':
-        parts.push(`<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="none" stroke="${ink}" stroke-width="${it.sw}"/>`);
+        parts.push(`<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="${it.fill ? '#fff' : 'none'}" stroke="${ink}" stroke-width="${it.sw}"/>`);
         break;
       case 'tri':
         parts.push(`<path d="M${it.a[0]} ${it.a[1]}L${it.b[0]} ${it.b[1]}L${it.c[0]} ${it.c[1]}Z" fill="${ink}"/>`);
@@ -1907,6 +1998,10 @@ export function toSvg(items: Item[], w: number, h: number, opts: { background?: 
         break;
       }
     }
+    if (it.xf) {
+      parts.splice(start, 0, `<g transform="rotate(${it.xf.angle} ${it.xf.cx} ${it.xf.cy})">`);
+      parts.push('</g>');
+    }
   }
   if (view) parts.push('</g>');
   parts.push('</svg>');
@@ -1915,13 +2010,36 @@ export function toSvg(items: Item[], w: number, h: number, opts: { background?: 
 
 function drawItems(pdf: PdfPage, items: Item[]) {
   for (const it of items) {
+    const xf = it.xf;
     switch (it.t) {
-      case 'path': pdf.path(it.d, it.tx, it.ty, it.s, { width: it.w, dash: it.dash }); break;
-      case 'line': pdf.line(it.x1, it.y1, it.x2, it.y2, { width: it.w, dash: it.dash }); break;
-      case 'rect': pdf.rect(it.x, it.y, it.w, it.h, { width: it.sw }); break;
-      case 'tri': pdf.triangle(it.a, it.b, it.c); break;
-      case 'circle': pdf.circle(it.x, it.y, it.r, { width: it.sw }); break;
-      case 'text': pdf.text(it.s, it.x, it.y, it.size, { bold: it.bold, anchor: it.anchor, rotate: it.rotate ? -it.rotate : undefined }); break;
+      case 'path': pdf.path(it.d, it.tx, it.ty, it.s, { width: it.w, dash: it.dash }, xf); break;
+      case 'line': {
+        const a = rotateItemPoint(it.x1, it.y1, xf), b = rotateItemPoint(it.x2, it.y2, xf);
+        pdf.line(a[0], a[1], b[0], b[1], { width: it.w, dash: it.dash });
+        break;
+      }
+      case 'rect': {
+        const pts = [[it.x, it.y], [it.x + it.w, it.y], [it.x + it.w, it.y + it.h], [it.x, it.y + it.h]]
+          .map(([x, y]) => rotateItemPoint(x, y, xf));
+        const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+        pdf.rect(Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), { width: it.sw, fill: it.fill });
+        break;
+      }
+      case 'tri': {
+        const a = rotateItemPoint(it.a[0], it.a[1], xf), b = rotateItemPoint(it.b[0], it.b[1], xf), c = rotateItemPoint(it.c[0], it.c[1], xf);
+        pdf.triangle(a, b, c);
+        break;
+      }
+      case 'circle': {
+        const c = rotateItemPoint(it.x, it.y, xf);
+        pdf.circle(c[0], c[1], it.r, { width: it.sw });
+        break;
+      }
+      case 'text': {
+        const p = rotateItemPoint(it.x, it.y, xf);
+        pdf.text(it.s, p[0], p[1], it.size, { bold: it.bold, anchor: it.anchor, rotate: it.rotate || xf ? -(it.rotate ?? 0) - (xf?.angle ?? 0) : undefined });
+        break;
+      }
     }
   }
 }

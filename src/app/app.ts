@@ -763,8 +763,13 @@ export class App {
     }
   }
 
-  private syncChrome() {
+  /** Re-evaluates Ribbon enablement, e.g. after a drawing view is picked. */
+  syncCommands() {
     syncCommandButtons(this.shell.root, this.commands);
+  }
+
+  private syncChrome() {
+    this.syncCommands();
     const doc = this.store.doc;
     this.shell.docTitle.textContent = doc.name;
     this.shell.docTitle.setAttribute('aria-label', `${doc.name}, rename ${this.isAssembly ? tr("assembly") : tr("part")}`);

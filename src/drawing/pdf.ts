@@ -163,6 +163,8 @@ export interface StrokeStyle {
   width: number;
   dash?: number[];
   gray?: number;
+  /** Fills the shape white before stroking it (breakout masks). */
+  fill?: boolean;
 }
 
 /** A single-page vector PDF. */
@@ -179,11 +181,17 @@ export class PdfPage {
   }
 
   /** Strokes SVG path data transformed by sheet = (x * s + tx, y * s + ty). */
-  path(d: string, tx: number, ty: number, s: number, style: StrokeStyle) {
+  path(d: string, tx: number, ty: number, s: number, style: StrokeStyle, xf?: { angle: number; cx: number; cy: number }) {
     const segs = parseSvgPath(d);
     if (!segs.length) return;
     this.style(style);
-    const X = (v: number) => this.x(v * s + tx), Y = (v: number) => this.y(v * s + ty);
+    const turn = (x: number, y: number): [number, number] => {
+      if (!xf || !xf.angle) return [x, y];
+      const r = (xf.angle * Math.PI) / 180;
+      const dx = x - xf.cx, dy = y - xf.cy;
+      return [xf.cx + dx * Math.cos(r) - dy * Math.sin(r), xf.cy + dx * Math.sin(r) + dy * Math.cos(r)];
+    };
+    const X = (v: number) => this.x(turn(v * s + tx, v * s + ty)[0]), Y = (v: number) => this.y(turn(v * s + tx, v * s + ty)[1]);
     for (const g of segs) {
       if (g.op === 'M') this.ops.push(`${X(g.p[0])} ${Y(g.p[1])} m`);
       else if (g.op === 'L') this.ops.push(`${X(g.p[0])} ${Y(g.p[1])} l`);
@@ -199,6 +207,11 @@ export class PdfPage {
   }
 
   rect(x: number, y: number, w: number, h: number, style: StrokeStyle) {
+    if (style.fill) {
+      this.ops.push('1 1 1 rg');
+      this.ops.push(`${this.x(x)} ${this.y(y + h)} ${(w * PT).toFixed(3)} ${(h * PT).toFixed(3)} re f`);
+      this.ops.push('0 0 0 rg');
+    }
     this.style(style);
     this.ops.push(`${this.x(x)} ${this.y(y + h)} ${(w * PT).toFixed(3)} ${(h * PT).toFixed(3)} re S`);
   }

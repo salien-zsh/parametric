@@ -1141,6 +1141,15 @@ export interface DrawingViewBreak {
   gap: number;
 }
 
+/** A closed region cut into a view to expose the geometry behind its front face. */
+export interface DrawingViewBreakout {
+  /** Rectangle in the view's projection coordinates, in model millimetres. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** Fusion display styles the 2D drawing renderer can honour. */
 export type DrawingViewDisplayStyle = 'hidden' | 'visible' | 'wireframe';
 
@@ -1187,6 +1196,10 @@ export interface DrawingView {
   showWindow?: boolean;
   /** Fusion browser eye: hidden views keep their settings but do not draw or export. */
   visible?: boolean;
+  /** Sheet rotation applied to the view in 90° steps, as Fusion Rotate View. */
+  rotation?: 0 | 90 | 180 | 270;
+  /** Breakout regions cut into this view (Fusion Breakout View). */
+  breakouts?: DrawingViewBreakout[];
 }
 
 /** One extra row of the GB change table (rows 2 and 3; row 1 is revision + date). */

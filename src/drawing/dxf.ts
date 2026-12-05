@@ -1,7 +1,7 @@
 // DXF export of a drawing sheet: the same display list as the screen, PDF
 // and SVG, written as R12 ASCII entities on named layers.
 
-import { type Item, parseLoops } from './sheet';
+import { type Item, parseLoops, rotateItemPoint } from './sheet';
 import { tr } from '../i18n';
 
 const LAYERS = ['BORDER', 'VIEW', 'HIDDEN', 'DIM', 'TEXT', 'TITLE', 'BOM', 'HATCH', 'BALLOON'] as const;
@@ -69,31 +69,43 @@ export function toDxf(items: Item[], w: number, h: number): string {
     switch (it.t) {
       case 'path':
         for (const loop of parseLoops([it.d])) {
-          const pts = loop.map(([px, py]) => [it.tx + px * it.s, it.ty + py * it.s] as [number, number]);
+          const pts = loop.map(([px, py]) => rotateItemPoint(it.tx + px * it.s, it.ty + py * it.s, it.xf));
           for (let i = 1; i < pts.length; i++) line(layerOf(it), pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
         }
         break;
-      case 'line':
-        line(layerOf(it), it.x1, it.y1, it.x2, it.y2);
-        break;
-      case 'rect': {
-        const x0 = it.x, y0 = it.y, x1 = it.x + it.w, y1 = it.y + it.h;
-        const layer = layerOf(it);
-        line(layer, x0, y0, x1, y0); line(layer, x1, y0, x1, y1);
-        line(layer, x1, y1, x0, y1); line(layer, x0, y1, x0, y0);
+      case 'line': {
+        const a = rotateItemPoint(it.x1, it.y1, it.xf), b = rotateItemPoint(it.x2, it.y2, it.xf);
+        line(layerOf(it), a[0], a[1], b[0], b[1]);
         break;
       }
-      case 'circle':
-        circle(layerOf(it), it.x, it.y, it.r);
+      case 'rect': {
+        if (it.fill) break;
+        const pts = [[it.x, it.y], [it.x + it.w, it.y], [it.x + it.w, it.y + it.h], [it.x, it.y + it.h]]
+          .map(([x, y]) => rotateItemPoint(x, y, it.xf));
+        const layer = layerOf(it);
+        for (let i = 0; i < 4; i++) {
+          const a = pts[i], b = pts[(i + 1) % 4];
+          line(layer, a[0], a[1], b[0], b[1]);
+        }
         break;
-      case 'tri':
-        line(layerOf(it), it.a[0], it.a[1], it.b[0], it.b[1]);
-        line(layerOf(it), it.b[0], it.b[1], it.c[0], it.c[1]);
-        line(layerOf(it), it.c[0], it.c[1], it.a[0], it.a[1]);
+      }
+      case 'circle': {
+        const c = rotateItemPoint(it.x, it.y, it.xf);
+        circle(layerOf(it), c[0], c[1], it.r);
         break;
-      case 'text':
-        text(layerOf(it), it.s, it.x, it.y, it.size, it.rotate ?? 0, it.anchor ?? 'start');
+      }
+      case 'tri': {
+        const a = rotateItemPoint(it.a[0], it.a[1], it.xf), b = rotateItemPoint(it.b[0], it.b[1], it.xf), c = rotateItemPoint(it.c[0], it.c[1], it.xf);
+        line(layerOf(it), a[0], a[1], b[0], b[1]);
+        line(layerOf(it), b[0], b[1], c[0], c[1]);
+        line(layerOf(it), c[0], c[1], a[0], a[1]);
         break;
+      }
+      case 'text': {
+        const p = rotateItemPoint(it.x, it.y, it.xf);
+        text(layerOf(it), it.s, p[0], p[1], it.size, (it.rotate ?? 0) + (it.xf?.angle ?? 0), it.anchor ?? 'start');
+        break;
+      }
     }
   }
   pair(0, 'ENDSEC');

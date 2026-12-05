@@ -53,6 +53,24 @@ test('a drawing opens blank and views are added one by one from the model browse
   await page.getByRole('button', { name: 'Show Front view' }).click();
   await expect(page.locator('.paper g[data-view]')).toHaveCount(1);
 
+  // Rotate View turns the geometry and its frame on the sheet, but not the label.
+  await page.getByLabel('Rotation', { exact: true }).selectOption('90');
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.views[0].rotation)).toBe(90);
+  await expect(page.locator('.paper g[data-view] g[transform^="rotate(90 "]').first()).toBeVisible();
+  await expect(page.locator('.drawing-browser .browser-row').filter({ hasText: '90°' })).toBeVisible();
+  await page.getByLabel('Rotation', { exact: true }).selectOption('0');
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.views[0].rotation)).toBeUndefined();
+
+  // Breakout View cuts a dragged region into the view and masks its front face.
+  await page.locator('.lp-body').getByRole('button', { name: 'Breakout view', exact: true }).click();
+  await page.mouse.move(paper.x + paper.width * 0.43, paper.y + paper.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(paper.x + paper.width * 0.47, paper.y + paper.height * 0.57, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.views[0].breakouts?.length ?? 0)).toBe(1);
+  await expect(page.locator('.paper g[data-view] rect[fill="#fff"]')).toHaveCount(1);
+  await expect(page.locator('.drawing-browser .browser-row').filter({ hasText: 'Breakout' })).toBeVisible();
+
   // Fusion folders fold: collapsing Drawing Resources hides its rows, clicking again restores them.
   const resources = page.locator('.drawing-browser .browser-folder').filter({ hasText: 'Drawing Resources' });
   await resources.click();

@@ -38,6 +38,30 @@ describe('centre marks and balloons', () => {
 });
 
 describe('manual annotations and derived-view marks', () => {
+  it('turns a view on the sheet in 90° steps without turning its label', () => {
+    const sheet = buildSheet(doc({ rotation: 90 }), new Map([['v1', projection]]), info());
+    const path = sheet.items.find((it) => it.t === 'path');
+    expect(path?.xf).toEqual({ angle: 90, cx: 100, cy: 80 });
+    const label = sheet.items.find((it) => it.t === 'text' && it.s === 'FRONT');
+    expect(label?.xf).toBeUndefined();
+    const frame = sheet.frames[0];
+    expect(frame.x1 - frame.x0).toBeCloseTo(40);
+    expect(frame.y1 - frame.y0).toBeCloseTo(60);
+    const half = buildSheet(doc({ rotation: 180 }), new Map([['v1', projection]]), info());
+    expect(half.items.find((it) => it.t === 'path')?.xf?.angle).toBe(180);
+    expect(half.frames[0].x1 - half.frames[0].x0).toBeCloseTo(60);
+  });
+
+  it('cuts a breakout region and shows the edges hidden behind it', () => {
+    const hiddenProjection = { ...projection, hidden: ['M 10 -10 L 50 -10 L 50 -5 Z'] };
+    const sheet = buildSheet(doc({ breakouts: [{ x: 0, y: -40, w: 30, h: 40 }] }), new Map([['v1', hiddenProjection]]), info());
+    expect(sheet.items.filter((it) => it.t === 'rect' && it.fill)).toHaveLength(1);
+    const promoted = sheet.items.filter((it) => it.t === 'path' && !it.dash && it.d.startsWith('M 10.0000 -10.0000'));
+    expect(promoted).toHaveLength(1);
+    const borders = sheet.items.filter((it) => it.t === 'rect' && !it.fill);
+    expect(borders.some((it) => it.t === 'rect' && it.sw > 0.3)).toBe(true);
+  });
+
   it('honours Fusion display styles and the view label switches', () => {
     const hiddenProjection = { ...projection, hidden: ['M 0 0 L 30 0'] };
     const paths = (view: Partial<DrawingDoc['views'][number]>) => buildSheet(doc(view), new Map([['v1', hiddenProjection]]), info()).items.filter((it) => it.t === 'path');

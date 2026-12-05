@@ -279,6 +279,11 @@ export class DrawingWorkspace {
   private revisionTool = false;
   private revisionStart: [number, number] | null = null;
   private revisionCurrent: [number, number] | null = null;
+  /** Breakout View: drag a closed region on a base view. */
+  private breakoutTool = false;
+  private breakoutView: string | null = null;
+  private breakoutStart: [number, number] | null = null;
+  private breakoutCurrent: [number, number] | null = null;
   /** Weld-symbol tool. */
   private weldTool = false;
   /** A manually placed detail view waiting for its window centre and rim on the source view. */
@@ -604,6 +609,10 @@ export class DrawingWorkspace {
     this.revisionTool = false;
     this.revisionStart = null;
     this.revisionCurrent = null;
+    this.breakoutTool = false;
+    this.breakoutView = null;
+    this.breakoutStart = null;
+    this.breakoutCurrent = null;
   }
 
   private pickTextPoint(x: number, y: number) {
@@ -680,6 +689,72 @@ export class DrawingWorkspace {
     this.drawHints();
     this.syncPanel();
     this.app.setStatus(tr("Revision cloud added. Edit its label in the panel."));
+  }
+
+  /** Fusion Breakout View: cut a closed region into the selected view. */
+  toggleBreakoutTool() {
+    if (!this.selected) {
+      this.app.setStatus(tr("Select a view before creating a breakout."));
+      return;
+    }
+    this.stopNoteTools();
+    this.breakoutTool = true;
+    this.breakoutView = this.selected;
+    this.el.style.cursor = 'crosshair';
+    this.drawHints();
+    this.app.setStatus(tr("Breakout View: drag a closed region on the view to expose what is behind its front face."));
+  }
+
+  private finishBreakoutAt(start: [number, number], end: [number, number]) {
+    const d = this.doc;
+    if (!d) return;
+    const id = this.breakoutView ?? this.viewAt(start[0], start[1]) ?? this.viewAt(end[0], end[1]);
+    const view = id ? d.views.find((q) => q.id === id) : undefined;
+    const pr = id ? this.cache.get(id)?.result : undefined;
+    if (!view || !pr?.bounds) {
+      this.app.setStatus(tr("Pick a region inside a projected view."));
+      return;
+    }
+    const s = this.effectiveScale(view);
+    const [bx0, by0, bx1, by1] = pr.bounds;
+    const local = (p: [number, number]): [number, number] => [
+      (p[0] - view.x) / s + (bx0 + bx1) / 2,
+      (p[1] - view.y) / s + (by0 + by1) / 2,
+    ];
+    const a = local(start), b = local(end);
+    const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]);
+    const w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]);
+    if (w * s < 5 || h * s < 3) {
+      this.app.setStatus(tr("Drag a larger region for the breakout."));
+      return;
+    }
+    this.update((doc) => {
+      const q = doc.views.find((r) => r.id === view.id);
+      if (!q) return;
+      q.breakouts = [...(q.breakouts ?? []), { x, y, w, h }];
+    }, tr("Breakout view"));
+    this.breakoutTool = false;
+    this.breakoutView = null;
+    this.el.style.cursor = '';
+    this.drawHints();
+    this.refreshPanel();
+    this.app.setStatus(tr("Breakout added. Remove it from the view panel when it is no longer needed."));
+  }
+
+  /** Draws the region the breakout will cut, while the pointer drags. */
+  private drawBreakoutHint() {
+    const p = this.breakoutCurrent;
+    if (!p || !this.breakoutStart || !this.hintLayer) return;
+    const d = this.doc;
+    if (!d) return;
+    const style = resolveDrawingStyle(d.style);
+    const s = this.breakoutStart;
+    const x = Math.min(s[0], p[0]), y = Math.min(s[1], p[1]);
+    const w = Math.abs(p[0] - s[0]), h = Math.abs(p[1] - s[1]);
+    this.paintHints([
+      { t: 'rect', x, y, w, h, sw: Math.max(style.lineWidth, 0.35) },
+      { t: 'text', s: `${w.toFixed(1)} × ${h.toFixed(1)}`, x: x + w / 2, y: y - 1.5, size: style.textHeight * 0.8, anchor: 'middle' },
+    ], style);
   }
 
   /** Draws the rectangle the revision cloud will wrap, while the pointer drags. */
@@ -836,7 +911,7 @@ export class DrawingWorkspace {
   private syncPanel() {
     const d = this.doc;
     this.syncCreateFloat();
-    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedStandardDim, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, this.pendingView, this.projectedParent, this.placementScale, this.placementStyle, this.detailCreate?.step, this.sectionCreate?.step, this.breakCreate?.step, this.breakCreate?.source, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.displayStyle, v.label, v.showLabel, v.showWindow, v.visible, v.dims, v.dimFormats, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
+    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedStandardDim, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, this.pendingView, this.projectedParent, this.placementScale, this.placementStyle, this.detailCreate?.step, this.sectionCreate?.step, this.breakCreate?.step, this.breakCreate?.source, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.displayStyle, v.label, v.showLabel, v.showWindow, v.visible, v.dims, v.dimFormats, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons, v.rotation, v.breakouts])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -1390,6 +1465,11 @@ export class DrawingWorkspace {
     }
     if (this.textTool) {
       this.drawTextHint();
+      return;
+    }
+    if (this.breakoutTool) {
+      if (this.breakoutStart) this.drawBreakoutHint();
+      else this.hintLayer.innerHTML = '';
       return;
     }
     if (this.revisionTool) {
@@ -3025,6 +3105,16 @@ export class DrawingWorkspace {
         this.el.focus({ preventScroll: true });
         return;
       }
+      if (this.breakoutTool && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.breakoutView = this.viewAt(x, y) ?? this.breakoutView;
+        if (!this.breakoutView) { this.app.setStatus(tr("Pick a region inside a projected view.")); return; }
+        this.breakoutStart = [x, y];
+        this.breakoutCurrent = [x, y];
+        this.drawBreakoutHint();
+        this.el.focus({ preventScroll: true });
+        return;
+      }
       if (this.sketchTool && e.button === 0) {
         this.el.setPointerCapture(e.pointerId);
         this.pickSketchPoint(x, y);
@@ -3283,6 +3373,11 @@ export class DrawingWorkspace {
         this.drawHints();
         return;
       }
+      if (!drag && this.breakoutTool && this.breakoutStart) {
+        this.breakoutCurrent = this.toSheet(e.clientX, e.clientY);
+        this.drawBreakoutHint();
+        return;
+      }
       if (!drag && this.revisionTool) {
         this.revisionCurrent = this.toSheet(e.clientX, e.clientY);
         this.drawRevisionHint();
@@ -3401,6 +3496,14 @@ export class DrawingWorkspace {
     const end = (e: PointerEvent) => {
       pointers.delete(e.pointerId);
       if (pinch) { if (pointers.size < 2) pinch = null; return; }
+      if (this.breakoutStart) {
+        const start = this.breakoutStart;
+        const current = this.breakoutCurrent ?? start;
+        this.breakoutStart = null;
+        this.breakoutCurrent = null;
+        this.finishBreakoutAt(start, current);
+        return;
+      }
       if (this.revisionStart) {
         const start = this.revisionStart;
         const current = this.revisionCurrent ?? start;
@@ -3495,6 +3598,17 @@ export class DrawingWorkspace {
         this.app.setStatus(this.defaultDrawingStatus());
         return;
       }
+      if (e.key === 'Escape' && this.breakoutTool) {
+        e.preventDefault();
+        this.breakoutTool = false;
+        this.breakoutView = null;
+        this.breakoutStart = null;
+        this.breakoutCurrent = null;
+        this.el.style.cursor = '';
+        this.drawHints();
+        this.app.setStatus(this.defaultDrawingStatus());
+        return;
+      }
       if (e.key === 'Escape' && this.revisionTool) {
         e.preventDefault();
         this.toggleRevisionCloud();
@@ -3579,6 +3693,7 @@ export class DrawingWorkspace {
     this.drawSelection();
     this.syncPanel();
     this.el.focus({ preventScroll: true });
+    this.app.syncCommands();
   }
 
   /**
@@ -3645,7 +3760,16 @@ export class DrawingWorkspace {
         { label: tr("Edit view"), icon: 'drawingBaseView', run: () => this.select(viewId) },
         { label: tr("Create projected view"), icon: 'drawingProjectedView', run: () => this.startProjectedView() },
         { label: tr("Create section view"), icon: 'drawingSectionView', run: () => this.startView('section') },
+        { label: tr("Breakout View"), icon: 'drawingBreakView', run: () => this.toggleBreakoutTool() },
         sep,
+        {
+          label: tr("Rotate"), icon: 'rotate',
+          submenu: () => [
+            { label: tr("Rotate 90° CW"), run: () => this.rotateSelected(90) },
+            { label: tr("Rotate 90° CCW"), run: () => this.rotateSelected(270) },
+            { label: tr("Rotate 180°"), run: () => this.rotateSelected(180) },
+          ],
+        },
         { label: tr("Copy view"), icon: 'copy', run: () => this.copySelected() },
         { label: tr("Delete view"), icon: 'trash', run: () => this.deleteSelected() },
         { label: tr("Align views"), icon: 'axis', run: () => this.alignStandardViews() },
@@ -3682,6 +3806,24 @@ export class DrawingWorkspace {
     }
     this.el.focus({ preventScroll: true });
     this.app.setStatus(tr("Drag the selection, or use the arrow keys (Shift moves 10 mm)."));
+  }
+
+  /** Fusion Rotate: turn the selected view in 90° steps on the sheet. */
+  rotateSelected(delta: 90 | 180 | 270 = 90) {
+    if (!this.selected) {
+      this.app.setStatus(tr("Select a view before rotating it."));
+      return;
+    }
+    const id = this.selected;
+    this.update((doc) => {
+      const q = doc.views.find((r) => r.id === id);
+      if (!q) return;
+      const next = (((q.rotation ?? 0) + delta) % 360 + 360) % 360 as 0 | 90 | 180 | 270;
+      if (next) q.rotation = next;
+      else delete q.rotation;
+    }, tr("Rotate view"));
+    this.app.setStatus(tr("View rotated {0}°.", [String(delta)]));
+    this.refreshPanel();
   }
 
   /** Copies the selected annotation, or an independent view, a little to the right. */
@@ -4845,7 +4987,7 @@ export class DrawingPanel extends PropertyPanel {
       }, icon(v.visible === false ? 'eyeOff' : 'eye', 14));
       eye.addEventListener('click', (event) => { event.stopPropagation(); ws.setViewVisible(v.id, v.visible === false); });
       root.append(row(
-        `${tr("View {0}", [String(i)])}: ${VIEW_LABELS[v.kind]}${v.parent ? ` · ${tr("Projected")}` : ''}${v.breakAlignment ? ` · ${tr("Alignment broken")}` : ''}${v.breaks?.length ? ` · ${tr("Break")}` : ''}`,
+        `${tr("View {0}", [String(i)])}: ${VIEW_LABELS[v.kind]}${v.parent ? ` · ${tr("Projected")}` : ''}${v.breakAlignment ? ` · ${tr("Alignment broken")}` : ''}${v.breaks?.length ? ` · ${tr("Break")}` : ''}${v.breakouts?.length ? ` · ${tr("Breakout")}` : ''}${v.rotation ? ` · ${v.rotation}°` : ''}`,
         `view:${v.id}`, v.kind === 'isometric' ? 'viewIso' : 'drawingBaseView',
         v.scale ? scaleLabel(v.scale) : '', depth, undefined, false, eye,
       ));
@@ -5908,6 +6050,19 @@ export class DrawingPanel extends PropertyPanel {
     // Only the selected view opens its own controls, so the list stays short.
     const extra = ws.selected === v.id ? h('div', { class: 'rel-extra' }) : null;
     if (extra) extra.append(style);
+    if (extra) {
+      const rotation = selectField<string>(tr("Rotation"), String(v.rotation ?? 0), ['0', '90', '180', '270'].map((value) => ({ value, label: `${value}°` })), (value) => {
+        ws.updateFromPanel((x) => {
+          const q = x.views.find((r) => r.id === v.id);
+          if (!q) return;
+          const next = Number(value) as 0 | 90 | 180 | 270;
+          if (next) q.rotation = next;
+          else delete q.rotation;
+        }, tr("Rotation"));
+        ws.refreshPanel();
+      });
+      extra.append(rotation);
+    }
     if (extra && v.parent) {
       const parent = ws.doc?.views.find((q) => q.id === v.parent);
       if (parent) extra.append(h('div', { class: 'field-label' }, tr("Projected from {0}; it follows the base view.", [`${tr("View")} ${VIEW_LABELS[parent.kind]}`])));
@@ -5954,6 +6109,19 @@ export class DrawingPanel extends PropertyPanel {
           h('div', { class: 'row' }, remove)));
       }
       extra.append(...parts);
+      const addBk = h('button', { class: 'btn small', type: 'button' }, icon('drawingBreakView', 14), tr("Breakout view"));
+      addBk.addEventListener('click', () => { ws.selected = v.id; ws.toggleBreakoutTool(); });
+      const rows: HTMLElement[] = [];
+      for (const [i, bo] of (v.breakouts ?? []).entries()) {
+        const remove = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Delete breakout") }, icon('trash', 14));
+        remove.addEventListener('click', () => ws.updateFromPanel((x) => {
+          const q = x.views.find((r) => r.id === v.id);
+          if (q?.breakouts) q.breakouts = q.breakouts.filter((_, j) => j !== i);
+        }, tr("Delete breakout")));
+        rows.push(h('div', { class: 'rel-btn', style: { cursor: 'default' } },
+          h('div', { class: 'grow' }, `${tr("Breakout {0}", [String(i + 1)])} · ${bo.w.toFixed(1)} × ${bo.h.toFixed(1)}`), remove));
+      }
+      extra.append(h('div', { class: 'field-label' }, tr("Breakout view")), addBk, ...rows);
     }
     if (extra && v.kind === 'detail' && v.detail) {
       const det = v.detail;
