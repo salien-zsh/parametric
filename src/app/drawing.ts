@@ -239,6 +239,8 @@ export class DrawingWorkspace {
   private host: HTMLElement;
   private paper: HTMLElement;
   private selBox: HTMLElement;
+  /** Two grips on a selected centreline, dragged to stretch its ends. */
+  private clHandles: HTMLElement[] = [];
   active = false;
   selected: string | null = null;
   private zoom = 1;
@@ -405,11 +407,15 @@ export class DrawingWorkspace {
   constructor(private app: App) {
     this.paper = h('div', { class: 'paper', role: 'img', 'aria-label': tr("Drawing sheet") });
     this.selBox = h('div', { class: 'view-sel', hidden: true });
+    this.clHandles = [
+      h('div', { class: 'centerline-handle', hidden: true }),
+      h('div', { class: 'centerline-handle', hidden: true }),
+    ];
     this.hintLayer = h('div', { class: 'drawing-hints' });
     this.createFloat = h('div', { class: 'drawing-create-float', hidden: true, role: 'dialog', 'aria-label': tr("Drawing View") });
     this.transformFloat = h('div', { class: 'drawing-transform-float', hidden: true, role: 'dialog', 'aria-label': tr("Move or Rotate") });
     this.sheetFloat = h('div', { class: 'drawing-sheet-float', hidden: true, role: 'dialog', 'aria-label': tr("Add Sheet") });
-    this.host = h('div', { class: 'sheet-host' }, this.paper, this.selBox, this.hintLayer);
+    this.host = h('div', { class: 'sheet-host' }, this.paper, this.selBox, ...this.clHandles, this.hintLayer);
     this.sheetbar = h('div', { class: 'drawing-sheetbar', role: 'tablist', 'aria-label': tr("Sheets") });
     this.el = h('div', { class: 'drawing-ws', hidden: true, tabindex: '0', 'aria-label': tr("Drawing. Drag views to move them, use the wheel to zoom. Arrow keys move the selected view and Delete removes it.") }, this.host, this.createFloat, this.transformFloat, this.sheetFloat,
       h('div', { class: 'drawing-empty', hidden: true }, tr("There is no solid to draw yet. Build the part in the Model tab first.")), this.sheetbar);
@@ -642,8 +648,7 @@ export class DrawingWorkspace {
   }
 
   /** Other commands end the note, weld and revision-cloud tools so only one is live. */
-  private stopNoteTools() {
-    this.textTool = null;
+  private stopNoteTools() {    this.textTool = null;
     this.textLeader = null;
     this.weldTool = false;
     this.revisionTool = false;
@@ -653,6 +658,27 @@ export class DrawingWorkspace {
     this.breakoutView = null;
     this.breakoutStart = null;
     this.breakoutCurrent = null;
+  }
+
+  /** Ends a live drawing command from its palette, equivalent to Esc. */
+  cancelCommand() {
+    this.dimTool = false;
+    this.dimSeries = null;
+    this.dimFirst = null;
+    this.centerTool = null;
+    this.curveTool = false;
+    this.curveFirst = null;
+    this.pendingView = null;
+    this.projectedParent = null;
+    this.breakCreate = null;
+    this.detailCreate = null;
+    this.sectionCreate = null;
+    this.detailPick = null;
+    this.annotationPending = null;
+    this.el.style.cursor = '';
+    this.app.setStatus(tr("Command ended."));
+    this.drawHints();
+    this.syncPanel();
   }
 
   private pickTextPoint(x: number, y: number) {
@@ -999,7 +1025,7 @@ export class DrawingWorkspace {
     const d = this.doc;
     this.syncCreateFloat();
     this.syncTransformFloat();
-    const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedStandardDim, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedCenterline, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, this.pendingView, this.projectedParent, this.placementScale, this.placementStyle, this.detailCreate?.step, this.sectionCreate?.step, this.breakCreate?.step, this.breakCreate?.source, d.sheet, d.landscape, d.customSheet, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.displayStyle, v.label, v.showLabel, v.showWindow, v.visible, v.dims, v.dimFormats, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons, v.rotation, v.breakouts])]) : '';
+    const key = d ? JSON.stringify([this.browserFocus, this.dimTool, this.dimMode, this.centerTool, this.curveTool, this.selected, this.selectedDimension, this.selectedStandardDim, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedCenterline, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, this.pendingView, this.projectedParent, this.placementScale, this.placementStyle, this.detailCreate?.step, this.sectionCreate?.step, this.breakCreate?.step, this.breakCreate?.source, d.sheet, d.landscape, d.customSheet, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.displayStyle, v.label, v.showLabel, v.showWindow, v.visible, v.dims, v.dimFormats, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons, v.rotation, v.breakouts])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -1315,6 +1341,17 @@ export class DrawingWorkspace {
         : [standard.x0 - 14, standard.y0 - 4, standard.x0 - 2, standard.y1 + 4];
     }
     const box = note ?? standardBox ?? (f ? [f.x0 - 3, f.y0 - 3, f.x1 + 3, f.y1 + 3] as [number, number, number, number] : null);
+    const doc = this.doc;
+    const cl = doc && this.selectedCenterline ? (doc.centerlines ?? []).find((q) => q.id === this.selectedCenterline) : null;
+    const clView = cl && doc ? doc.views.find((q) => q.id === cl.view) : null;
+    const ends = cl && clView && cl.kind !== 'mark'
+      ? [this.sheetPoint(clView, cl.a), this.sheetPoint(clView, cl.b)] as ([number, number] | null)[]
+      : null;
+    this.clHandles.forEach((handle, i) => {
+      const end = ends?.[i];
+      handle.hidden = !end;
+      if (end) Object.assign(handle.style, { left: `${end[0]}px`, top: `${end[1]}px` });
+    });
     this.selBox.hidden = !box;
     if (!box) return;
     Object.assign(this.selBox.style, { left: `${box[0]}px`, top: `${box[1]}px`, width: `${box[2] - box[0]}px`, height: `${box[3] - box[1]}px` });
@@ -1402,6 +1439,48 @@ export class DrawingWorkspace {
     const start = (dim.sector ?? 0) === 0 ? t1 : t1 + delta;
     const sweep = (dim.sector ?? 0) === 0 ? delta : Math.PI * 2 - delta;
     return { at, start, sweep, r: Math.max(4, Math.abs(dim.offset)) };
+  }
+
+  /** The selected centreline's end grip under the pointer, in sheet millimetres. */
+  private centerlineEndpointAt(x: number, y: number): { id: string; end: 'a' | 'b' } | null {
+    const d = this.doc;
+    const id = this.selectedCenterline;
+    if (!d || !id) return null;
+    const cl = (d.centerlines ?? []).find((q) => q.id === id);
+    const view = cl ? d.views.find((v) => v.id === cl.view) : null;
+    if (!cl || !view || cl.kind === 'mark') return null;
+    const tol = 8 / this.zoom;
+    for (const end of ['a', 'b'] as const) {
+      const p = this.sheetPoint(view, cl[end]);
+      if (p && Math.hypot(p[0] - x, p[1] - y) <= tol) return { id, end };
+    }
+    return null;
+  }
+
+  /** A centreline or centre mark under the pointer, so it can be selected on the sheet. */
+  private centerlineAt(x: number, y: number, slack = 6): { id: string } | null {
+    const d = this.doc;
+    if (!d) return null;
+    const tol = slack / this.zoom;
+    let best: string | null = null;
+    let bestD = Infinity;
+    for (const cl of d.centerlines ?? []) {
+      const view = d.views.find((v) => v.id === cl.view);
+      if (!view) continue;
+      const a = this.sheetPoint(view, cl.a);
+      const b = this.sheetPoint(view, cl.b);
+      if (!a || !b) continue;
+      let dist = 0;
+      if (cl.kind === 'mark') dist = Math.hypot(a[0] - x, a[1] - y);
+      else {
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const len2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / len2));
+        dist = Math.hypot(x - (a[0] + dx * t), y - (a[1] + dy * t));
+      }
+      if (dist <= tol && dist < bestD) { bestD = dist; best = cl.id; }
+    }
+    return best ? { id: best } : null;
   }
 
   /** The placed dimension whose line is under the pointer. */
@@ -2173,6 +2252,7 @@ export class DrawingWorkspace {
       this.selected = null;
       this.browserFocus = 'symbols';
     }
+    this.drawSelection();
     this.syncPanel();
   }
 
@@ -2305,6 +2385,7 @@ export class DrawingWorkspace {
       this.hoverAt = null;
       this.drawHints();
       this.app.setStatus(this.defaultDrawingStatus());
+      this.syncPanel();
       return;
     }
     this.dimTool = true;
@@ -2351,10 +2432,40 @@ export class DrawingWorkspace {
         ? tr("Dimension: click two points on the geometry and the dimension is placed automatically (Esc to finish).")
         : tr("Dimension: click two points, then click where the dimension line should go (Esc to finish).")));
     this.el.focus({ preventScroll: true });
+    this.syncPanel();
   }
 
   private get dimActive() {
     return this.dimTool;
+  }
+
+  /** The live command's own palette: only these controls belong on the right. */
+  commandFocus(): 'dimension' | 'centerline' | 'curve' | 'view' | null {
+    if (this.dimTool) return 'dimension';
+    if (this.centerTool) return 'centerline';
+    if (this.curveTool) return 'curve';
+    if (this.pendingView) return 'view';
+    return null;
+  }
+
+  currentDimensionMode(): DimensionMode {
+    return this.dimMode;
+  }
+
+  currentCenterMode(): 'line' | 'mark' | 'symmetry' | 'circular' | null {
+    return this.centerTool;
+  }
+
+  currentViewKind(): string | null {
+    return this.pendingView;
+  }
+
+  currentPlacementScale(): number {
+    return this.placementScale ?? this.doc?.scale ?? 1;
+  }
+
+  currentPlacementStyle(): string {
+    return this.placementStyle ?? 'visible';
   }
 
   /** Chain or baseline dimensions: click a datum, then each feature point in turn. */
@@ -3325,6 +3436,7 @@ export class DrawingWorkspace {
       this.hoverHit = null;
       this.drawHints();
       this.app.setStatus(this.defaultDrawingStatus());
+      this.syncPanel();
       return;
     }
     this.centerTool = kind;
@@ -3353,6 +3465,7 @@ export class DrawingWorkspace {
     this.hoverHit = null;
     this.drawHints();
     this.el.focus({ preventScroll: true });
+    this.syncPanel();
   }
 
   private get centerActive() {
@@ -3392,6 +3505,7 @@ export class DrawingWorkspace {
       this.curveFirst = null;
       this.el.style.cursor = '';
       this.app.setStatus(this.defaultDrawingStatus());
+      this.syncPanel();
       return;
     }
     this.curveTool = true;
@@ -3403,6 +3517,7 @@ export class DrawingWorkspace {
     this.el.style.cursor = 'crosshair';
     this.app.setStatus(tr("Curve Min Max: click the first curve or hole (Shift for the farthest gap)."));
     this.el.focus({ preventScroll: true });
+    this.syncPanel();
   }
 
   private pickCurvePoint(x: number, y: number, farthest: boolean) {
@@ -3841,8 +3956,9 @@ export class DrawingWorkspace {
 
   private bind() {
     let drag: {
-      kind: 'pan' | 'view' | 'section' | 'dimension' | 'note'; sx: number; sy: number; ox: number; oy: number;
+      kind: 'pan' | 'view' | 'section' | 'dimension' | 'note' | 'centerline'; sx: number; sy: number; ox: number; oy: number;
       id?: string; axis?: 'x' | 'y'; scale?: number; offset?: number; moved: boolean;
+      centerlineEnd?: 'a' | 'b';
       noteKind?: 'text' | 'revision' | 'weld';
       nx?: number; ny?: number; qx?: number; qy?: number; at?: [number, number];
       dimKind?: string; ux?: number; uy?: number;
@@ -4072,6 +4188,20 @@ export class DrawingWorkspace {
           this.el.focus({ preventScroll: true });
           return;
         }
+        const grip = this.centerlineEndpointAt(x, y);
+        if (grip) {
+          this.el.setPointerCapture(e.pointerId);
+          drag = { kind: 'centerline', sx: e.clientX, sy: e.clientY, ox: 0, oy: 0, id: grip.id, centerlineEnd: grip.end, moved: false };
+          this.el.style.cursor = 'move';
+          return;
+        }
+        const centerline = this.centerlineAt(x, y);
+        if (centerline) {
+          this.el.setPointerCapture(e.pointerId);
+          this.selectCenterline(centerline.id);
+          this.el.focus({ preventScroll: true });
+          return;
+        }
       }
       const note = e.button === 0 && !this.dimActive ? this.noteAt(x, y) : null;
       if (note) {
@@ -4234,6 +4364,7 @@ export class DrawingWorkspace {
       if (!drag.moved && drag.kind === 'section') this.app.store.beginBatch(tr("Move cutting line"), () => { drag = null; });
       if (!drag.moved && drag.kind === 'dimension') this.app.store.beginBatch(tr("Move dimension line"), () => { drag = null; });
       if (!drag.moved && drag.kind === 'note') this.app.store.beginBatch(tr("Move annotation"), () => { drag = null; });
+      if (!drag.moved && drag.kind === 'centerline') this.app.store.beginBatch(tr("Stretch centreline"), () => { drag = null; });
       drag.moved = true;
       if (drag.kind === 'pan') {
         this.pan = { x: drag.ox + dx, y: drag.oy + dy };
@@ -4248,6 +4379,16 @@ export class DrawingWorkspace {
           const dim = d.dimensions?.find((q) => q.id === drag!.id);
           if (dim) dim.offset = offset;
         }, tr("Move dimension line"));
+      } else if (drag.kind === 'centerline') {
+        const id = drag.id!;
+        const end = drag.centerlineEnd!;
+        const [sx, sy] = this.toSheet(e.clientX, e.clientY);
+        this.update((d) => {
+          const cl = d.centerlines?.find((q) => q.id === id);
+          const view = cl ? d.views.find((v) => v.id === cl.view) : null;
+          const local = cl && view ? this.localAt(view, sx, sy) : null;
+          if (cl && local) cl[end] = local;
+        }, tr("Stretch centreline"));
       } else if (drag.kind === 'note') {
         const px = dx / this.zoom, py = dy / this.zoom;
         const noteKind = drag.noteKind, id = drag.id!;
@@ -6007,6 +6148,11 @@ export class DrawingPanel extends PropertyPanel {
 
   propertiesTitle(): string {
     const ws = this.ws;
+    const command = ws.commandFocus();
+    if (command === 'dimension') return tr("Dimension");
+    if (command === 'centerline') return ws.currentCenterMode() === 'mark' ? tr("Centre Mark") : tr("Centreline");
+    if (command === 'curve') return tr("Curve Min Max");
+    if (command === 'view') return tr("Create View");
     if (ws.selectedText || ws.selectedRevision || ws.selectedWeld || ws.selectedStandardDim || ws.selectedDimension || ws.selectedRoughness || ws.selectedDatum || ws.selectedFrame) return tr("Annotation Properties");
     if (this.focus.startsWith('view:')) return tr("View Properties");
     if (this.focus === 'title') return tr("Title Block Properties");
@@ -6151,6 +6297,11 @@ export class DrawingPanel extends PropertyPanel {
   /** Settings for the node picked in the browser; nothing else is shown. */
   private focusProperties(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement[] {
     const ws = this.ws;
+    const command = ws.commandFocus();
+    if (command === 'dimension') return [this.dimensionCommandSection()];
+    if (command === 'centerline') return [this.centerCommandSection()];
+    if (command === 'curve') return [this.curveCommandSection()];
+    if (command === 'view') return [this.viewCommandSection()];
     // A picked annotation opens only its own editor, as Fusion does, even when
     // the browser is still sitting on the Symbols folder that launched it.
     if (ws.selectedText) return [this.textsSection(d)];
@@ -6178,6 +6329,71 @@ export class DrawingPanel extends PropertyPanel {
     if (this.focus === 'changes') return [this.changeSection(d)];
     if (this.focus === 'model') return [this.modelViewSection()];
     return [this.sheetSection(d)];
+  }
+
+  /** The Dimension command's own palette, not the whole sheet browser. */
+  private dimensionCommandSection() {
+    const ws = this.ws;
+    const labels: Record<DimensionMode, string> = {
+      aligned: tr("Linear"), horizontal: tr("Horizontal"), vertical: tr("Vertical"),
+      diameter: tr("Diameter"), radius: tr("Radius"), angular: tr("Angular"),
+      ordinate: tr("Ordinate"), jogged: tr("Jogged radial"), arclength: tr("Arc length"),
+    };
+    const mode = ws.currentDimensionMode();
+    return section(tr("Dimension"), [
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Type")), h('div', { class: 'input' }, labels[mode])),
+      h('div', { class: 'hint' }, tr("Click the geometry, then place the dimension. Esc ends the command.")),
+      h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, this.commandDone()),
+    ], { icon: 'smartDimension' });
+  }
+
+  /** The Centreline or Centre Mark command's own palette. */
+  private centerCommandSection() {
+    const ws = this.ws;
+    const mode = ws.currentCenterMode();
+    const title = mode === 'mark' ? tr("Centre Mark") : mode === 'circular' ? tr("Circular centreline") : mode === 'symmetry' ? tr("Symmetry centreline") : tr("Centreline");
+    const markAll = h('button', { class: 'btn small', type: 'button' }, icon('drawingCenterMark', 14), tr("Mark every hole"));
+    markAll.addEventListener('click', () => ws.centerMarkPattern());
+    return section(title, [
+      h('div', { class: 'hint' }, mode === 'mark'
+        ? tr("Click a circular edge to add a centre mark.")
+        : mode === 'circular'
+          ? tr("Click a circular edge to run a centreline past both sides.")
+          : mode === 'symmetry'
+            ? tr("Click two points on one edge, then a point on the parallel edge.")
+            : tr("Click two parallel edges to run a centreline halfway between them.")),
+      ...(mode === 'mark' ? [markAll] : []),
+      h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, this.commandDone()),
+    ], { icon: 'centerline' });
+  }
+
+  /** The Curve Min Max command's own palette. */
+  private curveCommandSection() {
+    return section(tr("Curve Min Max"), [
+      h('div', { class: 'hint' }, tr("Click the first curve or hole, then the second. Hold Shift for the farthest gap. Esc ends the command.")),
+      h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, this.commandDone()),
+    ], { icon: 'drawingRadius' });
+  }
+
+  /** The Create View command's own palette while the sheet waits for its click. */
+  private viewCommandSection() {
+    const ws = this.ws;
+    const kind = ws.currentViewKind() ?? 'front';
+    const style = ws.currentPlacementStyle();
+    const styleLabel = style === 'shadedEdges' ? tr("Shaded with edges") : style === 'shaded' ? tr("Shaded") : style === 'hidden' ? tr("Hidden lines") : style === 'hiddenRemoved' ? tr("Hidden lines removed") : tr("Visible lines");
+    return section(tr("Create View"), [
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Orientation")), h('div', { class: 'input' }, VIEW_LABELS[kind as keyof typeof VIEW_LABELS] ?? kind)),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Scale")), h('div', { class: 'input' }, scaleLabel(ws.currentPlacementScale()))),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Display style")), h('div', { class: 'input' }, styleLabel)),
+      h('div', { class: 'hint' }, tr("Click on the sheet to place the view. Use the Create View dialog for scale and style.")),
+      h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, this.commandDone()),
+    ], { icon: 'drawingBaseView' });
+  }
+
+  private commandDone() {
+    const done = h('button', { class: 'btn small', type: 'button' }, icon('check', 14), tr("Done"));
+    done.addEventListener('click', () => this.ws.cancelCommand());
+    return done;
   }
 
   private field(label: string, value: string, set: (v: string) => void) {

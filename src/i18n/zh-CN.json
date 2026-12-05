@@ -3099,5 +3099,14 @@
   "Width × height (mm)": "宽 × 高（毫米）",
   "Custom {0} × {1}": "自定义 {0} × {1}",
   "Custom sheet size": "自定义图纸尺寸",
+  "Click the geometry, then place the dimension. Esc ends the command.": "单击几何体，再放置尺寸。按 Esc 结束命令。",
+  "Mark every hole": "标记所有孔",
+  "Click a circular edge to add a centre mark.": "单击圆边以添加中心标记。",
+  "Click a circular edge to run a centreline past both sides.": "单击圆边，生成贯穿孔两侧的中心线。",
+  "Click two points on one edge, then a point on the parallel edge.": "在一条边上单击两点，再单击平行边上的点。",
+  "Click the first curve or hole, then the second. Hold Shift for the farthest gap. Esc ends the command.": "单击第一条曲线或孔，再单击第二条。按住 Shift 测最远距离。按 Esc 结束命令。",
+  "Click on the sheet to place the view. Use the Create View dialog for scale and style.": "在图纸上单击以放置视图。比例和显示样式在创建视图对话框中设置。",
+  "Command ended.": "命令已结束。",
+  "Stretch centreline": "拉伸中心线",
   "Browser": "浏览器"
 }

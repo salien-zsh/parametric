@@ -66,6 +66,18 @@ test('centreline and centre mark tools add manual annotations', async ({ page })
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.centerlines.length)).toBe(1);
   expect(await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.centerlines[0].kind)).toBe('line');
 
+  // The placed line can be picked on the sheet, and its end grip stretches it.
+  await page.keyboard.press('Escape');
+  await page.mouse.click((points.a[0] + points.b[0]) / 2, (points.a[1] + points.b[1]) / 2);
+  await expect(page.locator('.centerline-handle:visible')).toHaveCount(2);
+  const before = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.centerlines[0].b);
+  await page.mouse.move(points.b[0], points.b[1]);
+  await page.mouse.down();
+  await page.mouse.move(points.b[0] + 24, points.b[1] + 14, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.centerlines[0].b))
+    .not.toEqual(before);
+
   if (points.rim) {
     await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:centermark'));
     await page.mouse.click(points.rim[0], points.rim[1]);

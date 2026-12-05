@@ -742,6 +742,7 @@ a.icon-btn { text-decoration: none; }
 .paper { position: relative; background: #fff; outline: 1px solid var(--border-strong); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35); }
 .paper svg { display: block; }
 .view-sel { position: absolute; border: 1px dashed var(--accent); pointer-events: none; }
+.centerline-handle { position: absolute; width: 7px; height: 7px; border: 1px solid #0b5cad; border-radius: 50%; background: #e8f3ff; transform: translate(-50%, -50%); pointer-events: none; }
 .drawing-hints { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; z-index: 3; }
 .drawing-hints svg { display: block; width: 100%; height: 100%; }
 .dim-inline {
