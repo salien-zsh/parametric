@@ -283,6 +283,9 @@ export class DrawingWorkspace {
   private extensionFirst: { view: string; p: [number, number]; dir: [number, number] } | null = null;
   /** Insert Image: a JPEG data URL waiting for its placement click. */
   private imagePending: { href: string; pxW: number; pxH: number } | null = null;
+  /** Curve Min Max: the first picked curve or circle. */
+  private curveFirst: { view: string; a: [number, number]; b: [number, number]; c?: [number, number]; r?: number } | null = null;
+  private curveTool = false;
   private centerSecond: { view: string; p: [number, number] } | null = null;
   /** Text tool: a plain note, or a leader note that first picks a projected point. */
   private textTool: 'text' | 'leader' | null = null;
@@ -1998,6 +2001,22 @@ export class DrawingWorkspace {
     this.app.setStatus(on ? tr("Break added to the dimension line.") : tr("Break removed from the dimension line."));
   }
 
+  /** Fusion Flip Arrows: point the selected dimension's arrowheads outward. */
+  toggleDimensionArrows() {
+    const d = this.doc;
+    const dim = d && this.selectedDimension ? (d.dimensions ?? []).find((q) => q.id === this.selectedDimension) : null;
+    if (!dim) {
+      this.app.setStatus(tr("Select a dimension before flipping its arrows."));
+      return;
+    }
+    const on = !dim.flipArrows;
+    this.update((doc) => {
+      const target = (doc.dimensions ?? []).find((q) => q.id === dim.id);
+      if (target) target.flipArrows = on;
+    }, tr("Flip arrows"));
+    this.app.setStatus(on ? tr("Arrowheads flipped outward.") : tr("Arrowheads flipped inward."));
+  }
+
   /** Opens or closes the tolerance editor for a manual dimension. */
   selectDimension(id: string | null) {
     this.selectedDimension = id;
@@ -3302,6 +3321,90 @@ export class DrawingWorkspace {
     this.el.focus({ preventScroll: true });
   }
 
+  /** Fusion Curve Min Max: measure the nearest (or farthest, with Shift) gap between two curves. */
+  toggleCurveMinMax() {
+    if (this.curveTool) {
+      this.curveTool = false;
+      this.curveFirst = null;
+      this.el.style.cursor = '';
+      this.app.setStatus(this.defaultDrawingStatus());
+      return;
+    }
+    this.curveTool = true;
+    this.curveFirst = null;
+    this.dimTool = false;
+    this.matchTool = false;
+    this.matchSource = null;
+    this.imagePending = null;
+    this.el.style.cursor = 'crosshair';
+    this.app.setStatus(tr("Curve Min Max: click the first curve or hole (Shift for the farthest gap)."));
+    this.el.focus({ preventScroll: true });
+  }
+
+  private pickCurvePoint(x: number, y: number, farthest: boolean) {
+    const d = this.doc;
+    if (!d) return;
+    const view = this.viewAt(x, y) ? d.views.find((q) => q.id === this.viewAt(x, y)) : null;
+    if (!view) { this.app.setStatus(tr("Pick a curve inside a view.")); return; }
+    const pr = this.cache.get(view.id)?.result;
+    if (!pr?.bounds) { this.app.setStatus(tr("This view has not been projected yet.")); return; }
+    const local = this.localAt(view, x, y)!;
+    const s = this.effectiveScale(view);
+    const circles = this.projectedCircles(view);
+    const circle = circles
+      .map((c) => ({ c, d: Math.abs(Math.hypot(local[0] - c.x, local[1] - c.y) - c.r) }))
+      .filter((q) => q.d * s * this.zoom <= 6)
+      .sort((a, b) => a.d - b.d)[0];
+    let picked: { a: [number, number]; b: [number, number]; c?: [number, number]; r?: number };
+    if (circle) picked = { a: [circle.c.x, circle.c.y], b: [circle.c.x, circle.c.y], c: [circle.c.x, circle.c.y], r: circle.c.r };
+    else {
+      const edge = projectionEdgeNearest(pr, local);
+      if (!edge || edge.d * s * this.zoom > 6) { this.app.setStatus(tr("Pick a curve or a hole.")); return; }
+      picked = { a: edge.a, b: edge.b };
+    }
+    if (!this.curveFirst) {
+      this.curveFirst = { view: view.id, ...picked };
+      this.app.setStatus(tr("Curve Min Max: click the second curve or hole."));
+      return;
+    }
+    if (this.curveFirst.view !== view.id) { this.app.setStatus(tr("Both curves must be in the same view.")); return; }
+    const first = this.curveFirst;
+    const sample = (f: typeof picked | typeof first): [number, number][] => {
+      if (f.c && f.r != null) {
+        const pts: [number, number][] = [];
+        for (let i = 0; i < 16; i++) {
+          const t = (i / 16) * Math.PI * 2;
+          pts.push([f.c[0] + Math.cos(t) * f.r, f.c[1] + Math.sin(t) * f.r]);
+        }
+        return pts;
+      }
+      return [f.a, f.b];
+    };
+    let best: [number, number, number, number] | null = null;
+    let bestD = farthest ? -Infinity : Infinity;
+    for (const p of sample(first)) for (const q of sample(picked)) {
+      const dist = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      if (farthest ? dist > bestD : dist < bestD) { bestD = dist; best = [p[0], p[1], q[0], q[1]]; }
+    }
+    if (!best) { this.app.setStatus(tr("Those two selections cannot be measured.")); return; }
+    const length = Math.hypot(best[2] - best[0], best[3] - best[1]);
+    if (length < 0.5) { this.app.setStatus(tr("The two curves are touching at that point.")); return; }
+    const existing = d.dimensions ?? [];
+    let n = existing.length + 1;
+    const used = new Set(existing.map((q) => q.id));
+    while (used.has(`dim${n}`)) n++;
+    this.update((doc) => {
+      doc.dimensions = [...(doc.dimensions ?? []), {
+        id: `dim${n}`, view: view.id, a: [best![0], best![1]], b: [best![2], best![3]], offset: 9, kind: 'aligned',
+      }];
+    }, tr("Curve Min Max"));
+    this.curveFirst = null;
+    this.el.style.cursor = 'crosshair';
+    this.app.setStatus(farthest
+      ? tr("Farthest gap dimension added. Click the first curve for another, or Esc.")
+      : tr("Nearest gap dimension added. Click the first curve for another, or Esc."));
+  }
+
   private pickExtensionPoint(x: number, y: number) {
     const d = this.doc;
     if (!d) return;
@@ -3796,6 +3899,12 @@ export class DrawingWorkspace {
       if (this.centerActive && e.button === 0) {
         this.el.setPointerCapture(e.pointerId);
         this.pickCenterPoint(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
+      if (this.curveTool && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickCurvePoint(x, y, e.shiftKey);
         this.el.focus({ preventScroll: true });
         return;
       }
@@ -4317,6 +4426,11 @@ export class DrawingWorkspace {
         e.preventDefault();
         this.sheetFloat.hidden = true;
         this.sheetFloat.replaceChildren();
+        return;
+      }
+      if (e.key === 'Escape' && this.curveTool) {
+        e.preventDefault();
+        this.toggleCurveMinMax();
         return;
       }
       if (e.key === 'Escape' && this.imagePending) {

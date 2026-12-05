@@ -3080,5 +3080,18 @@
   "Insert Image: click on the sheet where the picture should sit (Esc to cancel).": "插入图像：在图纸上点击图片的位置（Esc 取消）。",
   "Image placed on the sheet.": "图片已放到图纸上。",
   "That file is not a picture this drawing can place.": "该文件不是此工程图可以放置的图片。",
+  "Flip Arrows": "翻转箭头",
+  "Curve Min Max": "曲线最小最大值",
+  "Select a dimension before flipping its arrows.": "请先选择尺寸再翻转箭头。",
+  "Arrowheads flipped outward.": "箭头已向外翻转。",
+  "Arrowheads flipped inward.": "箭头已向内翻转。",
+  "Curve Min Max: click the first curve or hole (Shift for the farthest gap).": "曲线最小最大值：点击第一条曲线或孔（按住 Shift 测最远距离）。",
+  "Curve Min Max: click the second curve or hole.": "曲线最小最大值：点击第二条曲线或孔。",
+  "Both curves must be in the same view.": "两条曲线必须在同一视图中。",
+  "Pick a curve or a hole.": "请选择一条曲线或孔。",
+  "Nearest gap dimension added. Click the first curve for another, or Esc.": "已添加最近距离尺寸。可继续点击第一条曲线，或按 Esc。",
+  "Farthest gap dimension added. Click the first curve for another, or Esc.": "已添加最远距离尺寸。可继续点击第一条曲线，或按 Esc。",
+  "Those two selections cannot be measured.": "这两个选择无法测量。",
+  "The two curves are touching at that point.": "两条曲线在该点相接。",
   "Browser": "浏览器"
 }

@@ -1034,6 +1034,8 @@ export interface DrawingDimension {
   ordinateAxis?: 'x' | 'y';
   /** Draw a short break in the dimension line (Fusion Dimension Break). */
   breakLine?: boolean;
+  /** Turn the arrowheads outward instead of inward (Fusion Flip Arrows). */
+  flipArrows?: boolean;
 }
 
 /** A manually placed centreline or centre mark on a projected view. */

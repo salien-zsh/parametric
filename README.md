@@ -1,3 +1,4 @@
+- **Curve Min Max and Flip Arrows**: Curve Min Max measures the nearest gap between two curves or holes (Shift takes the farthest gap), and Flip Arrows turns a selected dimension's arrowheads outward when the line is too tight.
 - **Shaded views**: Display style now includes Shaded and Shaded with edges; a flat tone fills the projected outline (holes stay open with the even-odd rule), and the filled view exports to both SVG and PDF.
 - **Insert Image**: a JPEG or PNG picture is read into the sheet as a self-contained JPEG, placed with a click and exported inside the PDF as an image XObject, without shipping separate files.
 - **Add Sheet card**: the plus on the sheet bar opens Fusion's Add Sheet card with the sheet format and orientation, instead of silently adding an A3 sheet; OK adds the sheet at the drawing's current scale.

@@ -532,11 +532,11 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       if (kind === 'horizontal' || kind === 'vertical') {
         const length = Math.abs(kind === 'horizontal' ? dim.b[0] - dim.a[0] : dim.b[1] - dim.a[1]);
         const measured = info.formatLength(length);
-        orthogonalDimension(items, p1, p2, kind, dim.offset, dimensionValueLabel(measured, dim), dim.tolerance, info.formatLength, style, !!dim.breakLine);
+        orthogonalDimension(items, p1, p2, kind, dim.offset, dimensionValueLabel(measured, dim), dim.tolerance, info.formatLength, style, !!dim.breakLine, !!dim.flipArrows);
         continue;
       }
       const length = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
-      linearDimension(items, p1, p2, dim.offset, dimensionValueLabel(info.formatLength(length), dim), dim.tolerance, info.formatLength, style, !!dim.breakLine);
+      linearDimension(items, p1, p2, dim.offset, dimensionValueLabel(info.formatLength(length), dim), dim.tolerance, info.formatLength, style, !!dim.breakLine, !!dim.flipArrows);
     }
     // Breakout views: mask the front face inside the region, then show the
     // edges that were hidden behind it, closed by a Fusion-style boundary.
@@ -1269,6 +1269,7 @@ function linearDimension(
   formatValue: (mm: number) => string,
   style: ResolvedDrawingStyle,
   broken = false,
+  flip = false,
 ) {
   const dx = p2[0] - p1[0];
   const dy = p2[1] - p1[1];
@@ -1303,8 +1304,8 @@ function linearDimension(
       c: [base[0] - nx * half, base[1] - ny * half],
     });
   };
-  arrow(q1, 1);
-  arrow(q2, -1);
+  arrow(q1, flip ? -1 : 1);
+  arrow(q2, flip ? 1 : -1);
   const mid: [number, number] = [(q1[0] + q2[0]) / 2, (q1[1] + q2[1]) / 2];
   // ISO 129: the value runs parallel to the dimension line and stays readable
   // from the bottom or right of the sheet.
@@ -1332,6 +1333,7 @@ function orthogonalDimension(
   formatValue: (mm: number) => string,
   style: ResolvedDrawingStyle,
   broken = false,
+  flip = false,
 ) {
   const w = style.lineWidth, over = 1.5, back = style.arrowSize, half = Math.max(0.45, style.arrowSize * 0.32);
   const tip = (at: [number, number], inward: [number, number]) => {
@@ -1347,8 +1349,8 @@ function orthogonalDimension(
     if (broken && Math.abs(x2 - x1) > 10) dimensionBreak(items, [(x1 + x2) / 2, y], 1, 0, 0, 1, w);
     else items.push({ t: 'line', x1, y1: y, x2, y2: y, w });
     const inward = x2 > x1 ? 1 : -1;
-    tip([x1, y], [inward, 0]);
-    tip([x2, y], [-inward, 0]);
+    tip([x1, y], [inward * (flip ? -1 : 1), 0]);
+    tip([x2, y], [-inward * (flip ? -1 : 1), 0]);
     dimensionLabel(items, text, tol, formatValue, (x1 + x2) / 2, y - style.lineGap, style.textHeight, 'middle', 0, style.lineGap);
   } else {
     const x = Math.min(p1[0], p2[0]) - offset;
@@ -1359,8 +1361,8 @@ function orthogonalDimension(
     if (broken && Math.abs(y2 - y1) > 10) dimensionBreak(items, [x, (y1 + y2) / 2], 0, 1, 1, 0, w);
     else items.push({ t: 'line', x1: x, y1, x2: x, y2, w });
     const inward = y2 > y1 ? 1 : -1;
-    tip([x, y1], [0, inward]);
-    tip([x, y2], [0, -inward]);
+    tip([x, y1], [0, inward * (flip ? -1 : 1)]);
+    tip([x, y2], [0, -inward * (flip ? -1 : 1)]);
     dimensionLabel(items, text, tol, formatValue, x - style.lineGap, (y1 + y2) / 2, style.textHeight, 'middle', -90, style.lineGap);
   }
 }
