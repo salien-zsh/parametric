@@ -4,7 +4,7 @@
 
 import type { ProjectionResult } from '../kernel/protocol';
 import { type Vec3, cross, normalize } from '../math/vec';
-import type { DrawingDatumModifier, DrawingDimensionFormat, DrawingDoc, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingStyle, DrawingText, DrawingTolerance, DrawingView, DrawingViewDisplayStyle, DrawingViewKind, DrawingWeldType, SheetSize } from '../model/types';
+import type { DrawingDatumModifier, DrawingDimensionFormat, DrawingDoc, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingHoleTable, DrawingRoughnessSymbol, DrawingStyle, DrawingText, DrawingTolerance, DrawingView, DrawingViewDisplayStyle, DrawingViewKind, DrawingWeldType, SheetSize } from '../model/types';
 import { PdfPage, buildPdf, textWidth } from './pdf';
 import { tr } from '../i18n';
 
@@ -467,6 +467,11 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       centreline(items, [tx + c.a[0] * scale, ty + c.a[1] * scale], [tx + c.b[0] * scale, ty + c.b[1] * scale],
         c.kind ?? 'line', scale, style);
     }
+    // Edge extensions carry a visible edge on past its end.
+    for (const c of d.extensions ?? []) {
+      if (c.view !== v.id) continue;
+      items.push({ t: 'line', x1: tx + c.a[0] * scale, y1: ty + c.a[1] * scale, x2: tx + c.b[0] * scale, y2: ty + c.b[1] * scale, w: VISIBLE_W });
+    }
     // Manual dimensions: true model lengths or radii, placed at their offset.
     for (const dim of d.dimensions ?? []) {
       if (dim.view !== v.id) continue;
@@ -479,15 +484,34 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
         angularDimension(items, l1, l2, l3, l4, dim.offset, dim.sector ?? 0, dim.text?.trim() || '', style);
         continue;
       }
-      if (kind === 'diameter' || kind === 'radius') {
+      if (kind === 'ordinate') {
+        const axis = dim.ordinateAxis === 'y' ? 'y' : 'x';
+        const length = Math.abs(axis === 'x' ? dim.b[0] - dim.a[0] : dim.b[1] - dim.a[1]);
+        ordinateDimension(
+          items,
+          [tx + dim.a[0] * scale, ty + dim.a[1] * scale],
+          [tx + dim.b[0] * scale, ty + dim.b[1] * scale],
+          axis,
+          dim.offset,
+          dimensionValueLabel(info.formatLength(length), dim),
+          dim.tolerance,
+          info.formatLength,
+          style,
+        );
+        continue;
+      }
+      if (kind === 'diameter' || kind === 'radius' || kind === 'jogged' || kind === 'arclength') {
         const radius = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
-        const measured = info.formatLength(radius * (kind === 'radius' ? 1 : 2));
-        const text = dimensionValueLabel(measured, dim, kind === 'radius' ? 'R' : 'Ø');
+        const measured = kind === 'arclength'
+          ? info.formatLength(Math.PI * radius * 2)
+          : info.formatLength(radius * (kind === 'diameter' ? 2 : 1));
+        const prefix = kind === 'diameter' ? 'Ø' : kind === 'arclength' ? '⌒' : 'R';
+        const text = dimensionValueLabel(measured, dim, prefix);
         radialDimension(
           items,
           [tx + dim.a[0] * scale, ty + dim.a[1] * scale],
           [tx + dim.b[0] * scale, ty + dim.b[1] * scale],
-          kind,
+          kind === 'diameter' ? 'diameter' : kind === 'jogged' ? 'jogged' : 'radius',
           text,
           dim.offset,
           dim.tolerance,
@@ -501,11 +525,11 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       if (kind === 'horizontal' || kind === 'vertical') {
         const length = Math.abs(kind === 'horizontal' ? dim.b[0] - dim.a[0] : dim.b[1] - dim.a[1]);
         const measured = info.formatLength(length);
-        orthogonalDimension(items, p1, p2, kind, dim.offset, dimensionValueLabel(measured, dim), dim.tolerance, info.formatLength, style);
+        orthogonalDimension(items, p1, p2, kind, dim.offset, dimensionValueLabel(measured, dim), dim.tolerance, info.formatLength, style, !!dim.breakLine);
         continue;
       }
       const length = Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
-      linearDimension(items, p1, p2, dim.offset, dimensionValueLabel(info.formatLength(length), dim), dim.tolerance, info.formatLength, style);
+      linearDimension(items, p1, p2, dim.offset, dimensionValueLabel(info.formatLength(length), dim), dim.tolerance, info.formatLength, style, !!dim.breakLine);
     }
     // Breakout views: mask the front face inside the region, then show the
     // edges that were hidden behind it, closed by a Fusion-style boundary.
@@ -564,6 +588,7 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
       }
     }
   }
+  for (const table of d.holeTables ?? []) holeTable(items, table, style);
   derivedMarkers(items, d, placed, letters, style);
   const notesLines = d.notes.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   // One note fits the title block cell; several become a notes list at the top left.
@@ -584,6 +609,35 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
 }
 
 type Box = [x0: number, y0: number, x1: number, y1: number];
+
+/** An ordinate dimension: a leader from the feature with its X or Y value from a datum. */
+function ordinateDimension(
+  items: Item[],
+  datum: [number, number],
+  target: [number, number],
+  axis: 'x' | 'y',
+  offset: number,
+  text: string,
+  tol: DrawingTolerance | undefined,
+  formatValue: (mm: number) => string,
+  style: ResolvedDrawingStyle,
+) {
+  const dist = Math.max(6, Math.abs(offset || 10));
+  const horiz = axis === 'x';
+  const out: [number, number] = horiz ? [0, -1] : [1, 0];
+  const end: [number, number] = [target[0] + out[0] * dist, target[1] + out[1] * dist];
+  const towards = (horiz ? datum[0] - target[0] : datum[1] - target[1]) >= 0 ? 1 : -1;
+  const along: [number, number] = horiz ? [towards, 0] : [0, towards];
+  const shoulder: [number, number] = [end[0] + along[0] * 4, end[1] + along[1] * 4];
+  items.push({ t: 'line', x1: target[0], y1: target[1], x2: end[0], y2: end[1], w: style.lineWidth });
+  items.push({ t: 'line', x1: end[0], y1: end[1], x2: shoulder[0], y2: shoulder[1], w: style.lineWidth });
+  // A short tick where the ordinate line meets the feature.
+  items.push({ t: 'line', x1: target[0] - (horiz ? 1.5 : 0), y1: target[1] - (horiz ? 0 : 1.5), x2: target[0] + (horiz ? 1.5 : 0), y2: target[1] + (horiz ? 0 : 1.5), w: style.lineWidth });
+  const anchor = horiz ? (towards > 0 ? 'start' : 'end') : 'end';
+  const lx = shoulder[0] + (horiz ? towards * 0.8 : -0.8);
+  const ly = shoulder[1] - style.textHeight * 0.3;
+  dimensionLabel(items, text, tol, formatValue, lx, ly, style.textHeight, anchor, horiz ? 0 : -90, style.lineGap);
+}
 
 /** A diameter callout led off a hole: leader, short shoulder and the text. */
 function holeCallout(items: Item[], cx: number, cy: number, r: number, text: string, style: ResolvedDrawingStyle) {
@@ -1178,6 +1232,24 @@ function dimensionLabel(
   }
 }
 
+/** Draws a short zigzag break across a dimension line at its midpoint. */
+function dimensionBreak(items: Item[], at: [number, number], ux: number, uy: number, nx: number, ny: number, w: number) {
+  const half = 2.4, amp = 0.9;
+  const a: [number, number] = [at[0] - ux * half, at[1] - uy * half];
+  const b: [number, number] = [at[0] + ux * half, at[1] + uy * half];
+  const zig: [number, number][] = [
+    [a[0] - nx * amp, a[1] - ny * amp],
+    [at[0] - ux * half * 0.35, at[1] - uy * half * 0.35],
+    [at[0] + ux * half * 0.35, at[1] + uy * half * 0.35],
+    [b[0] + nx * amp, b[1] + ny * amp],
+  ];
+  items.push({ t: 'line', x1: a[0], y1: a[1], x2: zig[0][0], y2: zig[0][1], w });
+  items.push({ t: 'line', x1: zig[0][0], y1: zig[0][1], x2: zig[1][0], y2: zig[1][1], w });
+  items.push({ t: 'line', x1: zig[1][0], y1: zig[1][1], x2: zig[2][0], y2: zig[2][1], w });
+  items.push({ t: 'line', x1: zig[2][0], y1: zig[2][1], x2: zig[3][0], y2: zig[3][1], w });
+  items.push({ t: 'line', x1: zig[3][0], y1: zig[3][1], x2: b[0], y2: b[1], w });
+}
+
 /** An aligned linear dimension with arrows, extension lines and its value. */
 function linearDimension(
   items: Item[],
@@ -1188,6 +1260,7 @@ function linearDimension(
   tol: DrawingTolerance | undefined,
   formatValue: (mm: number) => string,
   style: ResolvedDrawingStyle,
+  broken = false,
 ) {
   const dx = p2[0] - p1[0];
   const dy = p2[1] - p1[1];
@@ -1204,7 +1277,12 @@ function linearDimension(
   const over = 1.5 * Math.sign(offset || 1);
   items.push({ t: 'line', x1: p1[0], y1: p1[1], x2: q1[0] + nx * over, y2: q1[1] + ny * over, w });
   items.push({ t: 'line', x1: p2[0], y1: p2[1], x2: q2[0] + nx * over, y2: q2[1] + ny * over, w });
-  items.push({ t: 'line', x1: q1[0], y1: q1[1], x2: q2[0], y2: q2[1], w });
+  if (broken && len > 10) {
+    const mid: [number, number] = [(q1[0] + q2[0]) / 2, (q1[1] + q2[1]) / 2];
+    dimensionBreak(items, mid, ux, uy, nx, ny, w);
+  } else {
+    items.push({ t: 'line', x1: q1[0], y1: q1[1], x2: q2[0], y2: q2[1], w });
+  }
   const arrow = (at: [number, number], sign: 1 | -1) => {
     const tip: [number, number] = at;
     const back = style.arrowSize;
@@ -1245,6 +1323,7 @@ function orthogonalDimension(
   tol: DrawingTolerance | undefined,
   formatValue: (mm: number) => string,
   style: ResolvedDrawingStyle,
+  broken = false,
 ) {
   const w = style.lineWidth, over = 1.5, back = style.arrowSize, half = Math.max(0.45, style.arrowSize * 0.32);
   const tip = (at: [number, number], inward: [number, number]) => {
@@ -1257,7 +1336,8 @@ function orthogonalDimension(
     if (Math.abs(x2 - x1) < 1e-6) return;
     items.push({ t: 'line', x1, y1: p1[1], x2: x1, y2: y + over * Math.sign(offset || 1), w });
     items.push({ t: 'line', x1: x2, y1: p2[1], x2, y2: y + over * Math.sign(offset || 1), w });
-    items.push({ t: 'line', x1, y1: y, x2, y2: y, w });
+    if (broken && Math.abs(x2 - x1) > 10) dimensionBreak(items, [(x1 + x2) / 2, y], 1, 0, 0, 1, w);
+    else items.push({ t: 'line', x1, y1: y, x2, y2: y, w });
     const inward = x2 > x1 ? 1 : -1;
     tip([x1, y], [inward, 0]);
     tip([x2, y], [-inward, 0]);
@@ -1268,7 +1348,8 @@ function orthogonalDimension(
     if (Math.abs(y2 - y1) < 1e-6) return;
     items.push({ t: 'line', x1: p1[0], y1, x2: x - over * Math.sign(offset || 1), y2: y1, w });
     items.push({ t: 'line', x1: p2[0], y1: y2, x2: x - over * Math.sign(offset || 1), y2, w });
-    items.push({ t: 'line', x1: x, y1, x2: x, y2, w });
+    if (broken && Math.abs(y2 - y1) > 10) dimensionBreak(items, [x, (y1 + y2) / 2], 0, 1, 1, 0, w);
+    else items.push({ t: 'line', x1: x, y1, x2: x, y2, w });
     const inward = y2 > y1 ? 1 : -1;
     tip([x, y1], [0, inward]);
     tip([x, y2], [0, -inward]);
@@ -1389,7 +1470,7 @@ function radialDimension(
   items: Item[],
   centre: [number, number],
   rim: [number, number],
-  kind: 'diameter' | 'radius',
+  kind: 'diameter' | 'radius' | 'jogged',
   text: string,
   offset: number,
   tol: DrawingTolerance | undefined,
@@ -1416,24 +1497,62 @@ function radialDimension(
     tip(near, [-ux, -uy]);
   }
   const reach = Math.max(6, offset);
-  const label: [number, number] = [near[0] + ux * reach, near[1] + uy * reach];
-  items.push({ t: 'line', x1: near[0], y1: near[1], x2: label[0], y2: label[1], w });
+  let label: [number, number] = [near[0] + ux * reach, near[1] + uy * reach];
+  if (kind === 'jogged') {
+    // A jogged radial leader steps aside so the value can sit clear of crowded geometry.
+    const nx = -uy, ny = ux;
+    const jog = Math.max(2.5, style.textHeight * 0.9);
+    const p1: [number, number] = [near[0] + ux * reach * 0.45, near[1] + uy * reach * 0.45];
+    const p2: [number, number] = [p1[0] + nx * jog + ux * reach * 0.12, p1[1] + ny * jog + uy * reach * 0.12];
+    const p3: [number, number] = [p2[0] - nx * jog + ux * reach * 0.3, p2[1] - ny * jog + uy * reach * 0.3];
+    items.push({ t: 'line', x1: near[0], y1: near[1], x2: p1[0], y2: p1[1], w });
+    items.push({ t: 'line', x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1], w });
+    items.push({ t: 'line', x1: p2[0], y1: p2[1], x2: p3[0], y2: p3[1], w });
+    label = p3;
+  } else {
+    items.push({ t: 'line', x1: near[0], y1: near[1], x2: label[0], y2: label[1], w });
+  }
   const anchor = ux >= 0 ? 'start' : 'end';
   dimensionLabel(items, text, tol, formatValue, label[0] + (ux >= 0 ? 0.8 : -0.8), label[1] - style.textHeight * 0.3, style.textHeight * 1.08, anchor, 0, style.lineGap);
 }
 
 /** Geometry for the live dimension preview while the user places its line. */
 export function dimensionPreviewItems(
-  p1: [number, number], p2: [number, number], kind: 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius', offset: number, text: string, style: ResolvedDrawingStyle,
+  p1: [number, number], p2: [number, number], kind: 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius' | 'jogged' | 'arclength', offset: number, text: string, style: ResolvedDrawingStyle,
 ): Item[] {
   const items: Item[] = [];
-  if (kind === 'diameter' || kind === 'radius') radialDimension(items, p1, p2, kind, text, offset, undefined, String, style);
-  else if (kind === 'horizontal' || kind === 'vertical') orthogonalDimension(items, p1, p2, kind, offset, text, undefined, String, style);
+  if (kind === 'diameter' || kind === 'radius' || kind === 'jogged' || kind === 'arclength') {
+    radialDimension(items, p1, p2, kind === 'diameter' ? 'diameter' : kind === 'jogged' ? 'jogged' : 'radius', text, offset, undefined, String, style);
+  } else if (kind === 'horizontal' || kind === 'vertical') orthogonalDimension(items, p1, p2, kind, offset, text, undefined, String, style);
   else linearDimension(items, p1, p2, offset, text, undefined, String, style);
   return items;
 }
 
 /** A centreline between two paper points, or a centre mark across a circle. */
+/** A compact Fusion-style hole table: title, column header, one row per hole. */
+function holeTable(items: Item[], table: DrawingHoleTable, style: ResolvedDrawingStyle) {
+  const w = 68, head = 6, row = 5.2;
+  const h = head * 2 + Math.max(1, table.rows.length) * row;
+  const x = table.x, y = table.y;
+  items.push({ t: 'rect', x, y, w, h, sw: Math.max(style.lineWidth, 0.18) });
+  items.push({ t: 'line', x1: x, y1: y + head, x2: x + w, y2: y + head, w: style.lineWidth });
+  items.push({ t: 'line', x1: x, y1: y + head * 2, x2: x + w, y2: y + head * 2, w: style.lineWidth });
+  const cols = [2, 16, 37, 51];
+  for (const cx of cols.slice(1)) items.push({ t: 'line', x1: x + cx - 2, y1: y + head, x2: x + cx - 2, y2: y + h, w: style.lineWidth * 0.6 });
+  const size = Math.max(1.8, style.textHeight * 0.8);
+  items.push({ t: 'text', s: table.title || tr("HOLE TABLE"), x: x + 2, y: y + 4.2, size: size + 0.3, bold: true, anchor: 'start' });
+  const headers = [tr("TAG"), 'X', 'Y', tr("SIZE")];
+  headers.forEach((s, i) => items.push({ t: 'text', s, x: x + cols[i], y: y + head + 4.1, size, bold: true, anchor: 'start' }));
+  if (!table.rows.length) items.push({ t: 'text', s: tr("No holes found"), x: x + 2, y: y + head * 2 + 3.8, size, anchor: 'start' });
+  table.rows.forEach((r, i) => {
+    const ty = y + head * 2 + (i + 1) * row - 1.4;
+    items.push({ t: 'text', s: r.tag, x: x + cols[0], y: ty, size, anchor: 'start' });
+    items.push({ t: 'text', s: r.x, x: x + cols[1], y: ty, size, anchor: 'start' });
+    items.push({ t: 'text', s: r.y, x: x + cols[2], y: ty, size, anchor: 'start' });
+    items.push({ t: 'text', s: r.size, x: x + cols[3], y: ty, size, anchor: 'start' });
+  });
+}
+
 function centreline(
   items: Item[],
   a: [number, number],

@@ -103,6 +103,24 @@ describe('sheet layout', () => {
     expect(label!.rotate).toBeCloseTo(-45, 1);
   });
 
+  it('draws ordinate, jogged radial and arc length dimensions', () => {
+    const doc: DrawingDoc = {
+      sheet: 'A4', landscape: true, scale: 1, title: 'Plate', drawnBy: 'Tester', notes: '',
+      views: [{ id: 'v1', kind: 'front', x: 100, y: 100, hidden: true, dims: false }],
+      dimensions: [
+        { id: 'dim1', view: 'v1', a: [0, 0], b: [20, 0], offset: 10, kind: 'ordinate', ordinateAxis: 'x' },
+        { id: 'dim2', view: 'v1', a: [30, 0], b: [40, 0], offset: 12, kind: 'jogged' },
+        { id: 'dim3', view: 'v1', a: [50, 0], b: [60, 0], offset: 12, kind: 'arclength' },
+      ],
+    };
+    const proj = new Map([['v1', { id: 'v1', visible: ['M 0 0 L 40 0 L 40 -20 L 0 -20 Z'], hidden: [], bounds: [0, -20, 40, 0] as [number, number, number, number] }]]);
+    const sheet = buildSheet(doc, proj, { partName: 'Plate', material: 'Steel', units: 'mm', date: '2026-10-12', formatLength: (v) => v.toFixed(1) });
+    const svg = toSvg(sheet.items, sheet.w, sheet.h);
+    expect(svg).toContain('20.0');
+    expect(svg).toContain('R10.0');
+    expect(svg).toContain('⌒62.8');
+  });
+
   it('formats standard dimensions with a symbol, an override and a tolerance', () => {
     const doc: DrawingDoc = {
       sheet: 'A4', landscape: true, scale: 1, title: 'Plate', drawnBy: 'Tester', notes: '',

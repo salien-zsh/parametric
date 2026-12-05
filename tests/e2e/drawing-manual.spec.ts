@@ -143,3 +143,111 @@ test('auto dimension and the centre mark pattern fill a view', async ({ page }) 
   expect(marks.length).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+test('edge extension carries a projected edge on, and a hole table lists the view circles', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /Mounting Bracket/ }).click();
+  await waitForFeature(page, 'Fillet1');
+  await page.evaluate(() => (window as unknown as W).__parametric.openDrawing());
+  await createStandardViews(page);
+
+  const points = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    const dw = a.drawing;
+    const d = a.store.doc.drawing!;
+    const view = d.views.find((v: any) => v.kind === 'front') ?? d.views[0];
+    const pr = dw.cache.get(view.id).result;
+    const s = view.scale ?? d.scale;
+    const b = pr.bounds;
+    const tx = view.x - (s * (b[0] + b[2])) / 2;
+    const ty = view.y - (s * (b[1] + b[3])) / 2;
+    const toPage = (lx: number, ly: number): [number, number] => {
+      const r = dw.el.getBoundingClientRect();
+      return [r.left + dw.pan.x + (tx + lx * s) * dw.zoom, r.top + dw.pan.y + (ty + ly * s) * dw.zoom];
+    };
+    const nums = (pr.visible[0] ?? 'M 0 0 L 40 0').match(/-?\d+(?:\.\d+)?/g).map(Number);
+    const ax = nums[0], ay = nums[1], bx = nums[2], by = nums[3];
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    return {
+      mid: toPage((ax + bx) / 2, (ay + by) / 2),
+      beyond: toPage(bx + ((bx - ax) / len) * 14, by + ((by - ay) / len) * 14),
+    };
+  });
+
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:edgeextension'));
+  await page.mouse.click(points.mid[0], points.mid[1]);
+  const beyond = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    const dw = a.drawing;
+    const f = dw.extensionFirst;
+    const view = a.store.doc.drawing.views.find((v: any) => v.id === f.view);
+    const sp = dw.sheetPoint(view, [f.p[0] + f.dir[0] * 14, f.p[1] + f.dir[1] * 14]);
+    const r = dw.el.getBoundingClientRect();
+    return { page: [r.left + dw.pan.x + sp[0] * dw.zoom, r.top + dw.pan.y + sp[1] * dw.zoom], p: f.p, dir: f.dir, sp, viewX: view.x, s: dw.effectiveScale(view), zoom: dw.zoom };
+  });
+  await page.mouse.click(beyond.page[0], beyond.page[1]);
+  await expect.poll(() => page.evaluate(() => ((window as unknown as W).__parametric.store.doc.drawing.extensions ?? []).length)).toBe(1);
+  const ext = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.extensions[0]);
+  expect(Math.hypot(ext.b[0] - ext.a[0], ext.b[1] - ext.a[1])).toBeGreaterThan(2);
+
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:holetable'));
+  await expect.poll(() => page.evaluate(() => ((window as unknown as W).__parametric.store.doc.drawing.holeTables ?? []).length)).toBe(1);
+  const rows = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.holeTables[0].rows.length);
+  expect(rows).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
+    .toContain('A1');
+  expect(errors).toEqual([]);
+});
+
+test('jogged radial, arc length and ordinate dimensions place from clicks', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /Mounting Bracket/ }).click();
+  await waitForFeature(page, 'Fillet1');
+  await page.evaluate(() => (window as unknown as W).__parametric.openDrawing());
+  await createStandardViews(page);
+
+  const target = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    const dw = a.drawing;
+    const d = a.store.doc.drawing!;
+    const view = d.views.find((v: any) => v.kind === 'front') ?? d.views[0];
+    const pr = dw.cache.get(view.id).result;
+    const s = view.scale ?? d.scale;
+    const b = pr.bounds;
+    const tx = view.x - (s * (b[0] + b[2])) / 2;
+    const ty = view.y - (s * (b[1] + b[3])) / 2;
+    const toPage = (lx: number, ly: number): [number, number] => {
+      const r = dw.el.getBoundingClientRect();
+      return [r.left + dw.pan.x + (tx + lx * s) * dw.zoom, r.top + dw.pan.y + (ty + ly * s) * dw.zoom];
+    };
+    const c = dw.projectedCircles(view)[0];
+    const nums = (pr.visible[0] ?? 'M 0 0 L 1 0').match(/-?\d+(?:\.\d+)?/g).map(Number);
+    return {
+      rim: toPage(c.x + c.r, c.y),
+      label: toPage(c.x + c.r * 2, c.y - c.r),
+      datum: toPage(nums[0], nums[1]),
+      feature: toPage(nums[2], nums[3]),
+    };
+  });
+
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:jogged'));
+  await page.mouse.click(target.rim[0], target.rim[1]);
+  await page.mouse.click(target.label[0], target.label[1]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.dimensions.length)).toBe(1);
+  expect(await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.dimensions[0].kind)).toBe('jogged');
+
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:arclength'));
+  await page.mouse.click(target.rim[0], target.rim[1]);
+  await page.mouse.click(target.label[0], target.label[1]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.dimensions.length)).toBe(2);
+  expect(await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.dimensions[1].kind)).toBe('arclength');
+
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:ordinate'));
+  await page.mouse.click(target.datum[0], target.datum[1]);
+  await page.mouse.click(target.feature[0], target.feature[1]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.dimensions.length)).toBe(3);
+  const ordinate = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.dimensions[2]);
+  expect(ordinate.kind).toBe('ordinate');
+  expect(['x', 'y']).toContain(ordinate.ordinateAxis);
+  expect(errors).toEqual([]);
+});

@@ -961,7 +961,7 @@ export interface DrawingViewSection {
 }
 
 /** How a manually placed dimension measures its geometry. */
-export type DrawingDimensionKind = 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius' | 'angular';
+export type DrawingDimensionKind = 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius' | 'angular' | 'ordinate' | 'jogged' | 'arclength';
 
 /** One picked edge of an angular dimension, in view projection coordinates. */
 export interface DrawingAngleLine {
@@ -1030,6 +1030,10 @@ export interface DrawingDimension {
   lines?: [DrawingAngleLine, DrawingAngleLine];
   /** Which side of the two rays the arc spans: 0 is counter-clockwise from line 1. */
   sector?: 0 | 1;
+  /** Ordinate dimensions measure X or Y from their datum point. */
+  ordinateAxis?: 'x' | 'y';
+  /** Draw a short break in the dimension line (Fusion Dimension Break). */
+  breakLine?: boolean;
 }
 
 /** A manually placed centreline or centre mark on a projected view. */
@@ -1042,6 +1046,35 @@ export interface DrawingCenterline {
   b: [number, number];
   /** Missing on older files, which are centrelines between two points. */
   kind?: 'line' | 'mark' | 'symmetry' | 'circular';
+}
+
+/** A line that continues an existing edge past its end, as Fusion Edge Extension does. */
+export interface DrawingEdgeExtension {
+  id: Id;
+  view: Id;
+  /** Where the extension starts, in the view's projection coordinates. */
+  a: [number, number];
+  /** Where it ends, in the view's projection coordinates. */
+  b: [number, number];
+}
+
+/** One row of a hole table, printed in sheet millimetres. */
+export interface DrawingHoleRow {
+  tag: string;
+  /** Diameter as printed, e.g. "Ø10". */
+  size: string;
+  x: string;
+  y: string;
+}
+
+/** A Fusion-style hole table placed on the sheet. */
+export interface DrawingHoleTable {
+  id: Id;
+  /** Top-left corner on the sheet, in sheet millimetres. */
+  x: number;
+  y: number;
+  title?: string;
+  rows: DrawingHoleRow[];
 }
 
 /** A tolerance callout: a framed note with a leader to a point of a view. */
@@ -1325,6 +1358,10 @@ export interface DrawingDoc {
   dimensions?: DrawingDimension[];
   /** Manually placed centrelines and centre marks. */
   centerlines?: DrawingCenterline[];
+  /** Edge extensions drawn past the ends of projected edges. */
+  extensions?: DrawingEdgeExtension[];
+  /** Hole tables placed on the sheet. */
+  holeTables?: DrawingHoleTable[];
   /** Standard views keep their projection axes linked while dragged; missing means linked. */
   alignViews?: boolean;
   /** Orthographic projection convention: first angle (GB/ISO) or third angle (ASME). */

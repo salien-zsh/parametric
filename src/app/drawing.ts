@@ -133,7 +133,7 @@ function intersectLocal(
   return [a1[0] + d1x * t, a1[1] + d1y * t];
 }
 
-type DimensionMode = 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius' | 'angular';
+type DimensionMode = 'aligned' | 'horizontal' | 'vertical' | 'diameter' | 'radius' | 'angular' | 'ordinate' | 'jogged' | 'arclength';
 
 /** The paper axes of a view: world points project to [dot(p,u), -dot(p,up)]. */
 function viewBasis(v: DrawingView, center: Vec3, face?: { type: string; normal?: Vec3; frame?: { x: Vec3 } } | null) {
@@ -264,6 +264,9 @@ export class DrawingWorkspace {
   private anglePending: { view: string; lines: [DrawingAngleLine, DrawingAngleLine] } | null = null;
   /** Linear dimension waiting for its third click: the dimension-line position. */
   private dimPending: { view: string; a: [number, number]; b: [number, number]; anchors?: [DrawingAnchor, DrawingAnchor] } | null = null;
+  /** Ordinate tool: the datum point, then each feature point. */
+  private ordinateFirst: { view: string; p: [number, number] } | null = null;
+  private ordinateRow = 0;
   /** A view command waiting for the user to click where it should sit. */
   private pendingView: DrawingViewKind | null = null;
   /** Break View command: pick the view, then the band start and end. */
@@ -275,6 +278,9 @@ export class DrawingWorkspace {
   /** Centreline tools: line/symmetry pick two or three points, mark/circular pick a circle. */
   private centerTool: 'line' | 'mark' | 'symmetry' | 'circular' | null = null;
   private centerFirst: { view: string; p: [number, number] } | null = null;
+  /** Edge Extension: the edge end picked, and the direction it should continue. */
+  private extensionTool = false;
+  private extensionFirst: { view: string; p: [number, number]; dir: [number, number] } | null = null;
   private centerSecond: { view: string; p: [number, number] } | null = null;
   /** Text tool: a plain note, or a leader note that first picks a projected point. */
   private textTool: 'text' | 'leader' | null = null;
@@ -294,6 +300,9 @@ export class DrawingWorkspace {
   private detailPick: { id: string; step: 'centre' | 'radius'; source?: string; centre?: [number, number] } | null = null;
   /** Dimension whose tolerance editor is open in the PropertyManager. */
   selectedDimension: string | null = null;
+  /** Match Dimension: copy this dimension's format onto the ones clicked next. */
+  private matchTool = false;
+  private matchSource: DrawingDimension | null = null;
   /** Standard overall dimension of a view selected on the sheet. */
   selectedStandardDim: { view: string; axis: 'width' | 'height' } | null = null;
   /** Roughness symbol whose editor is open in the PropertyManager. */
@@ -1740,7 +1749,7 @@ export class DrawingWorkspace {
           const len = this.dimMode === 'horizontal' ? Math.abs(this.dimPending.b[0] - this.dimPending.a[0])
             : this.dimMode === 'vertical' ? Math.abs(this.dimPending.b[1] - this.dimPending.a[1])
               : Math.hypot(this.dimPending.b[0] - this.dimPending.a[0], this.dimPending.b[1] - this.dimPending.a[1]);
-          items.push(...dimensionPreviewItems(p1, p2, this.dimMode as Exclude<DimensionMode, 'angular'>, offset, f(len), style));
+          items.push(...dimensionPreviewItems(p1, p2, this.dimMode as Exclude<DimensionMode, 'angular' | 'ordinate'>, offset, f(len), style));
         }
       }
     } else if (this.anglePending) {
@@ -1769,6 +1778,15 @@ export class DrawingWorkspace {
           marker([at[0] + Math.cos(a1) * r, at[1] + Math.sin(a1) * r], true);
         }
       }
+    } else if (this.extensionFirst) {
+      const view = d.views.find((v) => v.id === this.extensionFirst!.view);
+      const start = view ? this.sheetPoint(view, this.extensionFirst.p) : null;
+      if (start && this.hoverAt) {
+        marker(start, true);
+        const end = this.hoverAt;
+        items.push({ t: 'line', x1: start[0], y1: start[1], x2: end[0], y2: end[1], w: 1 * px, dash: [4 * px, 2 * px] });
+        marker(end, false);
+      }
     } else if (this.dimCircle) {
       const c = this.dimCircle;
       const view = d.views.find((v) => v.id === c.view);
@@ -1781,8 +1799,11 @@ export class DrawingWorkspace {
         const uy = len > c.radius * c.scale ? dy / len : -Math.SQRT1_2;
         const rim: [number, number] = [centre[0] + ux * c.radius * c.scale, centre[1] + uy * c.radius * c.scale];
         const gap = Math.max(6, Math.min(30, len - c.radius * c.scale));
-        const value = this.dimMode === 'diameter' ? 2 * c.radius : c.radius;
-        items.push(...dimensionPreviewItems(centre, rim, this.dimMode as 'diameter' | 'radius', gap, `${this.dimMode === 'diameter' ? 'Ø' : 'R'}${f(value)}`, style));
+        const value = this.dimMode === 'diameter'
+          ? 2 * c.radius
+          : this.dimMode === 'arclength' ? Math.PI * c.radius * 2 : c.radius;
+        const prefix = this.dimMode === 'diameter' ? 'Ø' : this.dimMode === 'arclength' ? '⌒' : 'R';
+        items.push(...dimensionPreviewItems(centre, rim, this.dimMode as Exclude<DimensionMode, 'aligned' | 'horizontal' | 'vertical' | 'angular' | 'ordinate'>, gap, `${prefix}${f(value)}`, style));
         marker(rim, true);
       }
     }
@@ -1876,6 +1897,72 @@ export class DrawingWorkspace {
     this.hintLayer.innerHTML = toSvg(items, this.sheetW, this.sheetH, { background: 'transparent', ink, font: drawingFontFamily(style.font) });
     this.hintLayer.style.width = `${this.sheetW}px`;
     this.hintLayer.style.height = `${this.sheetH}px`;
+  }
+
+  /** Fusion Match Dimension: click a source, then each dimension that should copy it. */
+  toggleMatchDimension() {
+    if (this.matchTool) {
+      this.matchTool = false;
+      this.matchSource = null;
+      this.el.style.cursor = '';
+      this.app.setStatus(this.defaultDrawingStatus());
+      return;
+    }
+    this.matchTool = true;
+    this.matchSource = null;
+    this.stopNoteTools();
+    this.dimTool = false;
+    this.dimSeries = null;
+    this.dimPending = null;
+    this.dimFirst = null;
+    this.dimCircle = null;
+    this.angleFirst = null;
+    this.anglePending = null;
+    this.ordinateFirst = null;
+    this.projectedParent = null;
+    this.centerTool = null;
+    this.centerFirst = null;
+    this.pendingView = null;
+    this.detailPick = null;
+    this.el.style.cursor = 'crosshair';
+    this.app.setStatus(tr("Match Dimension: click the dimension whose format should be copied."));
+    this.el.focus({ preventScroll: true });
+  }
+
+  private pickMatchDimension(x: number, y: number) {
+    const hit = this.dimensionAt(x, y, 14);
+    if (!hit) { this.app.setStatus(tr("Click a dimension line to match its format.")); return; }
+    if (!this.matchSource) {
+      this.matchSource = hit;
+      this.app.setStatus(tr("Match Dimension: click the dimensions that should take this format (Esc to finish)."));
+      return;
+    }
+    if (hit.id === this.matchSource.id) { this.app.setStatus(tr("Pick a different dimension.")); return; }
+    const src = this.matchSource;
+    this.update((doc) => {
+      const dim = doc.dimensions?.find((q) => q.id === hit.id);
+      if (!dim) return;
+      // Style only: an explicit value or note must not overwrite the target's measurement.
+      if (src.prefix != null) dim.prefix = src.prefix; else delete dim.prefix;
+      if (src.tolerance) dim.tolerance = { ...src.tolerance }; else delete dim.tolerance;
+    }, tr("Match dimension"));
+    this.app.setStatus(tr("Format matched. Click another dimension, or press Esc to finish."));
+  }
+
+  /** Fusion Dimension Break: put a break symbol in the selected dimension line. */
+  toggleDimensionBreak() {
+    const d = this.doc;
+    const dim = d && this.selectedDimension ? (d.dimensions ?? []).find((q) => q.id === this.selectedDimension) : null;
+    if (!dim) {
+      this.app.setStatus(tr("Select a dimension before breaking its line."));
+      return;
+    }
+    const on = !dim.breakLine;
+    this.update((doc) => {
+      const target = (doc.dimensions ?? []).find((q) => q.id === dim.id);
+      if (target) target.breakLine = on;
+    }, tr("Dimension break"));
+    this.app.setStatus(on ? tr("Break added to the dimension line.") : tr("Break removed from the dimension line."));
   }
 
   /** Opens or closes the tolerance editor for a manual dimension. */
@@ -2095,6 +2182,8 @@ export class DrawingWorkspace {
       this.dimCircle = null;
       this.angleFirst = null;
       this.anglePending = null;
+      this.ordinateFirst = null;
+      this.ordinateRow = 0;
       this.el.style.cursor = '';
       this.hoverHit = null;
       this.hoverAt = null;
@@ -2123,6 +2212,8 @@ export class DrawingWorkspace {
     this.dimPending = null;
     this.angleFirst = null;
     this.anglePending = null;
+    this.ordinateFirst = null;
+    this.ordinateRow = 0;
     this.hoverHit = null;
     this.hoverAt = null;
     this.el.style.cursor = 'crosshair';
@@ -2130,6 +2221,12 @@ export class DrawingWorkspace {
     const auto = this.doc?.autoPlaceDimensions === true;
     this.app.setStatus(mode === 'angular'
       ? tr("Dimension: click two edges, then click where the angle arc should go (Esc to finish).")
+      : mode === 'ordinate'
+      ? tr("Ordinate dimension: click the datum point, then each feature point (Esc to finish).")
+      : mode === 'jogged'
+      ? tr("Jogged radial dimension: click a circular edge, then click where the jogged leader should end (Esc to finish).")
+      : mode === 'arclength'
+      ? tr("Arc length dimension: click a circular edge, then click where the label should go (Esc to finish).")
       : mode === 'diameter' || mode === 'radius'
       ? (auto
         ? tr("Dimension: click a circular edge and the label is placed automatically (Esc to finish).")
@@ -2346,6 +2443,7 @@ export class DrawingWorkspace {
     const d = this.doc;
     if (!d) return;
     if (this.dimSeries) { this.pickSeriesPoint(x, y); return; }
+    if (this.dimMode === 'ordinate') { this.pickOrdinatePoint(x, y); return; }
     if (this.dimMode === 'angular') { this.pickAnglePoint(x, y); return; }
     if (this.dimPending) {
       this.placePendingDimension(x, y);
@@ -2359,7 +2457,7 @@ export class DrawingWorkspace {
     const s = this.effectiveScale(view);
     const local: [number, number] = this.localAt(view, x, y)!;
 
-    if (this.dimMode === 'diameter' || this.dimMode === 'radius') {
+    if (this.dimMode === 'diameter' || this.dimMode === 'radius' || this.dimMode === 'jogged' || this.dimMode === 'arclength') {
       if (!this.dimCircle) {
         let hit: { x: number; y: number; r: number; ref: EdgeRef } | null = null;
         let hitD = Infinity;
@@ -2446,6 +2544,62 @@ export class DrawingWorkspace {
     this.dimPending = { view: id, a: [...a] as [number, number], b: [...best] as [number, number], anchors };
     this.app.setStatus(tr("Move the pointer to place the dimension line, then click."));
     this.drawHints();
+  }
+
+  /** Ordinate: the datum point, then each feature point; X or Y follows the larger delta. */
+  private pickOrdinatePoint(x: number, y: number) {
+    const d = this.doc;
+    if (!d) return;
+    const id = this.viewAt(x, y);
+    if (!id) { this.app.setStatus(tr("Pick a point inside a view.")); return; }
+    const view = d.views.find((q) => q.id === id)!;
+    const pr = this.cache.get(id)?.result;
+    if (!pr?.bounds) { this.app.setStatus(tr("This view has not been projected yet.")); return; }
+    const s = this.effectiveScale(view);
+    const local: [number, number] = this.localAt(view, x, y)!;
+    const best = projectionNearest(pr, local);
+    if (!best || Math.hypot((best[0] - local[0]) * s, (best[1] - local[1]) * s) > 7) {
+      this.app.setStatus(tr("Pick a point on the projected geometry."));
+      return;
+    }
+    if (!this.ordinateFirst) {
+      this.ordinateFirst = { view: id, p: [...best] as [number, number] };
+      this.ordinateRow = 0;
+      this.app.setStatus(tr("Ordinate dimension: click each feature point (Esc to finish)."));
+      this.drawHints();
+      return;
+    }
+    if (this.ordinateFirst.view !== id) {
+      this.ordinateFirst = { view: id, p: [...best] as [number, number] };
+      this.ordinateRow = 0;
+      this.app.setStatus(tr("Ordinate dimension: datum moved to this view. Click a feature point."));
+      return;
+    }
+    const a = this.ordinateFirst.p;
+    const dx = best[0] - a[0], dy = best[1] - a[1];
+    if (Math.hypot(dx, dy) * s < 2) {
+      this.app.setStatus(tr("Pick a different point from the datum."));
+      return;
+    }
+    const axis: 'x' | 'y' = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+    this.addOrdinate(id, [...a] as [number, number], [...best] as [number, number], axis, 10);
+    this.ordinateRow++;
+    this.app.setStatus(tr("Ordinate dimension added. Click another feature point, or press Esc."));
+  }
+
+  /** Adds an ordinate dimension without the usual third placement click. */
+  private addOrdinate(view: string, datum: [number, number], target: [number, number], axis: 'x' | 'y', offset: number) {
+    const existing = this.doc?.dimensions ?? [];
+    let n = existing.length + 1;
+    const used = new Set(existing.map((q) => q.id));
+    while (used.has(`dim${n}`)) n++;
+    this.browserFocus = 'symbols';
+    this.update((doc) => {
+      const dim: DrawingDimension = {
+        id: `dim${n}`, view, a: datum, b: target, offset, kind: 'ordinate', ordinateAxis: axis,
+      };
+      doc.dimensions = [...(doc.dimensions ?? []), dim];
+    }, tr("Add ordinate dimension"));
   }
 
   /** Angle dimension: pick two edges, then the arc radius and side. */
@@ -2607,6 +2761,43 @@ export class DrawingWorkspace {
       doc.centerlines = [...(doc.centerlines ?? []), ...added];
     }, tr("Centre mark pattern"));
     this.app.setStatus(tr("Centre marks added to {0} circular edges.", [String(added.length)]));
+  }
+
+  /** Fusion Hole Table: tabulate every circular edge of the active view. */
+  insertHoleTable() {
+    const d = this.doc;
+    if (!d) return;
+    const view = (this.selected ? d.views.find((v) => v.id === this.selected) : null) ?? d.views.find((v) => v.visible !== false && v.kind !== 'detail');
+    if (!view) {
+      this.app.setStatus(tr("Add a view before inserting a hole table."));
+      return;
+    }
+    const circles = this.projectedCircles(view);
+    const seen = new Map<string, { x: number; y: number; r: number }>();
+    for (const c of circles) {
+      const key = `${c.x.toFixed(2)},${c.y.toFixed(2)},${c.r.toFixed(2)}`;
+      if (!seen.has(key)) seen.set(key, c);
+    }
+    const list = [...seen.values()].sort((a, b) => (b.y - a.y) || (a.x - b.x));
+    const info = this.info();
+    const rows = list.slice(0, 40).map((c, i) => ({
+      tag: `A${i + 1}`,
+      size: `Ø${info.formatLength(c.r * 2)}`,
+      x: info.formatLength(c.x),
+      y: info.formatLength(-c.y),
+    }));
+    const { h } = sheetDims(d);
+    const tableH = 12 + Math.max(1, rows.length) * 5.2;
+    const tables = d.holeTables ?? [];
+    let n = tables.length + 1;
+    const used = new Set(tables.map((q) => q.id));
+    while (used.has(`ht${n}`)) n++;
+    this.update((doc) => {
+      doc.holeTables = [...(doc.holeTables ?? []), { id: `ht${n}`, x: 18, y: Math.max(18, h - tableH - 18), rows }];
+    }, tr("Insert hole table"));
+    this.app.setStatus(rows.length
+      ? tr("Hole table inserted with {0} holes from {1}.", [String(rows.length), view.id])
+      : tr("No circular edges were found in this view; an empty table was inserted."));
   }
 
   /** Exports the sheet's annotation data as a CSV table. */
@@ -3053,6 +3244,78 @@ export class DrawingWorkspace {
   }
 
   /** Picks a circle for a centre mark, or two points for a centreline. */
+  /** Fusion Edge Extension: pick an edge end, then click where the extension stops. */
+  toggleEdgeExtension() {
+    if (this.extensionTool) {
+      this.extensionTool = false;
+      this.extensionFirst = null;
+      this.el.style.cursor = '';
+      this.app.setStatus(this.defaultDrawingStatus());
+      return;
+    }
+    this.extensionTool = true;
+    this.extensionFirst = null;
+    this.stopNoteTools();
+    this.dimTool = false;
+    this.centerTool = null;
+    this.centerFirst = null;
+    this.matchTool = false;
+    this.matchSource = null;
+    this.projectedParent = null;
+    this.pendingView = null;
+    this.detailPick = null;
+    this.el.style.cursor = 'crosshair';
+    this.app.setStatus(tr("Edge Extension: click the edge whose end should continue."));
+    this.el.focus({ preventScroll: true });
+  }
+
+  private pickExtensionPoint(x: number, y: number) {
+    const d = this.doc;
+    if (!d) return;
+    const active = this.extensionFirst;
+    let view: DrawingView | undefined;
+    if (active) {
+      // The new end intentionally lies outside the view frame, so don't require a view hit.
+      view = d.views.find((q) => q.id === active.view);
+    } else {
+      const id = this.viewAt(x, y);
+      if (!id) { this.app.setStatus(tr("Pick a point inside a view.")); return; }
+      view = d.views.find((q) => q.id === id);
+    }
+    if (!view) { this.app.setStatus(tr("Pick a point inside a view.")); return; }
+    const pr = this.cache.get(view.id)?.result;
+    if (!pr?.bounds) { this.app.setStatus(tr("This view has not been projected yet.")); return; }
+    const local: [number, number] = this.localAt(view, x, y)!;
+    if (!this.extensionFirst) {
+      const s = this.effectiveScale(view);
+      const edge = projectionEdgeNearest(pr, local);
+      if (!edge || edge.d * s * this.zoom > 6) { this.app.setStatus(tr("Pick a projected edge.")); return; }
+      const da = Math.hypot(edge.hit[0] - edge.a[0], edge.hit[1] - edge.a[1]);
+      const db = Math.hypot(edge.hit[0] - edge.b[0], edge.hit[1] - edge.b[1]);
+      const from = da <= db ? edge.b : edge.a;
+      const end: [number, number] = [...(da <= db ? edge.a : edge.b)] as [number, number];
+      const len = Math.hypot(end[0] - from[0], end[1] - from[1]);
+      if (len < 1e-6) { this.app.setStatus(tr("Pick a longer edge.")); return; }
+      this.extensionFirst = { view: view.id, p: end, dir: [(end[0] - from[0]) / len, (end[1] - from[1]) / len] };
+      this.app.setStatus(tr("Edge Extension: click where the line should end."));
+      this.drawHints();
+      return;
+    }
+    const f = this.extensionFirst;
+    const t = (local[0] - f.p[0]) * f.dir[0] + (local[1] - f.p[1]) * f.dir[1];
+    if (t * this.effectiveScale(view) < 1) { this.app.setStatus(tr("Click past the edge end to extend it.")); return; }
+    const end: [number, number] = [f.p[0] + f.dir[0] * t, f.p[1] + f.dir[1] * t];
+    const existing = d.extensions ?? [];
+    let n = existing.length + 1;
+    const used = new Set(existing.map((q) => q.id));
+    while (used.has(`ext${n}`)) n++;
+    this.update((doc) => {
+      doc.extensions = [...(doc.extensions ?? []), { id: `ext${n}`, view: view!.id, a: [...f.p] as [number, number], b: end }];
+    }, tr("Add edge extension"));
+    this.extensionFirst = null;
+    this.app.setStatus(tr("Edge extension added. Click another edge, or press Esc."));
+  }
+
   private pickCenterPoint(x: number, y: number) {
     const d = this.doc;
     const id = d ? this.viewAt(x, y) : null;
@@ -3446,6 +3709,18 @@ export class DrawingWorkspace {
       if (this.centerActive && e.button === 0) {
         this.el.setPointerCapture(e.pointerId);
         this.pickCenterPoint(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
+      if (this.extensionTool && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickExtensionPoint(x, y);
+        this.el.focus({ preventScroll: true });
+        return;
+      }
+      if (this.matchTool && e.button === 0) {
+        this.el.setPointerCapture(e.pointerId);
+        this.pickMatchDimension(x, y);
         this.el.focus({ preventScroll: true });
         return;
       }
@@ -3943,6 +4218,16 @@ export class DrawingWorkspace {
       if (e.key === 'Escape' && this.centerActive) {
         e.preventDefault();
         this.toggleCenterTool(this.centerTool!);
+        return;
+      }
+      if (e.key === 'Escape' && this.extensionTool) {
+        e.preventDefault();
+        this.toggleEdgeExtension();
+        return;
+      }
+      if (e.key === 'Escape' && this.matchTool) {
+        e.preventDefault();
+        this.toggleMatchDimension();
         return;
       }
       if (e.key === 'Escape' && this.dimActive) {
