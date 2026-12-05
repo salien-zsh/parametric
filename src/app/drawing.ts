@@ -328,6 +328,8 @@ export class DrawingWorkspace {
   /** Scale and display style chosen in the Fusion-style Create View panel. */
   placementScale: number | null = null;
   placementStyle: DrawingViewDisplayStyle | null = null;
+  /** Fusion's Create View panel is confirmed with OK before the click that places the view. */
+  private placementConfirmedFor: string | null = null;
   /** Detail command: draw the window on the source view, then place the detail. */
   private detailCreate: { source: string; step: 'centre' | 'radius' | 'place'; centre?: [number, number]; radius?: number } | null = null;
   /** Section command: put the cutting line on the base view, then place the section. */
@@ -1162,6 +1164,15 @@ export class DrawingWorkspace {
         title: tr("Show this sheet"),
       }, tr("Sheet {0}", [String(i + 1)]));
       b.addEventListener('click', () => this.selectSheet(i));
+      b.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.selectSheet(i);
+        const items: MenuItem[] = [
+          { label: tr("Delete sheet"), disabled: i === 0, run: () => this.deleteSheet(i) },
+        ];
+        openMenu(items, e.clientX, e.clientY, { label: tr("Sheet menu") });
+      });
       return b;
     });
     const add = h('button', { class: 'icon-btn sheet-add', type: 'button', 'aria-label': tr("Add sheet"), title: tr("Add sheet") }, icon('plus', 14));
@@ -4297,11 +4308,23 @@ export class DrawingWorkspace {
       { value: 'visible', label: tr("Visible") },
       { value: 'wireframe', label: tr("Wireframe") },
     ], (v) => this.setPlacementStyle(v));
-    // Fusion's Drawing View dialog chooses the viewing orientation in the panel
-    // before the base view is placed, instead of only from the command menu.
+    // Fusion shows a strip of orientation thumbnails in the panel, so the
+    // orientation is chosen with one click before the view is placed.
     const orientations = (['front', 'top', 'right', 'left', 'bottom', 'back', 'isometric'] as DrawingViewKind[]);
+    const iconName = (k: DrawingViewKind) => k === 'isometric' ? 'viewIso' : ({
+      front: 'viewFront', back: 'viewBack', left: 'viewLeft', right: 'viewRight', top: 'viewTop', bottom: 'viewBottom',
+    } as Record<string, string>)[k] ?? 'viewFront';
     const orientation = orientations.includes(kind as DrawingViewKind)
-      ? selectField<string>(tr("Orientation"), kind, orientations.map((k) => ({ value: k, label: VIEW_LABELS[k] })), (v) => this.setPlacementOrientation(v as DrawingViewKind))
+      ? h('div', { class: 'orient-grid', role: 'group', 'aria-label': tr("Orientation") },
+        orientations.map((k) => {
+          const on = kind === k;
+          const b = h('button', {
+            class: 'orient-btn', type: 'button', 'aria-pressed': String(on),
+            'aria-label': `${tr("Orientation")}: ${VIEW_LABELS[k]}`, title: VIEW_LABELS[k],
+          }, icon(iconName(k), 20), h('span', {}, VIEW_LABELS[k]));
+          b.addEventListener('click', () => this.setPlacementOrientation(k));
+          return b;
+        }))
       : null;
     const hint = isBreak
       ? tr("Break view: click the view to shorten (Esc to cancel).")
@@ -4314,20 +4337,36 @@ export class DrawingWorkspace {
             : tr("Click on the sheet where the view should sit (Esc to cancel).");
     const cancel = h('button', { class: 'btn small', type: 'button' }, tr("Cancel"));
     cancel.addEventListener('click', () => this.cancelPlacement());
-    return section(tr("Drawing View"), [
+    const ok = h('button', { class: 'btn small primary', type: 'button' }, tr("OK"));
+    ok.addEventListener('click', () => this.confirmPlacement());
+    return section(tr("Create View"), [
       h('div', { class: 'field-label' }, title),
       ...(isBreak ? [] : [orientation ? orientation : null, scale, h('div', {}, h('div', { class: 'field-label' }, tr("Custom scale")), customScale), display].filter(Boolean) as HTMLElement[]),
       h('div', { class: 'hint' }, hint),
-      h('div', { class: 'row' }, cancel),
+      h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, cancel, ok),
     ], { icon: 'drawingBaseView' });
+  }
+
+  /** Fusion's Create View panel is confirmed with OK before the click that places the view. */
+  confirmPlacement() {
+    const kind = this.placementKind();
+    if (!kind) return;
+    this.placementConfirmedFor = kind;
+    this.syncCreateFloat();
+    this.el.focus({ preventScroll: true });
   }
 
   private syncCreateFloat() {
     const card = this.createViewCard();
     if (!card) {
       this.createKey = '';
+      this.placementConfirmedFor = null;
       this.createFloat.hidden = true;
       this.createFloat.replaceChildren();
+      return;
+    }
+    if (this.placementConfirmedFor === this.placementKind()) {
+      this.createFloat.hidden = true;
       return;
     }
     const key = JSON.stringify([this.placementKind(), this.placementScale, this.placementStyle, this.doc?.scale]);
@@ -5149,12 +5188,18 @@ export class DrawingPanel extends PropertyPanel {
   }
 
   /** The properties palette heading, named for the object picked. */
+  /** Ribbon commands open a specific properties palette, as Fusion does. */
+  showFocus(target: string) {
+    this.focus = target;
+  }
+
   propertiesTitle(): string {
     const ws = this.ws;
     if (ws.selectedText || ws.selectedRevision || ws.selectedWeld || ws.selectedStandardDim || ws.selectedDimension || ws.selectedRoughness || ws.selectedDatum || ws.selectedFrame) return tr("Annotation Properties");
     if (this.focus.startsWith('view:')) return tr("View Properties");
     if (this.focus === 'title') return tr("Title Block Properties");
     if (this.focus === 'style') return tr("Sheet Format Properties");
+    if (this.focus === 'docsettings') return tr("Document Settings Properties");
     return tr("Sheet Properties");
   }
 
@@ -5208,7 +5253,7 @@ export class DrawingPanel extends PropertyPanel {
     };
     const model = `${this.app.store.doc.name}.${this.app.store.doc.kind === 'assembly' ? 'iam' : 'ipt'}`;
     // Fusion keeps document-wide preferences above the sheet, not inside it.
-    root.append(row(tr("Document Settings"), 'style', 'settings', `${this.app.store.doc.units} · GB`, 1));
+    root.append(row(tr("Document Settings"), 'docsettings', 'settings', `${this.app.store.doc.units} · GB`, 1));
     // The sheet is the root object, as in Fusion; views and annotations hang from it.
     root.append(row(`${tr("Sheet {0}", [String(ws.activeSheetIndex + 1)])}`, 'sheet', 'drawingBaseView', '', 0));
     root.append(row(tr("Model Views"), 'model', 'viewOrientation', model, 1));
@@ -5303,6 +5348,7 @@ export class DrawingPanel extends PropertyPanel {
     }
     if (this.focus === 'title') return [this.titleSection(d)];
     if (this.focus === 'style') return [this.styleSection(d)];
+    if (this.focus === 'docsettings') return [this.documentSettingsSection(d)];
     if (this.focus === 'changes') return [this.changeSection(d)];
     if (this.focus === 'model') return [this.modelViewSection()];
     return [this.sheetSection(d)];
@@ -5312,6 +5358,23 @@ export class DrawingPanel extends PropertyPanel {
     const input = h('input', { class: 'input', value, 'aria-label': label }) as HTMLInputElement;
     input.addEventListener('change', () => set(input.value));
     return h('div', {}, h('div', { class: 'field-label' }, label), input);
+  }
+
+  private documentSettingsSection(d: NonNullable<DrawingWorkspace['doc']>) {
+    const ws = this.ws;
+    const readOnly = (label: string, value: string) => h('div', {},
+      h('div', { class: 'field-label' }, label),
+      h('div', { class: 'input', style: { display: 'flex', alignItems: 'center' } }, value));
+    const angle = selectField<'first' | 'third'>(tr("Projection angle"), d.projectionAngle ?? 'third', [
+      { value: 'third', label: tr("Third angle") },
+      { value: 'first', label: tr("First angle") },
+    ], (v) => ws.updateFromPanel((x) => { x.projectionAngle = v; }, tr("Projection angle")));
+    return section(tr("Document Settings"), [
+      readOnly(tr("Units"), this.app.store.doc.units),
+      readOnly(tr("Drafting standard"), 'GB'),
+      angle,
+      checkbox(tr("Keep projection alignment"), d.alignViews !== false, (v) => ws.updateFromPanel((x) => { x.alignViews = v; }, tr("Align views"))),
+    ]);
   }
 
   private sheetSection(d: NonNullable<DrawingWorkspace['doc']>) {

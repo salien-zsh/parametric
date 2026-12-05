@@ -538,8 +538,11 @@ export class App {
   showDrawingTaskPane: (panel: DrawingPanel, force?: boolean) => void = () => {};
   hideDrawingTaskPane: () => void = () => {};
   /** Picking a drawing object brings its properties to the right palette. */
-  showDrawingProperties() {
-    if (this.drawingPanel) this.showDrawingTaskPane(this.drawingPanel, true);
+  showDrawingProperties(focus?: string) {
+    if (this.drawingPanel) {
+      if (focus) this.drawingPanel.showFocus(focus);
+      this.showDrawingTaskPane(this.drawingPanel, true);
+    }
   }
 
   openViewMenu() {
@@ -1707,6 +1710,7 @@ export class App {
   drawing!: DrawingWorkspace;
   /** The drawing browser/properties panel currently mounted. */
   drawingPanel: DrawingPanel | null = null;
+  private leftWidthBeforeDrawing: number | null = null;
 
   get inDrawing(): boolean {
     return !!this.drawing?.active;
@@ -1732,6 +1736,11 @@ export class App {
     this.drawing.close();
     this.drawingPanel = null;
     this.shell.lpTabs.hidden = false;
+    this.shell.tpStrip.hidden = false;
+    if (this.leftWidthBeforeDrawing != null) {
+      this.shell.leftpane.style.width = `${this.leftWidthBeforeDrawing}px`;
+      this.leftWidthBeforeDrawing = null;
+    }
     this.hideDrawingTaskPane();
     this.syncSheetTabs();
     this.setRibbonTab(this.isAssembly ? 'assembly' : 'features');
@@ -1741,8 +1750,16 @@ export class App {
   }
 
   private showDrawingPanel(forceProperties = false) {
+    // Fusion's drawing browser is a narrow strip: remember the modelling width
+    // and hand it back when the sheet closes.
+    if (this.leftWidthBeforeDrawing == null) {
+      this.leftWidthBeforeDrawing = this.shell.leftpane.getBoundingClientRect().width;
+      this.shell.leftpane.style.width = `${Math.min(this.leftWidthBeforeDrawing, 240)}px`;
+    }
     this.leftTab = 'pm';
     this.shell.lpTabs.hidden = true;
+    // Fusion's drawing palette has no app rail beside it; clicking a sheet object reopens it.
+    this.shell.tpStrip.hidden = true;
     selectTabs(this.shell.lpTabs, (b) => b.dataset.tab === 'pm');
     this.drawingPanel = new DrawingPanel(this, this.drawing);
     this.shell.lpBody.replaceChildren(this.panelElement(this.drawingPanel));

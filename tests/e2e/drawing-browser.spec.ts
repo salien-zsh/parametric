@@ -20,14 +20,17 @@ test('a drawing opens blank and views are added one by one from the model browse
   // Pick an orientation in the model browser, then click where the view belongs.
   await page.locator('.model-views').getByRole('button', { name: 'Front', exact: true }).click();
   // Fusion shows a Create View panel before placement; choose scale and style there.
-  const create = page.locator('.drawing-create-float .pm-section').filter({ hasText: 'Drawing View' });
+  const create = page.locator('.drawing-create-float .pm-section').filter({ hasText: 'Create View' });
   await expect(create).toBeVisible();
-  await expect(page.locator('.lp-body').getByText('Drawing View')).toHaveCount(0);
-  // The Drawing View panel can switch orientation, as Fusion's dialog does.
-  await create.getByLabel('Orientation', { exact: true }).selectOption('top');
-  await create.getByLabel('Orientation', { exact: true }).selectOption('front');
+  await expect(page.locator('.lp-body').getByText('Create View')).toHaveCount(0);
+  // The Drawing View panel can switch orientation from its thumbnail strip, as Fusion's dialog does.
+  await create.getByRole('button', { name: 'Orientation: Top' }).click();
+  await create.getByRole('button', { name: 'Orientation: Front' }).click();
   await create.getByLabel('Scale', { exact: true }).selectOption('0.5');
   await create.getByLabel('Display style').selectOption('visible');
+  // Fusion confirms the panel with OK, then the view follows the pointer.
+  await create.getByRole('button', { name: 'OK', exact: true }).click();
+  await expect(page.locator('.drawing-create-float')).not.toBeVisible();
   const paper = (await page.locator('.paper').boundingBox())!;
   // Fusion previews the frame, name and scale at the pointer before placement.
   await page.mouse.move(paper.x + paper.width * 0.45, paper.y + paper.height * 0.55);
