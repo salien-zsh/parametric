@@ -363,6 +363,8 @@ export class DrawingWorkspace {
   private sheetH = 210;
   /** Live snap/preview overlay drawn above the sheet while a dimension is placed. */
   private hintLayer!: HTMLElement;
+  /** Fusion's sheet tabs sit along the bottom edge of the graphics area. */
+  private sheetbar!: HTMLElement;
   /** Fusion floats the Create View settings above the sheet instead of the left pane. */
   private createFloat!: HTMLElement;
   private createKey = '';
@@ -383,12 +385,15 @@ export class DrawingWorkspace {
     this.createFloat = h('div', { class: 'drawing-create-float', hidden: true, role: 'dialog', 'aria-label': tr("Drawing View") });
     this.transformFloat = h('div', { class: 'drawing-transform-float', hidden: true, role: 'dialog', 'aria-label': tr("Move or Rotate") });
     this.host = h('div', { class: 'sheet-host' }, this.paper, this.selBox, this.hintLayer);
+    this.sheetbar = h('div', { class: 'drawing-sheetbar', role: 'tablist', 'aria-label': tr("Sheets") });
     this.el = h('div', { class: 'drawing-ws', hidden: true, tabindex: '0', 'aria-label': tr("Drawing. Drag views to move them, use the wheel to zoom. Arrow keys move the selected view and Delete removes it.") }, this.host, this.createFloat, this.transformFloat,
-      h('div', { class: 'drawing-empty', hidden: true }, tr("There is no solid to draw yet. Build the part in the Model tab first.")));
+      h('div', { class: 'drawing-empty', hidden: true }, tr("There is no solid to draw yet. Build the part in the Model tab first.")), this.sheetbar);
     this.createFloat.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.createFloat.addEventListener('wheel', (event) => event.stopPropagation());
     this.transformFloat.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.transformFloat.addEventListener('wheel', (event) => event.stopPropagation());
+    this.sheetbar.addEventListener('pointerdown', (event) => event.stopPropagation());
+    this.sheetbar.addEventListener('wheel', (event) => event.stopPropagation());
     app.shell.viewport.append(this.el);
     this.bind();
     // A drawing made before the part had a solid is laid out when the solid exists, even
@@ -861,6 +866,7 @@ export class DrawingWorkspace {
     this.el.style.cursor = '';
     void this.refresh();
     this.syncPanel();
+    this.syncSheetbar();
   }
 
   /** Adds an empty sheet after the active one and shows it. */
@@ -877,6 +883,7 @@ export class DrawingWorkspace {
     this.activeSheet = this.sheetCount - 1;
     void this.refresh();
     this.syncPanel();
+    this.syncSheetbar();
   }
 
   /** Removes an extra sheet; the first sheet cannot be removed. */
@@ -890,6 +897,7 @@ export class DrawingWorkspace {
     this.selected = null;
     void this.refresh();
     this.syncPanel();
+    this.syncSheetbar();
   }
 
   /**
@@ -1142,6 +1150,23 @@ export class DrawingWorkspace {
     else this.applyTransform();
     this.drawSelection();
     this.syncPanel();
+    this.syncSheetbar();
+  }
+
+  /** Fusion's bottom sheet tabs: one chip per sheet, plus an add button. */
+  private syncSheetbar() {
+    const buttons = Array.from({ length: this.sheetCount }, (_, i) => {
+      const current = i === this.activeSheetIndex;
+      const b = h('button', {
+        class: 'sheet-tab', type: 'button', role: 'tab', 'aria-selected': String(current), 'aria-pressed': String(current),
+        title: tr("Show this sheet"),
+      }, tr("Sheet {0}", [String(i + 1)]));
+      b.addEventListener('click', () => this.selectSheet(i));
+      return b;
+    });
+    const add = h('button', { class: 'icon-btn sheet-add', type: 'button', 'aria-label': tr("Add sheet"), title: tr("Add sheet") }, icon('plus', 14));
+    add.addEventListener('click', () => this.addSheet());
+    this.sheetbar.replaceChildren(...buttons, add);
   }
 
   private applyTransform() {
@@ -5120,7 +5145,7 @@ export class DrawingPanel extends PropertyPanel {
     if (!d) return [];
     // The browser stays on the left; the selected object's properties sit in
     // the right task pane, as in Fusion's drawing workspace.
-    return [this.browser(d), this.pagesSection()];
+    return [this.browser(d)];
   }
 
   /** The properties palette heading, named for the object picked. */
@@ -5590,26 +5615,6 @@ export class DrawingPanel extends PropertyPanel {
   }
 
   /** Sheet tabs: switch between sheets, add one or delete an extra one. */
-  private pagesSection(): HTMLElement {
-    const ws = this.ws;
-    const list = h('div', { class: 'page-list' });
-    for (let i = 0; i < ws.sheetCount; i++) {
-      const label = tr("Sheet {0}", [String(i + 1)]);
-      const current = i === ws.activeSheetIndex;
-      const b = h('button', {
-        class: `btn small${current ? ' primary' : ''}`, type: 'button', 'aria-pressed': String(current), title: tr("Show this sheet"),
-      }, label);
-      b.addEventListener('click', () => ws.selectSheet(i));
-      const del = i > 0
-        ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Delete sheet {0}", [String(i + 1)]) }, icon('trash', 14))
-        : null;
-      if (del) del.addEventListener('click', () => ws.deleteSheet(i));
-      list.append(h('div', { class: 'rel-btn', style: { cursor: 'default' } }, b, del));
-    }
-    const add = h('button', { class: 'btn small', type: 'button', onclick: () => ws.addSheet() }, icon('plus', 14), tr("Add sheet"));
-    return section(tr("Sheets"), [list, add]);
-  }
-
   /** Sheet-wide standard style: lettering, arrow, text height, gap and line width. */
   private styleSection(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement {
     const ws = this.ws;

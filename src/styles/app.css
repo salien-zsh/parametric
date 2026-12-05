@@ -713,6 +713,19 @@ a.icon-btn { text-decoration: none; }
 .drawing-create-float .sec-body .row, .drawing-transform-float .sec-body .row { margin-top: 2px; }
 .drawing-create-float .sec-body .hint, .drawing-transform-float .sec-body .hint { color: var(--text-3); font-size: var(--fs-sm); line-height: 1.4; }
 .drawing-ws:focus-visible { outline: 1px solid color-mix(in srgb, var(--focus) 45%, transparent); outline-offset: -1px; }
+/* Fusion's sheet tabs run along the bottom of the drawing area. */
+.drawing-sheetbar {
+  position: absolute; left: 10px; bottom: 8px; z-index: 22; display: flex; align-items: center; gap: 2px;
+  padding: 3px; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 6px;
+  box-shadow: 0 4px 14px var(--shadow, rgba(0, 0, 0, 0.25));
+}
+.drawing-sheetbar .sheet-tab {
+  height: 24px; padding: 0 10px; border: 1px solid transparent; border-radius: 4px; background: none;
+  color: var(--text-2); font-size: var(--fs-sm);
+}
+.drawing-sheetbar .sheet-tab:hover { background: var(--hover); }
+.drawing-sheetbar .sheet-tab[aria-selected='true'] { background: var(--accent-weak); border-color: var(--accent-border); color: var(--accent); }
+.drawing-sheetbar .sheet-add { width: 24px; height: 24px; }
 .sheet-host { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .paper { position: relative; background: #fff; outline: 1px solid var(--border-strong); }
 .paper svg { display: block; }
