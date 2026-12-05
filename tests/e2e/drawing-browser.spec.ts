@@ -17,12 +17,19 @@ test('a drawing opens blank and views are added one by one from the model browse
   // Pick an orientation in the model browser, then click where the view belongs.
   await page.locator('.model-views').getByRole('button', { name: 'Front', exact: true }).click();
   // Fusion shows a Create View panel before placement; choose scale and style there.
-  const create = page.locator('.drawing-create-float .pm-section').filter({ hasText: 'Create View' });
+  const create = page.locator('.drawing-create-float .pm-section').filter({ hasText: 'Drawing View' });
   await expect(create).toBeVisible();
-  await expect(page.locator('.lp-body').getByText('Create View')).toHaveCount(0);
+  await expect(page.locator('.lp-body').getByText('Drawing View')).toHaveCount(0);
+  // The Drawing View panel can switch orientation, as Fusion's dialog does.
+  await create.getByLabel('Orientation', { exact: true }).selectOption('top');
+  await create.getByLabel('Orientation', { exact: true }).selectOption('front');
   await create.getByLabel('Scale', { exact: true }).selectOption('0.5');
   await create.getByLabel('Display style').selectOption('visible');
   const paper = (await page.locator('.paper').boundingBox())!;
+  // Fusion previews the frame, name and scale at the pointer before placement.
+  await page.mouse.move(paper.x + paper.width * 0.45, paper.y + paper.height * 0.55);
+  await expect(page.locator('.drawing-hints svg')).toContainText('Front');
+  await expect(page.locator('.drawing-hints svg')).toContainText('1:2');
   await page.mouse.click(paper.x + paper.width * 0.45, paper.y + paper.height * 0.55);
   await expect(page.locator('.paper g[data-view]')).toHaveCount(1, { timeout: 30_000 });
   await expect(page.locator('.drawing-create-float')).not.toBeVisible();
@@ -37,7 +44,25 @@ test('a drawing opens blank and views are added one by one from the model browse
   await clickDrawingNode(page, /View 1: Front/);
   await expect(page.getByLabel('Display style in Front view')).toHaveValue('visible');
 
-  // A custom Fusion scale is typed as a ratio and drives the view scale.
+  // Fusion Rotate keeps a floating dialog open; Cancel rolls the preview back.
+  await page.locator('[data-cmd="drawing:rotate"]').click();
+  const rotate = page.locator('.drawing-transform-float');
+  await expect(rotate).toBeVisible();
+  await rotate.getByRole('button', { name: '90° CW', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.views[0].rotation)).toBe(90);
+  await rotate.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.views[0].rotation)).toBeUndefined();
+
+  // Fusion Move panel: typing a distance updates the view live; Cancel restores it.
+  await page.locator('[data-cmd="drawing:move"]').click();
+  const move = page.locator('.drawing-transform-float');
+  await expect(move).toBeVisible();
+  const startX = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.views[0].x);
+  await move.getByLabel('X distance').fill('120');
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.views[0].x)).toBe(120);
+  await move.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.views[0].x)).toBe(startX);
+
   await page.getByLabel('Custom scale').fill('1:2.5');
   await page.getByLabel('Custom scale').press('Tab');
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.views[0].scale)).toBeCloseTo(0.4);
@@ -79,3 +104,4 @@ test('a drawing opens blank and views are added one by one from the model browse
   await expect(page.locator('.drawing-browser .browser-row').filter({ hasText: 'Sheet Format' })).toBeVisible();
   expect(errors).toEqual([]);
 });
+

@@ -366,6 +366,11 @@ export class DrawingWorkspace {
   /** Fusion floats the Create View settings above the sheet instead of the left pane. */
   private createFloat!: HTMLElement;
   private createKey = '';
+  /** Fusion's Modify commands keep a floating dialog open until OK or Cancel. */
+  private transformFloat: HTMLDivElement;
+  private transformMode: 'rotate' | 'move' | null = null;
+  private transformKey = '';
+  private transformOrigin: { id: string; rotation: 0 | 90 | 180 | 270; x: number; y: number } | null = null;
   private hoverHit: { kind: 'endpoint' | 'edge' | 'circle'; view: string; p?: [number, number]; a?: [number, number]; b?: [number, number]; center?: [number, number]; radius?: number } | null = null;
   private hoverAt: [number, number] | null = null;
   /** A placed dimension under the pointer, ready to drag its line. */
@@ -375,12 +380,15 @@ export class DrawingWorkspace {
     this.paper = h('div', { class: 'paper', role: 'img', 'aria-label': tr("Drawing sheet") });
     this.selBox = h('div', { class: 'view-sel', hidden: true });
     this.hintLayer = h('div', { class: 'drawing-hints' });
-    this.createFloat = h('div', { class: 'drawing-create-float', hidden: true, role: 'dialog', 'aria-label': tr("Create View") });
+    this.createFloat = h('div', { class: 'drawing-create-float', hidden: true, role: 'dialog', 'aria-label': tr("Drawing View") });
+    this.transformFloat = h('div', { class: 'drawing-transform-float', hidden: true, role: 'dialog', 'aria-label': tr("Move or Rotate") });
     this.host = h('div', { class: 'sheet-host' }, this.paper, this.selBox, this.hintLayer);
-    this.el = h('div', { class: 'drawing-ws', hidden: true, tabindex: '0', 'aria-label': tr("Drawing. Drag views to move them, use the wheel to zoom. Arrow keys move the selected view and Delete removes it.") }, this.host, this.createFloat,
+    this.el = h('div', { class: 'drawing-ws', hidden: true, tabindex: '0', 'aria-label': tr("Drawing. Drag views to move them, use the wheel to zoom. Arrow keys move the selected view and Delete removes it.") }, this.host, this.createFloat, this.transformFloat,
       h('div', { class: 'drawing-empty', hidden: true }, tr("There is no solid to draw yet. Build the part in the Model tab first.")));
     this.createFloat.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.createFloat.addEventListener('wheel', (event) => event.stopPropagation());
+    this.transformFloat.addEventListener('pointerdown', (event) => event.stopPropagation());
+    this.transformFloat.addEventListener('wheel', (event) => event.stopPropagation());
     app.shell.viewport.append(this.el);
     this.bind();
     // A drawing made before the part had a solid is laid out when the solid exists, even
@@ -911,6 +919,7 @@ export class DrawingWorkspace {
   private syncPanel() {
     const d = this.doc;
     this.syncCreateFloat();
+    this.syncTransformFloat();
     const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedStandardDim, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, this.pendingView, this.projectedParent, this.placementScale, this.placementStyle, this.detailCreate?.step, this.sectionCreate?.step, this.breakCreate?.step, this.breakCreate?.source, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.displayStyle, v.label, v.showLabel, v.showWindow, v.visible, v.dims, v.dimFormats, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons, v.rotation, v.breakouts])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
@@ -1495,7 +1504,8 @@ export class DrawingWorkspace {
         return;
       }
       if (this.pendingView || this.detailPick) {
-        this.hintLayer.innerHTML = '';
+        if (this.pendingView) this.drawPlacementHint();
+        else this.hintLayer.innerHTML = '';
         return;
       }
       const dim = this.hoverDim ? (d.dimensions ?? []).find((q) => q.id === this.hoverDim) : null;
@@ -3390,6 +3400,11 @@ export class DrawingWorkspace {
         this.drawHints();
         return;
       }
+      if (!drag && this.pendingView) {
+        this.hoverAt = this.toSheet(e.clientX, e.clientY);
+        this.drawHints();
+        return;
+      }
       if (!drag && this.dimActive) { this.updateDimensionHover(e.clientX, e.clientY); return; }
       if (!drag && this.annotationActive) { this.updateAnnotationHover(e.clientX, e.clientY); return; }
       if (!drag && !this.dimActive) { this.updateDimensionLineHover(e.clientX, e.clientY); return; }
@@ -3598,6 +3613,11 @@ export class DrawingWorkspace {
         this.app.setStatus(this.defaultDrawingStatus());
         return;
       }
+      if (e.key === 'Escape' && this.transformMode) {
+        e.preventDefault();
+        this.cancelTransform();
+        return;
+      }
       if (e.key === 'Escape' && this.breakoutTool) {
         e.preventDefault();
         this.breakoutTool = false;
@@ -3681,6 +3701,7 @@ export class DrawingWorkspace {
 
   /** Selects a view from the keyboard (the Views list) and focuses the sheet so arrow keys move it. */
   select(id: string) {
+    if (this.transformMode && this.transformOrigin?.id !== id) this.commitTransform();
     this.clearNoteSelection(false);
     this.selectedDimension = null;
     this.selectedStandardDim = null;
@@ -3799,13 +3820,143 @@ export class DrawingWorkspace {
   }
 
   /** Move command: directs the pointer/keyboard to the picked view or annotation. */
+  /** Fusion Move/Rotate: a floating command dialog that stays open until OK or Cancel. */
   startMove() {
+    if (this.selected) {
+      this.openTransform('move');
+      this.app.setStatus(tr("Move: drag the view, use the arrow keys, or type X and Y in the dialog."));
+      return;
+    }
     if (!this.hasSelection()) {
       this.app.setStatus(tr("Select a view or annotation before moving it."));
       return;
     }
     this.el.focus({ preventScroll: true });
     this.app.setStatus(tr("Drag the selection, or use the arrow keys (Shift moves 10 mm)."));
+  }
+
+  startRotate() {
+    if (!this.selected) {
+      this.app.setStatus(tr("Select a view before rotating it."));
+      return;
+    }
+    this.openTransform('rotate');
+  }
+
+  /** Opens the floating Modify dialog on the selected view. */
+  private openTransform(mode: 'rotate' | 'move') {
+    const id = this.selected;
+    const view = id ? this.doc?.views.find((q) => q.id === id) : null;
+    if (!id || !view) {
+      this.app.setStatus(tr("Select a view before moving or rotating it."));
+      return;
+    }
+    if (this.transformMode) this.cancelTransform();
+    this.transformMode = mode;
+    this.transformOrigin = { id, rotation: view.rotation ?? 0, x: view.x, y: view.y };
+    this.beginPanelEdit(tr(mode === 'rotate' ? "Rotate view" : "Move view"));
+    this.transformKey = '';
+    this.syncTransformFloat();
+    this.el.focus({ preventScroll: true });
+  }
+
+  private buildTransformCard(): HTMLElement | null {
+    const id = this.transformOrigin?.id;
+    const view = id ? this.doc?.views.find((q) => q.id === id) : null;
+    if (!view || !this.transformMode) return null;
+    const mode = this.transformMode;
+    const name = `${tr("View {0}", [String((this.doc?.views.indexOf(view) ?? 0) + 1)])}: ${VIEW_LABELS[view.kind]}`;
+    const rotate = (delta: 90 | 180 | 270) => {
+      this.update((doc) => {
+        const q = doc.views.find((r) => r.id === id);
+        if (!q) return;
+        const next = (((q.rotation ?? 0) + delta) % 360 + 360) % 360 as 0 | 90 | 180 | 270;
+        if (next) q.rotation = next;
+        else delete q.rotation;
+      }, tr("Rotate view"));
+      this.syncTransformFloat(true);
+    };
+    const field = (label: string, key: 'x' | 'y') => {
+      const input = h('input', { class: 'input', value: String(Number((key === 'x' ? view.x : view.y).toFixed(3))), 'aria-label': label }) as HTMLInputElement;
+      const apply = () => {
+        if (!input.value.trim()) return;
+        const value = Number(input.value);
+        if (!Number.isFinite(value)) return;
+        this.update((doc) => {
+          const q = doc.views.find((r) => r.id === id);
+          if (q) q[key] = value;
+        }, tr("Move view"));
+      };
+      input.addEventListener('input', apply);
+      input.addEventListener('change', apply);
+      return h('div', {}, h('div', { class: 'field-label' }, label), input);
+    };
+    const ok = h('button', { class: 'btn primary small', type: 'button' }, tr("OK"));
+    ok.addEventListener('click', () => this.commitTransform());
+    const cancel = h('button', { class: 'btn small', type: 'button' }, tr("Cancel"));
+    cancel.addEventListener('click', () => this.cancelTransform());
+    const turnButton = (label: string, delta: 90 | 180 | 270) => {
+      const b = h('button', { class: 'btn small', type: 'button' }, label);
+      b.addEventListener('click', () => rotate(delta));
+      return b;
+    };
+    return section(tr(mode === 'rotate' ? "Rotate" : "Move"), [
+      h('div', { class: 'field-label' }, name),
+      ...(mode === 'rotate'
+        ? [
+          h('div', { class: 'row' },
+            turnButton(tr("90° CW"), 90),
+            turnButton(tr("90° CCW"), 270),
+            turnButton(tr("180°"), 180)),
+          h('div', { class: 'hint' }, tr("Angle: {0}°. The label stays upright.", [String(view.rotation ?? 0)])),
+        ]
+        : [field(tr("X distance"), 'x'), field(tr("Y distance"), 'y'), h('div', { class: 'hint' }, tr("The view moves on the sheet; its annotations follow it."))]),
+      h('div', { class: 'row' }, cancel, ok),
+    ], { icon: mode === 'rotate' ? 'rotate' : 'pan' }) as HTMLElement;
+  }
+
+  private syncTransformFloat(force = false) {
+    const card = this.buildTransformCard();
+    if (!card) {
+      if (this.transformMode) {
+        this.transformMode = null;
+        this.transformOrigin = null;
+        this.app.store.cancelBatch();
+      }
+      this.transformKey = '';
+      this.transformFloat.hidden = true;
+      this.transformFloat.replaceChildren();
+      return;
+    }
+    const key = JSON.stringify([this.transformMode, this.selected, this.doc?.views.find((v) => v.id === this.transformOrigin?.id)?.rotation]);
+    if (!force && key === this.transformKey && !this.transformFloat.hidden) return;
+    this.transformKey = key;
+    this.transformFloat.replaceChildren(card);
+    this.transformFloat.hidden = false;
+  }
+
+  private commitTransform() {
+    if (!this.transformMode) return;
+    this.endPanelEdit();
+    this.transformMode = null;
+    this.transformOrigin = null;
+    this.transformKey = '';
+    this.transformFloat.hidden = true;
+    this.transformFloat.replaceChildren();
+    this.refreshPanel();
+    this.app.setStatus(tr("Change applied."));
+  }
+
+  private cancelTransform() {
+    if (!this.transformMode) return;
+    this.app.store.cancelBatch();
+    this.transformMode = null;
+    this.transformOrigin = null;
+    this.transformKey = '';
+    this.transformFloat.hidden = true;
+    this.transformFloat.replaceChildren();
+    this.refreshPanel();
+    this.app.setStatus(tr("Change cancelled."));
   }
 
   /** Fusion Rotate: turn the selected view in 90° steps on the sheet. */
@@ -4116,10 +4267,16 @@ export class DrawingWorkspace {
       this.setPlacementScale(value);
     });
     const display = selectField<DrawingViewDisplayStyle>(tr("Display style"), this.placementStyle ?? 'hidden', [
-      { value: 'hidden', label: tr("Hidden lines") },
-      { value: 'visible', label: tr("Hidden lines removed") },
+      { value: 'hidden', label: tr("Visible with hidden edges") },
+      { value: 'visible', label: tr("Visible") },
       { value: 'wireframe', label: tr("Wireframe") },
     ], (v) => this.setPlacementStyle(v));
+    // Fusion's Drawing View dialog chooses the viewing orientation in the panel
+    // before the base view is placed, instead of only from the command menu.
+    const orientations = (['front', 'top', 'right', 'left', 'bottom', 'back', 'isometric'] as DrawingViewKind[]);
+    const orientation = orientations.includes(kind as DrawingViewKind)
+      ? selectField<string>(tr("Orientation"), kind, orientations.map((k) => ({ value: k, label: VIEW_LABELS[k] })), (v) => this.setPlacementOrientation(v as DrawingViewKind))
+      : null;
     const hint = isBreak
       ? tr("Break view: click the view to shorten (Esc to cancel).")
       : kind === 'projected'
@@ -4131,9 +4288,9 @@ export class DrawingWorkspace {
             : tr("Click on the sheet where the view should sit (Esc to cancel).");
     const cancel = h('button', { class: 'btn small', type: 'button' }, tr("Cancel"));
     cancel.addEventListener('click', () => this.cancelPlacement());
-    return section(tr("Create View"), [
+    return section(tr("Drawing View"), [
       h('div', { class: 'field-label' }, title),
-      ...(isBreak ? [] : [scale, h('div', {}, h('div', { class: 'field-label' }, tr("Custom scale")), customScale), display]),
+      ...(isBreak ? [] : [orientation ? orientation : null, scale, h('div', {}, h('div', { class: 'field-label' }, tr("Custom scale")), customScale), display].filter(Boolean) as HTMLElement[]),
       h('div', { class: 'hint' }, hint),
       h('div', { class: 'row' }, cancel),
     ], { icon: 'drawingBaseView' });
@@ -4159,6 +4316,14 @@ export class DrawingWorkspace {
     this.placementScale = scale;
     this.drawHints();
     this.syncPanel();
+  }
+
+  /** Fusion's Drawing View panel: switching orientation keeps the chosen scale and style. */
+  setPlacementOrientation(kind: DrawingViewKind) {
+    this.pendingView = kind;
+    this.drawHints();
+    this.syncPanel();
+    this.app.setStatus(tr("Orientation set to {0}. Click on the sheet to place it.", [VIEW_LABELS[kind]]));
   }
 
   /** Fusion browser eye: hide or show a view without losing its settings. */
@@ -4729,6 +4894,24 @@ export class DrawingWorkspace {
   }
 
   /** Ghost of the detail window or the section cutting line while the command runs. */
+  /** Fusion previews the base view's frame at the pointer before it is placed. */
+  private drawPlacementHint() {
+    const d = this.doc;
+    const p = this.hoverAt;
+    const kind = this.pendingView;
+    if (!d || !p || !kind || !this.hintLayer) return;
+    const [mw, mh] = this.app.bbox ? projectedSize(kind, this.app.bbox.min, this.app.bbox.max) : [50, 40];
+    const s = this.placementScale ?? d.scale;
+    const w = Math.max(20, mw * s), h = Math.max(15, mh * s);
+    const style = resolveDrawingStyle(d.style);
+    const x = p[0] - w / 2, y = p[1] - h / 2;
+    this.paintHints([
+      { t: 'rect', x, y, w, h, sw: Math.max(style.lineWidth, 0.35) },
+      { t: 'text', s: VIEW_LABELS[kind], x: p[0], y: y - 2, size: Math.max(5, style.textHeight * 1.4), anchor: 'middle' },
+      { t: 'text', s: scaleLabel(s), x: p[0], y: y + h + 5, size: Math.max(3.2, style.textHeight * 0.9), anchor: 'middle' },
+    ], style);
+  }
+
   private drawDerivedHint() {
     const d = this.doc;
     if (!d) return;
@@ -4973,6 +5156,8 @@ export class DrawingPanel extends PropertyPanel {
       return trailing ? h('div', { class: 'browser-line' }, b, trailing) : b;
     };
     const model = `${this.app.store.doc.name}.${this.app.store.doc.kind === 'assembly' ? 'iam' : 'ipt'}`;
+    // Fusion keeps document-wide preferences above the sheet, not inside it.
+    root.append(row(tr("Document Settings"), 'style', 'settings', `${this.app.store.doc.units} · GB`, 1));
     // The sheet is the root object, as in Fusion; views and annotations hang from it.
     root.append(row(`${tr("Sheet {0}", [String(ws.activeSheetIndex + 1)])}`, 'sheet', 'drawingBaseView', '', 0));
     root.append(row(tr("Model Views"), 'model', 'viewOrientation', model, 1));
@@ -6023,8 +6208,8 @@ export class DrawingPanel extends PropertyPanel {
     const del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': `Delete ${VIEW_LABELS[v.kind]} view` }, icon('trash', 14));
     del.addEventListener('click', () => { ws.selected = v.id; ws.deleteSelected(); });
     const style = selectField<DrawingViewDisplayStyle>(tr("Display style"), viewDisplayStyle(v), [
-      { value: 'hidden', label: tr("Hidden lines") },
-      { value: 'visible', label: tr("Hidden lines removed") },
+      { value: 'hidden', label: tr("Visible with hidden edges") },
+      { value: 'visible', label: tr("Visible") },
       { value: 'wireframe', label: tr("Wireframe") },
     ], (value) => ws.updateFromPanel((d) => {
       const x = d.views.find((q) => q.id === v.id);
@@ -6277,3 +6462,5 @@ export class DrawingPanel extends PropertyPanel {
     return row;
   }
 }
+
+

@@ -340,6 +340,18 @@ a.icon-btn { text-decoration: none; }
 .tool:disabled { opacity: 0.4; cursor: default; }
 .tool.row { flex-direction: row; justify-content: flex-start; min-width: 0; max-width: none; gap: 5px; padding: 2px 6px 2px 3px; height: 20px; }
 .tool.row .lbl { white-space: nowrap; }
+/* Fusion's drawing ribbon: compact icon buttons, group names underneath. */
+.cm-tools.fusion-ribbon { min-height: 58px; padding: 4px 6px 1px; }
+.cm-tools.fusion-ribbon .tool {
+  min-width: 32px; max-width: 36px; height: 34px; padding: 3px; justify-content: center; gap: 0;
+}
+.cm-tools.fusion-ribbon .tool .lbl {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+.cm-tools.fusion-ribbon .tool-split { display: flex; flex-direction: row; align-items: stretch; }
+.cm-tools.fusion-ribbon .tool-split > .tool { padding-bottom: 3px; }
+.cm-tools.fusion-ribbon .tool-caret { width: 10px; opacity: 0.75; }
+.cm-tools.fusion-ribbon .cm-grp-label { font-size: 10px; padding-top: 2px; }
 .tool-split { position: relative; display: flex; }
 .tool-split > .tool { padding-bottom: 12px; }
 .tool-caret {
@@ -688,18 +700,18 @@ a.icon-btn { text-decoration: none; }
 .drawing-ws { position: absolute; inset: 0; z-index: 7; background: var(--viewport); overflow: hidden; cursor: grab; touch-action: none; outline: none; }
 .drawing-ws:active { cursor: grabbing; }
 /* Fusion floats the Create View settings over the sheet while the command is live. */
-.drawing-create-float {
+.drawing-create-float, .drawing-transform-float {
   position: absolute; top: 14px; left: 16px; z-index: 30; width: 300px; max-width: calc(100% - 32px);
   pointer-events: auto; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 8px;
   box-shadow: 0 18px 44px var(--shadow, rgba(0, 0, 0, 0.42)); overflow: hidden;
 }
-.drawing-create-float[hidden] { display: none; }
-.drawing-create-float .pm-section { border: 0; }
-.drawing-create-float .sec-head { padding: 10px 12px 6px; font-weight: 600; cursor: default; }
-.drawing-create-float .sec-head .chev { display: none; }
-.drawing-create-float .sec-body { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 7px; }
-.drawing-create-float .sec-body .row { margin-top: 2px; }
-.drawing-create-float .sec-body .hint { color: var(--text-3); font-size: var(--fs-sm); line-height: 1.4; }
+.drawing-create-float[hidden], .drawing-transform-float[hidden] { display: none; }
+.drawing-create-float .pm-section, .drawing-transform-float .pm-section { border: 0; }
+.drawing-create-float .sec-head, .drawing-transform-float .sec-head { padding: 10px 12px 6px; font-weight: 600; cursor: default; }
+.drawing-create-float .sec-head .chev, .drawing-transform-float .sec-head .chev { display: none; }
+.drawing-create-float .sec-body, .drawing-transform-float .sec-body { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 7px; }
+.drawing-create-float .sec-body .row, .drawing-transform-float .sec-body .row { margin-top: 2px; }
+.drawing-create-float .sec-body .hint, .drawing-transform-float .sec-body .hint { color: var(--text-3); font-size: var(--fs-sm); line-height: 1.4; }
 .drawing-ws:focus-visible { outline: 1px solid color-mix(in srgb, var(--focus) 45%, transparent); outline-offset: -1px; }
 .sheet-host { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .paper { position: relative; background: #fff; outline: 1px solid var(--border-strong); }
@@ -1193,3 +1205,6 @@ a.icon-btn { text-decoration: none; }
 .configs-dialog .configs-table .configs-check { text-align: center; width: 90px; }
 .configs-dialog .configs-table .configs-check input { margin: 0; }
 .configs-dialog .configs-features td { cursor: default; }
+
+
+
