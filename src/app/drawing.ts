@@ -358,6 +358,9 @@ export class DrawingWorkspace {
   private sheetH = 210;
   /** Live snap/preview overlay drawn above the sheet while a dimension is placed. */
   private hintLayer!: HTMLElement;
+  /** Fusion floats the Create View settings above the sheet instead of the left pane. */
+  private createFloat!: HTMLElement;
+  private createKey = '';
   private hoverHit: { kind: 'endpoint' | 'edge' | 'circle'; view: string; p?: [number, number]; a?: [number, number]; b?: [number, number]; center?: [number, number]; radius?: number } | null = null;
   private hoverAt: [number, number] | null = null;
   /** A placed dimension under the pointer, ready to drag its line. */
@@ -367,9 +370,12 @@ export class DrawingWorkspace {
     this.paper = h('div', { class: 'paper', role: 'img', 'aria-label': tr("Drawing sheet") });
     this.selBox = h('div', { class: 'view-sel', hidden: true });
     this.hintLayer = h('div', { class: 'drawing-hints' });
+    this.createFloat = h('div', { class: 'drawing-create-float', hidden: true, role: 'dialog', 'aria-label': tr("Create View") });
     this.host = h('div', { class: 'sheet-host' }, this.paper, this.selBox, this.hintLayer);
-    this.el = h('div', { class: 'drawing-ws', hidden: true, tabindex: '0', 'aria-label': tr("Drawing. Drag views to move them, use the wheel to zoom. Arrow keys move the selected view and Delete removes it.") }, this.host,
+    this.el = h('div', { class: 'drawing-ws', hidden: true, tabindex: '0', 'aria-label': tr("Drawing. Drag views to move them, use the wheel to zoom. Arrow keys move the selected view and Delete removes it.") }, this.host, this.createFloat,
       h('div', { class: 'drawing-empty', hidden: true }, tr("There is no solid to draw yet. Build the part in the Model tab first.")));
+    this.createFloat.addEventListener('pointerdown', (event) => event.stopPropagation());
+    this.createFloat.addEventListener('wheel', (event) => event.stopPropagation());
     app.shell.viewport.append(this.el);
     this.bind();
     // A drawing made before the part had a solid is laid out when the solid exists, even
@@ -816,9 +822,20 @@ export class DrawingWorkspace {
     }
   }
 
+  /** Focus in a dimension field: later input edits join one undo step. */
+  beginPanelEdit(label: string) {
+    this.app.store.beginBatch(label);
+  }
+
+  /** Leaving the field commits the live edit as a single step. */
+  endPanelEdit() {
+    this.app.store.endBatch();
+  }
+
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
   private syncPanel() {
     const d = this.doc;
+    this.syncCreateFloat();
     const key = d ? JSON.stringify([this.browserFocus, this.selected, this.selectedDimension, this.selectedStandardDim, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, this.pendingView, this.projectedParent, this.placementScale, this.placementStyle, this.detailCreate?.step, this.sectionCreate?.step, this.breakCreate?.step, this.breakCreate?.source, d.sheet, d.landscape, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.displayStyle, v.label, v.showLabel, v.showWindow, v.visible, v.dims, v.dimFormats, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
@@ -3933,6 +3950,68 @@ export class DrawingWorkspace {
     return this.breakCreate ? 'break' : null;
   }
 
+  /** Fusion-style Create View card floating above the sheet. */
+  private createViewCard(): HTMLElement | null {
+    const d = this.doc;
+    const kind = this.placementKind();
+    if (!d || !kind) return null;
+    const isBreak = kind === 'break';
+    const title = kind === 'projected' ? tr("Projected View") : kind === 'break' ? tr("Break View") : VIEW_LABELS[kind];
+    const scales = STANDARD_SCALES.map((s) => ({ value: String(s), label: scaleLabel(s) }));
+    const current = this.placementScale ?? d.scale;
+    if (!scales.some((s) => Number(s.value) === current)) scales.push({ value: String(current), label: scaleLabel(current) });
+    const scale = selectField(tr("Scale"), String(current), scales, (v) => this.setPlacementScale(Number(v)));
+    const customScale = h('input', {
+      class: 'input', value: scaleLabel(current), 'aria-label': tr("Custom scale"), placeholder: '1:2.5',
+    }) as HTMLInputElement;
+    customScale.addEventListener('change', () => {
+      const value = parseScaleLabel(customScale.value);
+      if (value == null || value < 0.01 || value > 100) {
+        this.app.setStatus(tr("Enter a scale such as 1:2.5 or 2:1."));
+        customScale.value = scaleLabel(current);
+        return;
+      }
+      this.setPlacementScale(value);
+    });
+    const display = selectField<DrawingViewDisplayStyle>(tr("Display style"), this.placementStyle ?? 'hidden', [
+      { value: 'hidden', label: tr("Hidden lines") },
+      { value: 'visible', label: tr("Hidden lines removed") },
+      { value: 'wireframe', label: tr("Wireframe") },
+    ], (v) => this.setPlacementStyle(v));
+    const hint = isBreak
+      ? tr("Break view: click the view to shorten (Esc to cancel).")
+      : kind === 'projected'
+        ? tr("Move the pointer to choose the projection side, then click to place the projected view (Esc to cancel).")
+        : kind === 'detail'
+          ? tr("Detail view: click the window centre on the base view (Esc to cancel).")
+          : kind === 'section'
+            ? tr("Section view: click the start of the cutting line on the base view (Esc to cancel).")
+            : tr("Click on the sheet where the view should sit (Esc to cancel).");
+    const cancel = h('button', { class: 'btn small', type: 'button' }, tr("Cancel"));
+    cancel.addEventListener('click', () => this.cancelPlacement());
+    return section(tr("Create View"), [
+      h('div', { class: 'field-label' }, title),
+      ...(isBreak ? [] : [scale, h('div', {}, h('div', { class: 'field-label' }, tr("Custom scale")), customScale), display]),
+      h('div', { class: 'hint' }, hint),
+      h('div', { class: 'row' }, cancel),
+    ], { icon: 'drawingBaseView' });
+  }
+
+  private syncCreateFloat() {
+    const card = this.createViewCard();
+    if (!card) {
+      this.createKey = '';
+      this.createFloat.hidden = true;
+      this.createFloat.replaceChildren();
+      return;
+    }
+    const key = JSON.stringify([this.placementKind(), this.placementScale, this.placementStyle, this.doc?.scale]);
+    if (key === this.createKey && !this.createFloat.hidden) return;
+    this.createKey = key;
+    this.createFloat.replaceChildren(card);
+    this.createFloat.hidden = false;
+  }
+
   /** Fusion's Create View panel: choose scale and display style before placing. */
   setPlacementScale(scale: number) {
     this.placementScale = scale;
@@ -4712,57 +4791,7 @@ export class DrawingPanel extends PropertyPanel {
   render(): HTMLElement[] {
     const d = this.ws.doc;
     if (!d) return [];
-    // While a view command is running Fusion replaces the property panel with its
-    // Create View settings, so scale and display style are chosen before placing.
-    const create = this.placementSection(d);
-    return create ? [create, this.browser(d), this.pagesSection()] : [this.browser(d), this.pagesSection(), ...this.focusProperties(d)];
-  }
-
-  /** Fusion-style Create View panel shown while a view command is waiting. */
-  private placementSection(d: NonNullable<DrawingWorkspace['doc']>): HTMLElement | null {
-    const ws = this.ws;
-    const kind = ws.placementKind();
-    if (!kind) return null;
-    const isBreak = kind === 'break';
-    const title = kind === 'projected' ? tr("Projected View") : kind === 'break' ? tr("Break View") : VIEW_LABELS[kind];
-    const scales = STANDARD_SCALES.map((s) => ({ value: String(s), label: scaleLabel(s) }));
-    const current = ws.placementScale ?? d.scale;
-    if (!scales.some((s) => Number(s.value) === current)) scales.push({ value: String(current), label: scaleLabel(current) });
-    const scale = selectField(tr("Scale"), String(current), scales, (v) => ws.setPlacementScale(Number(v)));
-    const customScale = h('input', {
-      class: 'input', value: scaleLabel(current), 'aria-label': tr("Custom scale"), placeholder: '1:2.5',
-    }) as HTMLInputElement;
-    customScale.addEventListener('change', () => {
-      const value = parseScaleLabel(customScale.value);
-      if (value == null || value < 0.01 || value > 100) {
-        this.app.setStatus(tr("Enter a scale such as 1:2.5 or 2:1."));
-        customScale.value = scaleLabel(current);
-        return;
-      }
-      ws.setPlacementScale(value);
-    });
-    const display = selectField<DrawingViewDisplayStyle>(tr("Display style"), ws.placementStyle ?? 'hidden', [
-      { value: 'hidden', label: tr("Hidden lines") },
-      { value: 'visible', label: tr("Hidden lines removed") },
-      { value: 'wireframe', label: tr("Wireframe") },
-    ], (v) => ws.setPlacementStyle(v));
-    const hint = isBreak
-      ? tr("Break view: click the view to shorten (Esc to cancel).")
-      : kind === 'projected'
-        ? tr("Move the pointer to choose the projection side, then click to place the projected view (Esc to cancel).")
-        : kind === 'detail'
-          ? tr("Detail view: click the window centre on the base view (Esc to cancel).")
-          : kind === 'section'
-            ? tr("Section view: click the start of the cutting line on the base view (Esc to cancel).")
-            : tr("Click on the sheet where the view should sit (Esc to cancel).");
-    const cancel = h('button', { class: 'btn small', type: 'button' }, tr("Cancel"));
-    cancel.addEventListener('click', () => ws.cancelPlacement());
-    return section(tr("Create View"), [
-      h('div', { class: 'field-label' }, title),
-      ...(isBreak ? [] : [scale, h('div', {}, h('div', { class: 'field-label' }, tr("Custom scale")), customScale), display]),
-      h('div', { class: 'hint' }, hint),
-      h('div', { class: 'row' }, cancel),
-    ]);
+    return [this.browser(d), this.pagesSection(), ...this.focusProperties(d)];
   }
 
   /** Fusion-style drawing browser: a sheet owns its views, annotations and resources. */
@@ -5396,7 +5425,10 @@ export class DrawingPanel extends PropertyPanel {
     const cached = format?.tolerance ?? {};
     const field = (label: string, value: string, maxlength?: string) => {
       const input = h('input', { class: 'input', value, 'aria-label': label, ...(maxlength ? { maxlength } : {}) }) as HTMLInputElement;
-      input.addEventListener('change', () => commit());
+      input.addEventListener('focus', () => ws.beginPanelEdit(tr("Edit dimension")));
+      input.addEventListener('input', () => commit(true));
+      input.addEventListener('change', () => { commit(); ws.endPanelEdit(); });
+      input.addEventListener('blur', () => ws.endPanelEdit());
       return input;
     };
     const fit = field(tr("Fit class"), cached.fit ?? '', '24');
@@ -5433,12 +5465,12 @@ export class DrawingPanel extends PropertyPanel {
       const n = Number(s);
       return Number.isFinite(n) ? n * u.scale : undefined;
     };
-    const commit = () => {
+    const commit = (live = false) => {
       const fitText = fit.value.trim();
       const high = parse(upper.value);
       const low = parse(lower.value);
       if (high === undefined || low === undefined) {
-        app.setStatus(tr("Enter a number for the tolerance."));
+        if (!live) app.setStatus(tr("Enter a number for the tolerance."));
         return;
       }
       let a = high, b = low;
@@ -5450,7 +5482,7 @@ export class DrawingPanel extends PropertyPanel {
         next.tolerance = { ...(a != null ? { upper: a } : {}), ...(b != null ? { lower: b } : {}), ...(fitText ? { fit: fitText } : {}) };
       }
       apply(Object.keys(next).length ? next : undefined);
-      ws.refreshPanel();
+      if (!live) ws.refreshPanel();
     };
     preset.addEventListener('change', () => {
       const key = preset.value;

@@ -17,13 +17,15 @@ test('a drawing opens blank and views are added one by one from the model browse
   // Pick an orientation in the model browser, then click where the view belongs.
   await page.locator('.model-views').getByRole('button', { name: 'Front', exact: true }).click();
   // Fusion shows a Create View panel before placement; choose scale and style there.
-  const create = page.locator('.pm-section').filter({ hasText: 'Create View' });
+  const create = page.locator('.drawing-create-float .pm-section').filter({ hasText: 'Create View' });
   await expect(create).toBeVisible();
+  await expect(page.locator('.lp-body').getByText('Create View')).toHaveCount(0);
   await create.getByLabel('Scale', { exact: true }).selectOption('0.5');
   await create.getByLabel('Display style').selectOption('visible');
   const paper = (await page.locator('.paper').boundingBox())!;
   await page.mouse.click(paper.x + paper.width * 0.45, paper.y + paper.height * 0.55);
   await expect(page.locator('.paper g[data-view]')).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.locator('.drawing-create-float')).not.toBeVisible();
 
   const added = await page.evaluate(() => {
     const d = (window as unknown as W).__parametric.store.doc.drawing!;
