@@ -6,7 +6,7 @@ import type { ProjectionResult } from '../kernel/protocol';
 import type { DrawingAngleLine, DrawingAnchor, DrawingChangeRow, DrawingDatumModifier, DrawingDimension, DrawingDimensionFormat, DrawingDoc, DrawingFeatureRow, DrawingFont, DrawingGdtModifier, DrawingGdtSymbol, DrawingRoughnessSymbol, DrawingSketch, DrawingView, DrawingViewBreak, DrawingViewDisplayStyle, DrawingViewKind, DrawingWeld, EdgeRef, FaceRef, SectionAxis, SheetSize } from '../model/types';
 import type { Vec3 } from '../math/vec';
 import { UNIT_SYSTEMS, formatNumber } from '../model/units';
-import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, calloutPreviewItems, datumPreviewItems, dimensionAngleDegrees, dimensionPreviewItems, dimensionValueLabel, drawingFontFamily, framePreviewItems, noteWidth, parseScaleLabel, projectedSize, resolveDrawingStyle, roughnessPreviewItems, scaleLabel, sheetDims, standardLayout, textPreviewItems, toPdfPages, toSvg, toleranceSuffix, viewDisplayStyle, weldPreviewItems, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
+import { SHEET_LABELS, STANDARD_SCALES, VIEW_DIRS, VIEW_LABELS, angularPreviewItems, buildSheet, calloutPreviewItems, datumPreviewItems, dimensionAngleDegrees, dimensionPreviewItems, dimensionValueLabel, drawingFontFamily, framePreviewItems, noteWidth, parseScaleLabel, projectedSize, resolveDrawingStyle, roughnessPreviewItems, scaleLabel, sheetDims, standardLayout, textPreviewItems, toPdfPages, toSvg, toleranceSuffix, viewDisplayStyle, viewHasLabel, weldPreviewItems, type Item, type ViewAnnotations, type ViewFrame } from '../drawing/sheet';
 import { cross, dot, normalize, toWorld } from '../math/vec';
 import { THREAD_PRESETS } from '../model/features';
 import { componentInstanceCount } from '../model/assembly';
@@ -245,6 +245,10 @@ export class DrawingWorkspace {
   private pan = { x: 0, y: 0 };
   private cache = new Map<string, { kind: DrawingViewKind; version: number; sig: string; result: ProjectionResult }>();
   private frames: ViewFrame[] = [];
+  /** Inline value editor opened by double-clicking a dimension. */
+  private dimEditor: HTMLElement | null = null;
+  /** Last click, so a dimension can be edited without relying on dblclick after pointer capture. */
+  private lastDown: { t: number; x: number; y: number } | null = null;
   /** Manual dimension tool: picks projected geometry, then places the dimension. */
   private dimTool = false;
   private dimMode: DimensionMode = 'aligned';
@@ -1284,7 +1288,7 @@ export class DrawingWorkspace {
   }
 
   /** The placed dimension whose line is under the pointer. */
-  private dimensionAt(x: number, y: number): DrawingDimension | null {
+  private dimensionAt(x: number, y: number, slack = 8): DrawingDimension | null {
     const d = this.doc;
     if (!d) return null;
     let best: DrawingDimension | null = null;
@@ -1310,11 +1314,11 @@ export class DrawingWorkspace {
       const dist = Math.hypot(hx - x, hy - y) * this.zoom;
       if (dist < bestD) { bestD = dist; best = dim; }
     }
-    return best && bestD <= 8 ? best : null;
+    return best && bestD <= slack ? best : null;
   }
 
   /** The standard overall dimension line under the pointer, if the view shows dims. */
-  private standardDimensionAt(x: number, y: number): { view: string; axis: 'width' | 'height' } | null {
+  private standardDimensionAt(x: number, y: number, slack = 8): { view: string; axis: 'width' | 'height' } | null {
     const d = this.doc;
     if (!d) return null;
     let best: { view: string; axis: 'width' | 'height' } | null = null;
@@ -1334,7 +1338,7 @@ export class DrawingWorkspace {
         if (dist < bestD) { bestD = dist; best = { view: v.id, axis: 'height' }; }
       }
     }
-    return best && bestD <= 8 ? best : null;
+    return best && bestD <= slack ? best : null;
   }
 
   /** Dims the placed dimension line and switches the pointer to a drag cursor. */
@@ -1352,7 +1356,79 @@ export class DrawingWorkspace {
     }
   }
 
-  /** What sits under the pointer for a dimension pick, in the order Fusion prefers. */
+  /** What the dimension currently reads, without its Ø/R prefix or tolerance. */
+  private dimensionEditValue(dim: DrawingDimension): string {
+    if (dim.text?.trim()) return dim.text.trim();
+    const kind = dim.kind ?? 'aligned';
+    const angular = kind === 'angular' && dim.lines
+      ? dimensionAngleDegrees(dim.lines[0].a, dim.lines[0].b, dim.lines[1].a, dim.lines[1].b, dim.sector ?? 0)
+      : NaN;
+    if (Number.isFinite(angular)) return formatNumber(angular, 1);
+    const span = kind === 'horizontal'
+      ? Math.abs(dim.b[0] - dim.a[0])
+      : kind === 'vertical'
+        ? Math.abs(dim.b[1] - dim.a[1])
+        : Math.hypot(dim.b[0] - dim.a[0], dim.b[1] - dim.a[1]);
+    const u = UNIT_SYSTEMS[this.app.store.doc.units];
+    const measured = (kind === 'diameter' ? span * 2 : span) / u.scale;
+    return formatNumber(measured, this.app.store.doc.decimals);
+  }
+
+  /** Fusion edits a dimension in place: a small field opens on the double-clicked text. */
+  private openDimensionEditor(clientX: number, clientY: number, shown: string, commit: (value: string) => void) {
+    this.dimEditor?.remove();
+    const box = this.el.getBoundingClientRect();
+    const input = h('input', {
+      class: 'dim-inline', type: 'text', value: shown, 'aria-label': tr("Dimension value"),
+    }) as HTMLInputElement;
+    input.style.left = `${Math.max(4, Math.min(box.width - 104, clientX - box.left + 6))}px`;
+    input.style.top = `${Math.max(4, Math.min(box.height - 32, clientY - box.top - 13))}px`;
+    let done = false;
+    const finish = (apply: boolean) => {
+      if (done) return;
+      done = true;
+      const value = input.value.trim();
+      input.remove();
+      this.dimEditor = null;
+      if (apply && value !== shown) commit(value);
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.el.append(input);
+    this.dimEditor = input;
+    input.focus();
+    input.select();
+  }
+
+  private editPlacedDimension(dim: DrawingDimension, clientX: number, clientY: number) {
+    const shown = this.dimensionEditValue(dim);
+    this.openDimensionEditor(clientX, clientY, shown, (value) => {
+      this.update((d) => {
+        const q = d.dimensions?.find((x) => x.id === dim.id);
+        if (!q) return;
+        if (value) q.text = value; else delete q.text;
+      }, tr("Edit dimension"));
+    });
+  }
+
+  private editStandardDimension(viewId: string, axis: 'width' | 'height', clientX: number, clientY: number) {
+    const v = this.doc?.views.find((q) => q.id === viewId);
+    if (!v) return;
+    const shown = v.dimFormats?.[axis]?.text?.trim() || this.standardDimensionValue(viewId, axis) || '';
+    this.openDimensionEditor(clientX, clientY, shown, (value) => {
+      this.update((d) => {
+        const q = d.views.find((x) => x.id === viewId);
+        if (!q) return;
+        q.dimFormats = q.dimFormats ?? {};
+        q.dimFormats[axis] = { ...(q.dimFormats[axis] ?? {}), text: value || undefined };
+      }, tr("Edit dimension"));
+    });
+  }
+
   private dimensionHitAt(x: number, y: number): {
     kind: 'endpoint' | 'edge' | 'circle'; view: string; p?: [number, number]; a?: [number, number]; b?: [number, number]; center?: [number, number]; radius?: number;
   } | null {
@@ -3137,6 +3213,16 @@ export class DrawingWorkspace {
       if (e.button === 2) return;
       this.el.focus({ preventScroll: true });
       const [x, y] = this.toSheet(e.clientX, e.clientY);
+      const now = performance.now();
+      const doubleClick = !!this.lastDown && now - this.lastDown.t < 400
+        && Math.hypot(e.clientX - this.lastDown.x, e.clientY - this.lastDown.y) < 7;
+      this.lastDown = { t: now, x: e.clientX, y: e.clientY };
+      if (e.button === 0 && doubleClick) {
+        const dim = this.dimensionAt(x, y, 22);
+        if (dim) { this.editPlacedDimension(dim, e.clientX, e.clientY); return; }
+        const standard = this.standardDimensionAt(x, y, 22);
+        if (standard) { this.editStandardDimension(standard.view, standard.axis, e.clientX, e.clientY); return; }
+      }
       if (this.textTool && e.button === 0) {
         this.el.setPointerCapture(e.pointerId);
         this.pickTextPoint(x, y);
@@ -3386,6 +3472,7 @@ export class DrawingWorkspace {
           this.syncPanel();
         }
         drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, ox: this.pan.x, oy: this.pan.y, moved: false };
+        this.el.style.cursor = 'grabbing';
       }
     });
     this.el.addEventListener('contextmenu', (e) => {
@@ -3394,7 +3481,18 @@ export class DrawingWorkspace {
       this.openContextMenu(x, y, e.clientX, e.clientY);
     });
     this.el.addEventListener('dblclick', (e) => {
+      if (this.dimEditor) return;
       const [x, y] = this.toSheet(e.clientX, e.clientY);
+      const dim = this.dimensionAt(x, y, 22);
+      if (dim) {
+        this.editPlacedDimension(dim, e.clientX, e.clientY);
+        return;
+      }
+      const standard = this.standardDimensionAt(x, y, 22);
+      if (standard) {
+        this.editStandardDimension(standard.view, standard.axis, e.clientX, e.clientY);
+        return;
+      }
       const viewId = this.viewAt(x, y);
       if (viewId) this.select(viewId);
     });
@@ -3565,6 +3663,7 @@ export class DrawingWorkspace {
       }
       if ((drag?.kind === 'view' || drag?.kind === 'section' || drag?.kind === 'dimension' || drag?.kind === 'note') && drag.moved) this.app.store.endBatch();
       drag = null;
+      this.el.style.cursor = this.dimActive ? 'crosshair' : '';
     };
     this.el.addEventListener('pointerup', end);
     this.el.addEventListener('pointercancel', end);
@@ -6505,7 +6604,7 @@ export class DrawingPanel extends PropertyPanel {
         if (text) q.label = text;
         else delete q.label;
       }, tr("View label")));
-      const showLabel = checkbox(tr("Show label"), v.showLabel !== false, (value) => ws.updateFromPanel((x) => {
+      const showLabel = checkbox(tr("Show label"), viewHasLabel(v), (value) => ws.updateFromPanel((x) => {
         const q = x.views.find((r) => r.id === v.id);
         if (q) q.showLabel = value;
       }, tr("Show label")));

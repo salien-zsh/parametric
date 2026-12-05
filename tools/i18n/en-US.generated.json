@@ -823,6 +823,7 @@
   "Dimension text": "Dimension text",
   "Dimension text (blank = measured)": "Dimension text (blank = measured)",
   "Dimension tolerance": "Dimension tolerance",
+  "Dimension value": "Dimension value",
   "Dimension: click a circular edge and the label is placed automatically (Esc to finish).": "Dimension: click a circular edge and the label is placed automatically (Esc to finish).",
   "Dimension: click a circular edge, then click where the label should go (Esc to finish).": "Dimension: click a circular edge, then click where the label should go (Esc to finish).",
   "Dimension: click two edges, then click where the angle arc should go (Esc to finish).": "Dimension: click two edges, then click where the angle arc should go (Esc to finish).",

@@ -94,6 +94,61 @@ test('the Dimension tool picks two vertices and places a linear dimension', asyn
   expect(errors).toEqual([]);
 });
 
+test('double-clicking a dimension edits its value in place and standard views carry no label', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /Mounting Bracket/ }).click();
+  await waitForFeature(page, 'Fillet1');
+  await page.evaluate(() => (window as unknown as W).__parametric.openDrawing());
+  await expect(page.locator('.paper svg')).toBeVisible({ timeout: 30_000 });
+  await createStandardViews(page);
+  const labels = await page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' '));
+  expect(labels).not.toContain('FRONT');
+
+  const points = await page.evaluate(async () => {
+    const a = (window as unknown as W).__parametric;
+    const dw = a.drawing as unknown as {
+      cache: Map<string, { result?: { visible: string[]; bounds?: [number, number, number, number] } }>;
+      el: HTMLElement;
+      pan: { x: number; y: number };
+      zoom: number;
+    };
+    const d = a.store.doc.drawing!;
+    const view = d.views.find((v) => v.kind === 'front') ?? d.views[0];
+    const t0 = performance.now();
+    while (!dw.cache.get(view.id)?.result?.bounds && performance.now() - t0 < 20_000) {
+      await new Promise((r) => setTimeout(r, 16));
+    }
+    const pr = dw.cache.get(view.id)!.result!;
+    const s = view.scale ?? d.scale;
+    const b = pr.bounds!;
+    const tx = view.x - (s * (b[0] + b[2])) / 2;
+    const ty = view.y - (s * (b[1] + b[3])) / 2;
+    const nums = (pr.visible[0] ?? 'M 0 0 L 1 0').match(/-?\d+(?:\.\d+)?/g)!.map(Number);
+    const toPage = (lx: number, ly: number): [number, number] => {
+      const r = dw.el.getBoundingClientRect();
+      return [r.left + dw.pan.x + (tx + lx * s) * dw.zoom, r.top + dw.pan.y + (ty + ly * s) * dw.zoom];
+    };
+    return { a: toPage(nums[0], nums[1]), b: toPage(nums[2], nums[3]) };
+  });
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:dimension'));
+  await page.mouse.click(points.a[0], points.a[1]);
+  await page.mouse.click(points.b[0], points.b[1]);
+  await page.mouse.click((points.a[0] + points.b[0]) / 2, (points.a[1] + points.b[1]) / 2 + 60);
+  await page.waitForTimeout(400);
+  const shown = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.dimensions![0]);
+  const value = Math.hypot(shown.b[0] - shown.a[0], shown.b[1] - shown.a[1]).toFixed(2);
+  const text = page.locator('.paper svg text').filter({ hasText: value }).first();
+  const bb = await text.boundingBox();
+  await page.mouse.dblclick(bb!.x + bb!.width / 2, bb!.y + bb!.height / 2);
+  await expect(page.locator('.dim-inline')).toBeVisible();
+  await page.locator('.dim-inline').fill('42');
+  await page.locator('.dim-inline').press('Enter');
+  await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing!.dimensions![0].text)).toBe('42');
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
+    .toContain('42');
+  expect(errors).toEqual([]);
+});
+
 test('a standard view dimension can be selected, retexted, given a symbol and a tolerance', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
@@ -142,5 +197,16 @@ test('a standard view dimension can be selected, retexted, given a symbol and a 
   }, target.view)).toMatchObject({ tolerance: { upper: 0.02, lower: -0.02 } });
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
     .toContain('Ø100');
+  // Fusion lets you double-click the dimension text and retype it in place.
+  await page.mouse.dblclick(target.at[0], target.at[1]);
+  await expect(page.locator('.dim-inline')).toBeVisible();
+  await page.locator('.dim-inline').fill('77');
+  await page.locator('.dim-inline').press('Enter');
+  await expect.poll(() => page.evaluate((id) => {
+    const a = (window as unknown as W).__parametric;
+    return a.store.doc.drawing!.views.find((v) => v.id === id)?.dimFormats?.width?.text;
+  }, target.view)).toBe('77');
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.paper svg text')].map((t) => t.textContent ?? '').join(' ')))
+    .toContain('Ø77');
   expect(errors).toEqual([]);
 });

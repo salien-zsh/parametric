@@ -8,6 +8,14 @@ import type { DrawingDatumModifier, DrawingDimensionFormat, DrawingDoc, DrawingF
 import { PdfPage, buildPdf, textWidth } from './pdf';
 import { tr } from '../i18n';
 
+/** Fusion leaves standard views unlabelled unless the user typed a label or turned it on. */
+export function viewHasLabel(v: DrawingView): boolean {
+  if (v.showLabel === false) return false;
+  if (v.showLabel === true) return true;
+  if (v.label?.trim()) return true;
+  return v.kind === 'section' || v.kind === 'detail' || v.kind === 'auxiliary';
+}
+
 /** Portrait sizes in millimetres. */
 export const SHEETS: Record<SheetSize, [number, number]> = {
   A4: [210, 297],
@@ -399,7 +407,8 @@ export function buildSheet(d: DrawingDoc, projections: Map<string, ProjectionRes
     const scaled = v.kind === 'detail' && v.detail
       ? `${shown} (${scaleLabel(v.detail.scale)})`
       : v.scale != null && v.scale !== d.scale ? `${shown} (${scaleLabel(v.scale)})` : shown;
-    if (v.showLabel !== false) {
+    const wantsLabel = viewHasLabel(v);
+    if (wantsLabel) {
       const label = viewLabel(scaled, rf, hasDims(v), taken.filter((_, j) => j !== i), w, h);
       labelIndex = items.length;
       items.push(label.item);

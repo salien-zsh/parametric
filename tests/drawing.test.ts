@@ -85,7 +85,7 @@ describe('sheet layout', () => {
     expect(svg).toContain('>20.0<');
     expect(svg).toContain('stroke-dasharray');
     expect(svg).toContain('>Plate<');
-    expect(svg).toContain('>FRONT<');
+    expect(svg).not.toContain('>FRONT<');
     const pdf = new TextDecoder().decode(toPdf(sheet.items, sheet.w, sheet.h, 'Plate'));
     expect(pdf).toContain('(Plate) Tj');
   });
@@ -209,7 +209,7 @@ describe('sheet layout', () => {
     const min: Vec3 = [-45, 0, -45], max: Vec3 = [45, 26, 45];
     const layout = standardLayout(sheetDims({ sheet: 'A4', landscape: true }), min, max);
     expect(layout.scale).toBe(0.5);
-    const doc: DrawingDoc = { sheet: 'A4', landscape: true, scale: layout.scale, title: '', drawnBy: '', notes: '', views: layout.views.map((v, i) => ({ ...v, id: `v${i + 1}` })) };
+    const doc: DrawingDoc = { sheet: 'A4', landscape: true, scale: layout.scale, title: '', drawnBy: '', notes: '', views: layout.views.map((v, i) => ({ ...v, id: `v${i + 1}`, showLabel: true })) };
     const proj = boxProjections(doc, min, max);
     expect(labelsOverlappingViews(doc, proj)).toEqual([]);
     // Dragged right under the top view's label: the label moves above the top view.
@@ -239,7 +239,7 @@ describe('sheet layout', () => {
         for (const [min, max] of parts) {
           const layout = standardLayout(sheetDims({ sheet, landscape }), min, max);
           expect(STANDARD_SCALES).toContain(layout.scale);
-          const doc: DrawingDoc = { sheet, landscape, scale: layout.scale, title: '', drawnBy: '', notes: '', views: layout.views.map((v, i) => ({ ...v, id: `v${i + 1}` })) };
+          const doc: DrawingDoc = { sheet, landscape, scale: layout.scale, title: '', drawnBy: '', notes: '', views: layout.views.map((v, i) => ({ ...v, id: `v${i + 1}`, showLabel: true })) };
           expect(labelsOverlappingViews(doc, boxProjections(doc, min, max)), `${sheet} ${landscape} ${max}`).toEqual([]);
         }
       }
