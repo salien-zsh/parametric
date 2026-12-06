@@ -16,6 +16,10 @@ test('dragging the cutting line on the source view moves the section', async ({ 
   const errors = await ready(page);
   const paper = await page.locator('.paper').boundingBox();
   await page.evaluate(() => (window as unknown as W).__parametric.commands.run('drawing:add:section'));
+  await expect.poll(() => page.evaluate(() => {
+    const s = (window as unknown as W).__parametric.drawing.sectionCreate;
+    return s?.step === 'source' && !s.source;
+  })).toBe(true);
   const cut = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;
     const d = a.store.doc.drawing;
@@ -27,7 +31,13 @@ test('dragging the cutting line on the source view moves the section', async ({ 
       y: r.top + a.drawing.pan.y + ((f.y0 + f.y1) / 2) * a.drawing.zoom,
     };
   });
-  await page.mouse.click(cut.x, cut.y);
+  await page.mouse.click(cut.x, cut.y); // choose the view to section
+  await expect.poll(() => page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    const s = a.drawing.sectionCreate;
+    return s?.step === 'start' && !!a.store.doc.drawing.views.find((v: any) => v.id === s.source);
+  })).toBe(true);
+  await page.mouse.click(cut.x, cut.y); // start the cutting line
   await page.mouse.click(cut.x, cut.y - 18);
   await page.mouse.click(paper!.x + paper!.width * 0.74, paper!.y + paper!.height * 0.74);
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.store.doc.drawing.views.filter((v: any) => v.kind === 'section').length)).toBe(1);

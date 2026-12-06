@@ -370,7 +370,7 @@ export class DrawingWorkspace {
   /** Section command: put the cutting line on the base view, then place the section. */
   private sectionCreate: {
     source: string;
-    step: 'start' | 'end' | 'place';
+    step: 'source' | 'start' | 'end' | 'place';
     start?: [number, number];
     angle?: number;
     at?: [number, number];
@@ -2646,6 +2646,11 @@ export class DrawingWorkspace {
 
   currentViewKind(): string | null {
     return this.pendingView;
+  }
+
+  /** True while the Section command is waiting for its source view. */
+  sectionNeedsSource(): boolean {
+    return this.pendingView === 'section' && this.sectionCreate?.step === 'source';
   }
 
   activeTextMode(): 'text' | 'leader' | null {
@@ -5496,7 +5501,7 @@ export class DrawingWorkspace {
         : kind === 'detail'
           ? tr("Detail view: click the window centre on the base view (Esc to cancel).")
           : kind === 'section'
-            ? tr("Section view: click the start of the cutting line on the base view (Esc to cancel).")
+            ? tr("Section view: select the view to section (Esc to cancel).")
             : tr("Click on the sheet where the view should sit (Esc to cancel).");
     const cancel = h('button', { class: 'btn small', type: 'button' }, tr("Cancel"));
     cancel.addEventListener('click', () => this.cancelPlacement());
@@ -5520,6 +5525,14 @@ export class DrawingWorkspace {
   }
 
   private syncCreateFloat() {
+    // A section starts by picking its source view in the graphics area, so the
+    // Create View card must not cover the sheet while that selection is pending.
+    if (this.sectionCreate) {
+      this.createKey = '';
+      this.createFloat.hidden = true;
+      this.createFloat.replaceChildren();
+      return;
+    }
     const card = this.createViewCard();
     if (!card) {
       this.createKey = '';
@@ -5657,19 +5670,18 @@ export class DrawingWorkspace {
       return;
     }
     if (kind === 'section') {
-      const orthographic = (v?: DrawingView) => !!v && ['front', 'back', 'top', 'bottom', 'left', 'right'].includes(v.kind);
-      const picked = this.selected ? d.views.find((v) => v.id === this.selected) : undefined;
-      const source = orthographic(picked) ? picked! : d.views.find((v) => v.kind === 'front');
-      if (!source) {
-        toast({ kind: 'warning', message: tr("Add a base view before a section view.") });
+      const candidates = d.views.filter((v) => v.kind !== 'section' && v.kind !== 'detail');
+      if (!candidates.length) {
+        toast({ kind: 'warning', message: tr("Add a view before a section view.") });
         this.pendingView = null;
         this.el.style.cursor = '';
         this.syncPanel();
         return;
       }
-      this.sectionCreate = { source: source.id, step: 'start' };
-      this.el.style.cursor = 'crosshair';
-      this.app.setStatus(tr("Section view: click the start of the cutting line on the base view (Esc to cancel)."));
+      // Fusion asks which view the section line belongs to before drawing it.
+      this.sectionCreate = { source: '', step: 'source' };
+      this.el.style.cursor = '';
+      this.app.setStatus(tr("Section view: select the view to section (Esc to cancel)."));
       this.drawHints();
       this.syncPanel();
       this.el.focus({ preventScroll: true });
@@ -6043,6 +6055,29 @@ export class DrawingWorkspace {
     const d = this.doc;
     const pick = this.sectionCreate;
     if (!d || !pick) return;
+    if (pick.step === 'source') {
+      const hitId = this.viewAt(x, y);
+      const hit = hitId ? d.views.find((v) => v.id === hitId) : undefined;
+      if (!hit || hit.kind === 'section' || hit.kind === 'detail') {
+        this.app.setStatus(tr("Section view: click a base or projected view to section."));
+        return;
+      }
+      this.clearNoteSelection(false);
+      this.selectedDimension = null;
+      this.selectedStandardDim = null;
+      this.selectedRoughness = null;
+      this.selectedDatum = null;
+      this.selectedFrame = null;
+      this.selected = hit.id;
+      this.browserFocus = `view:${hit.id}`;
+      this.drawSelection();
+      this.sectionCreate = { source: hit.id, step: 'start' };
+      this.el.style.cursor = 'crosshair';
+      this.app.setStatus(tr("Section view: click the start of the cutting line on the selected view (Esc to cancel)."));
+      this.drawHints();
+      this.syncPanel();
+      return;
+    }
     const source = d.views.find((v) => v.id === pick.source);
     if (!source) { this.sectionCreate = null; this.pendingView = null; return; }
     if (pick.step === 'start') {
@@ -6669,7 +6704,9 @@ export class DrawingPanel extends PropertyPanel {
       h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Scale")), h('div', { class: 'input' }, scaleLabel(ws.currentPlacementScale()))),
       group(tr("Visibility")),
       h('div', { class: 'row' }, centers),
-      h('div', { class: 'hint' }, tr("Click on the sheet to place the view. Use the Create View dialog for orientation, scale and style.")),
+      h('div', { class: 'hint' }, ws.sectionNeedsSource()
+        ? tr("Click the base or projected view that the section line belongs to, then draw the cutting line.")
+        : tr("Click on the sheet to place the view. Use the Create View dialog for orientation, scale and style.")),
       h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, this.commandDone()),
     ], { icon: 'drawingBaseView' });
   }
