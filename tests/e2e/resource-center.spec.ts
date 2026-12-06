@@ -18,11 +18,11 @@ test('the resource center inserts a standard part from its family table', async 
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Standard Parts' })).toHaveAttribute('aria-pressed', 'true');
 
-  const standard = dialog.getByRole('combobox', { name: 'Library standard' });
-  await standard.selectOption('GB/T 5782');
+  const system = dialog.getByRole('combobox', { name: 'Standard system' });
+  await system.selectOption('GB');
   const family = dialog.getByRole('combobox', { name: 'Library family' });
   await expect(family).toHaveValue('gb-5782');
-  await standard.selectOption('');
+  await system.selectOption('');
   await family.selectOption('iso-4014');
   const row = dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' });
   await expect(row).toHaveCount(1);
@@ -35,6 +35,25 @@ test('the resource center inserts a standard part from its family table', async 
   });
   expect(doc.name).toContain('Hex Bolt');
   expect(doc.features).toContain('extrude');
+  expect(errors).toEqual([]);
+});
+
+test('the resource center narrows categories and standards by standard system', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  const system = dialog.getByRole('combobox', { name: 'Standard system' });
+  await expect(system.locator('option')).toContainText(['GB', 'JB/T', 'HG/T', 'ISO', 'DIN', 'EN']);
+  await system.selectOption('GB');
+  const category = dialog.getByRole('combobox', { name: 'Library category' });
+  await expect(category.locator('option[value="Valves"]')).toHaveCount(0);
+  await category.selectOption('Pipe Fittings');
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+  await expect(family).toHaveValue('gb-9124-1-flange');
+  await expect(family.locator('option[value="gb-9124-1-flange"]')).toHaveText(/GB\/T 9124\.1-2019/);
+  await expect(dialog.locator('tbody tr').first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 

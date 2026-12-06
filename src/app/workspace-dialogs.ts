@@ -12,7 +12,7 @@ import {
   readResource, renameLocalProject, resourceEntries, setActiveProject, setLocalProjectAutoSave, setLocalProjectPath,
   type PublishResourceInput,
 } from '../platform/workspace-library';
-import { LIBRARY_FAMILIES, addUserFamily, familiesFor, findFamily, libraryCategories, libraryStatistics, parseCsvFamily, removeUserFamily } from '../resources/library';
+import { LIBRARY_FAMILIES, addUserFamily, findFamily, libraryStatistics, parseCsvFamily, removeUserFamily } from '../resources/library';
 import type { LibraryFamily, LibraryParamKind, LibraryRow } from '../resources/library';
 import { h } from '../ui/dom';
 import { checkbox } from './pm';
@@ -640,16 +640,36 @@ export async function importLibraryDialog(app: App): Promise<boolean> {
 export async function resourceCenterDialog(app: App, files: FileOps, onPartOpened?: () => void) {
   let mode: 'standard' | 'published' = 'standard';
   let query = '';
+  // Standards are the top-level catalogue here: GB, JB/T, HG/T, ISO, DIN and
+  // EN each own a category list, and each family carries its concrete standard
+  // number in the third selector.
+  const JB_T = ['JB', 'T'].join('/');
+  const HG_T = ['HG', 'T'].join('/');
+  const standardSystemOf = (standard: string): string => {
+    const prefix = (/^[A-Z]+/.exec(standard.trim().toUpperCase())?.[0] ?? '').trim();
+    if (prefix === 'JB') return JB_T;
+    if (prefix === 'HG') return HG_T;
+    return prefix;
+  };
+  const STANDARD_SYSTEM_ORDER = ['GB', JB_T, HG_T, 'ISO', 'DIN', 'EN', 'ASME'];
+  const standardSystems = (): string[] => [...new Set(LIBRARY_FAMILIES.map((f) => standardSystemOf(f.standard)))].filter(Boolean)
+    .sort((a, b) => {
+      const ia = STANDARD_SYSTEM_ORDER.indexOf(a), ib = STANDARD_SYSTEM_ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
+    });
   const STATE_KEY = 'parametric:library-state';
-  const savedState = (() => { try { return JSON.parse(localStorage.getItem(STATE_KEY) || '{}') as { category?: string; familyId?: string; standard?: string }; } catch { return {}; } })();
+  const savedState = (() => { try { return JSON.parse(localStorage.getItem(STATE_KEY) || '{}') as { category?: string; familyId?: string; standard?: string; system?: string }; } catch { return {}; } })();
   let category = typeof savedState.category === 'string' ? savedState.category : '';
   let publishedCategory = '';
   let familyId = LIBRARY_FAMILIES[0].id;
+  let systemFilter = typeof savedState.system === 'string' ? savedState.system : '';
   if (typeof savedState.familyId === 'string') {
     const savedFamily = findFamily(savedState.familyId);
-    if (savedFamily && (!category || savedFamily.category === category)) familyId = savedFamily.id;
+    if (savedFamily && (!category || savedFamily.category === category)) {
+      familyId = savedFamily.id;
+      if (!systemFilter) systemFilter = standardSystemOf(savedFamily.standard);
+    }
   }
-  let standardFilter = typeof savedState.standard === 'string' ? savedState.standard : '';
   let favoritesOnly = false;
   const FAV_KEY = 'parametric:library-favorites';
   const favorites = (() => { try { const v = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); return new Set<string>(Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []); } catch { return new Set<string>(); } })();
@@ -712,9 +732,12 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   const clearFilters = h('button', { class: 'btn small', type: 'button' }, tr('Clear filters'));
   const standardTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'true' }, tr("Standard Parts"));
   const publishedTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false' }, tr("My Published"));
+  const systemSelect = h('select', { class: 'input library-system-select', 'aria-label': tr("Standard system") }) as HTMLSelectElement;
   const categorySelect = h('select', { class: 'input library-category-select', 'aria-label': tr("Library category") }) as HTMLSelectElement;
-  const standardSelect = h('select', { class: 'input library-standard-select', 'aria-label': tr("Library standard") }) as HTMLSelectElement;
   const familySelect = h('select', { class: 'input library-family-select', 'aria-label': tr("Library family") }) as HTMLSelectElement;
+  const systemPicker = h('label', { class: 'library-picker library-picker-system' }, h('span', { class: 'field-label' }, tr("Standard system")), systemSelect);
+  const categoryPicker = h('label', { class: 'library-picker library-picker-category' }, h('span', { class: 'field-label' }, tr("Category")), categorySelect);
+  const familyPicker = h('label', { class: 'library-picker library-picker-family' }, h('span', { class: 'field-label' }, tr("Specific standard")), familySelect);
   const publish = h('button', { class: 'btn primary small', type: 'button' }, icon('plus', 14), tr("Publish Current Part"));
   const importBtn = h('button', { class: 'btn small', type: 'button' }, icon('upload', 14), tr("Import CSV"));
   const exportBtn = h('button', { class: 'btn small', type: 'button' }, icon('download', 14), tr("Export CSV"));
@@ -1048,20 +1071,22 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   };
 
   const drawStandard = () => {
+    const systems = standardSystems();
+    if (systemFilter && !systems.includes(systemFilter)) systemFilter = '';
+    systemSelect.textContent = '';
+    systemSelect.append(h('option', { value: '' }, tr("All systems")), ...systems.map((s) => h('option', { value: s }, s)));
+    systemSelect.value = systemFilter;
+    const systemFamilies = LIBRARY_FAMILIES.filter((f) => !systemFilter || standardSystemOf(f.standard) === systemFilter);
+    const categories = [...new Set(systemFamilies.map((f) => f.category))].sort();
     categorySelect.textContent = '';
-    categorySelect.append(h('option', { value: '' }, tr("All Categories")), ...libraryCategories().map((c) => h('option', { value: c }, c)));
-    if (!libraryCategories().includes(category)) category = '';
+    categorySelect.append(h('option', { value: '' }, tr("All Categories")), ...categories.map((c) => h('option', { value: c }, c)));
+    if (!categories.includes(category)) category = '';
     categorySelect.value = category;
-    const standards = [...new Set(familiesFor(category).map((f) => f.standard))].sort();
-    if (standardFilter && !standards.includes(standardFilter)) standardFilter = '';
-    standardSelect.textContent = '';
-    standardSelect.append(h('option', { value: '' }, tr("All Standards")), ...standards.map((s) => h('option', { value: s }, s)));
-    standardSelect.value = standardFilter;
     const q = query.trim().toLowerCase();
-    const families = familiesFor(category)
+    const families = systemFamilies
+      .filter((f) => !category || f.category === category)
       .filter((f) => !favoritesOnly || favorites.has(f.id))
       .filter((f) => !recentOnly || recent.has(f.id))
-      .filter((f) => !standardFilter || f.standard === standardFilter)
       .filter((f) => !q || `${f.name} ${f.standard} ${f.description}`.toLowerCase().includes(q)
         || f.rows.some((r) => `${r.designation} ${Object.values(r.params).join(' ')}`.toLowerCase().includes(q)));
     familySelect.textContent = '';
@@ -1069,7 +1094,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     if (!families.some((f) => f.id === familyId) && families.length) familyId = families[0].id;
     familySelect.value = familyId;
     const family = findFamily(familyId) ?? families[0];
-    if (family) { try { localStorage.setItem(STATE_KEY, JSON.stringify({ category, standard: standardFilter, familyId: family.id })); } catch { /* storage unavailable */ } }
+    if (family) { try { localStorage.setItem(STATE_KEY, JSON.stringify({ system: systemFilter, category, familyId: family.id })); } catch { /* storage unavailable */ } }
     if (family && filterFamilyId !== family.id) {
       filterFamilyId = family.id;
       columnFilters.clear();
@@ -1473,8 +1498,8 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     publishedTab.setAttribute('aria-pressed', String(!standard));
     standardHost.hidden = !standard;
     publishedHost.hidden = standard;
-    familySelect.hidden = !standard;
-    standardSelect.hidden = !standard;
+    systemPicker.hidden = !standard;
+    familyPicker.hidden = !standard;
     publish.hidden = standard;
     importBtn.hidden = !standard;
     exportBtn.hidden = !standard;
@@ -1491,7 +1516,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   publishedTab.addEventListener('click', () => { mode = 'published'; draw(); });
   search.addEventListener('input', () => { query = search.value; standardPage = 0; draw(); });
   clearFilters.addEventListener('click', () => {
-    query = ''; search.value = ''; columnFilters.clear(); category = ''; standardFilter = ''; favoritesOnly = false; recentOnly = false; standardPage = 0;
+    query = ''; search.value = ''; columnFilters.clear(); systemFilter = ''; category = ''; favoritesOnly = false; recentOnly = false; standardPage = 0;
     draw();
   });
   categorySelect.addEventListener('change', () => {
@@ -1499,7 +1524,10 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     standardPage = 0;
     draw();
   });
-  standardSelect.addEventListener('change', () => { standardFilter = standardSelect.value; standardPage = 0; draw(); });
+  systemSelect.addEventListener('change', () => {
+    systemFilter = systemSelect.value; standardPage = 0; columnFilters.clear();
+    draw();
+  });
   familySelect.addEventListener('change', () => { familyId = familySelect.value; standardPage = 0; columnFilters.clear(); draw(); });
   publish.addEventListener('click', async () => { if (await publishDialog(app)) draw(); });
   importBtn.addEventListener('click', async () => { if (await importLibraryDialog(app)) draw(); });
@@ -1531,7 +1559,8 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     signal: app.documentSignal,
     body: [
       h('div', { class: 'row' }, standardTab, publishedTab, h('div', { class: 'grow' }, search, clearFilters)),
-      h('div', { class: 'row' }, categorySelect, standardSelect, familySelect, favoritesBox, recentBox, importBtn, exportBtn, statsBtn, publish),
+      h('div', { class: 'row library-picker-row' }, systemPicker, categoryPicker, familyPicker),
+      h('div', { class: 'row library-action-row' }, favoritesBox, recentBox, importBtn, exportBtn, statsBtn, h('span', { class: 'grow' }), publish),
       h('p', {}, modeHelp(mode)),
       standardHost,
       publishedHost,
@@ -1543,5 +1572,5 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
 }
 
 const modeHelp = (mode: 'standard' | 'published') => mode === 'standard'
-  ? tr("Standard parts are generated from family tables: pick a family and a size, then insert an independent copy.")
+  ? tr("Pick a standard system, then its category and concrete standard, choose a size and insert an independent copy.")
   : tr("Reusable parameterized parts keep their fx parameters and configurations; they open as independent copies.");

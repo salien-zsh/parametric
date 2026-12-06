@@ -927,9 +927,13 @@ a.icon-btn { text-decoration: none; }
 .dialog.resource-center-dialog { width: min(1080px, 96vw); }
 .resource-center-dialog .dialog-body > .row > .grow { display: flex; align-items: center; gap: 6px; }
 .resource-center-dialog .dialog-body > .row > .grow > .input { flex: 1 1 auto; width: auto; }
-.resource-center-dialog .library-category-select { flex: 0 1 150px; }
-.resource-center-dialog .library-standard-select { flex: 0 1 190px; }
-.resource-center-dialog .library-family-select { flex: 1 1 360px; }
+.resource-center-dialog .library-picker-row { gap: 10px; align-items: center; }
+.resource-center-dialog .library-picker { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.resource-center-dialog .library-picker > .field-label { flex: none; white-space: nowrap; }
+.resource-center-dialog .library-picker > select { flex: 1 1 auto; min-width: 0; width: auto; }
+.resource-center-dialog .library-picker-system { flex: 0 0 176px; }
+.resource-center-dialog .library-picker-category { flex: 0 0 162px; }
+.resource-center-dialog .library-picker-family { flex: 1 1 auto; }
 .resource-center-dialog .dialog-body > .row > label { white-space: nowrap; flex: none; }
 .create-drawing-dialog { width: min(540px, 100%); }
 .panel-layer .pm .field-group { font-size: var(--fs-sm); font-weight: 600; color: var(--text-1); padding: 8px 0 2px; border-top: 1px solid var(--border); }
