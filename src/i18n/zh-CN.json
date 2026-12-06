@@ -3198,5 +3198,11 @@
   "Select a size": "请选择规格",
   "Filter {0}": "筛选{0}",
   "Filter designation": "筛选规格号",
-  "Double-click a row to insert it. Numeric filters accept 150-200, >=18 or =8.": "双击表格行即可插入。数值筛选支持 150-200、>=18 或 =8。"
+  "Double-click a row to insert it. Numeric filters accept 150-200, >=18 or =8.": "双击表格行即可插入。数值筛选支持 150-200、>=18 或 =8。",
+  "Sort by {0}": "按{0}排序",
+  "Collapse comparison": "折叠对比",
+  "Expand comparison": "展开对比",
+  "Only differences": "仅显示差异",
+  "No differing parameters.": "没有不同的参数。",
+  "Double-click or press Enter to insert. Use ↑/↓ to move between sizes. Numeric filters accept 150-200, >=18 or =8.": "双击或按 Enter 插入，使用 ↑/↓ 切换规格。数值筛选支持 150-200、>=18 或 =8。"
 }

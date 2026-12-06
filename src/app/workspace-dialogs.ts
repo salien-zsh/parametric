@@ -668,6 +668,11 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   const columnFilters = new Map<string, string>();
   let compareFamilyId = '';
   const compareSizes = new Set<string>();
+  let compareOnlyDifferences = false;
+  let compareCollapsed = false;
+  let sortKey = '';
+  let sortDir: 1 | -1 = 1;
+  let focusRowKey = '';
   let actionFamily: LibraryFamily | null = null;
   let actionRow: LibraryRow | null = null;
   let lastRowClick = { familyId: '', designation: '', at: 0 };
@@ -774,6 +779,27 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     const exact = Number(text);
     if (Number.isFinite(exact)) return Math.abs(numeric - exact) < 1e-6;
     return String(value).toLowerCase().includes(text.toLowerCase());
+  };
+
+  // Sort with numeric-aware text collation so DN80, DN100 and DN1000 keep their
+  // mechanical order instead of the lexical order DN100, DN1000, DN80.
+  const compareLibraryValues = (a: string | number, b: string | number, kind: LibraryParamKind): number => {
+    if (kind === 'text') {
+      return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+    }
+    const na = Number(a), nb = Number(b);
+    if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+    return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+  };
+  const sortFamilyRows = (rows: LibraryRow[], family: LibraryFamily): LibraryRow[] => {
+    if (!sortKey) return rows;
+    const param = family.params.find((p) => p.key === sortKey);
+    const kind: LibraryParamKind = param?.kind ?? 'text';
+    return [...rows].sort((a, b) => {
+      const av = sortKey === 'designation' ? a.designation : (a.params[sortKey] ?? '');
+      const bv = sortKey === 'designation' ? b.designation : (b.params[sortKey] ?? '');
+      return sortDir * compareLibraryValues(av, bv, kind);
+    });
   };
 
   const insertCopyFor = (family: LibraryFamily, row: LibraryRow) => {
@@ -1047,6 +1073,11 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     if (family && filterFamilyId !== family.id) {
       filterFamilyId = family.id;
       columnFilters.clear();
+      sortKey = '';
+      sortDir = 1;
+      compareOnlyDifferences = false;
+      compareCollapsed = false;
+      focusRowKey = '';
     }
     const activeFilter = document.activeElement instanceof HTMLInputElement && standardHost.contains(document.activeElement) && document.activeElement.dataset.filterKey
       ? { key: document.activeElement.dataset.filterKey, start: document.activeElement.selectionStart ?? 0, end: document.activeElement.selectionEnd ?? 0 }
@@ -1066,8 +1097,9 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       return designationMatch && paramsMatch && globalMatch;
     });
     if (!familyRows.length && !hasColumnFilters) familyRows.push(...family.rows);
+    const rows = sortFamilyRows(familyRows, family);
     const remembered = chosenRows.get(family.id);
-    const selectedRow = familyRows.find((r) => r.designation === remembered) ?? familyRows[0] ?? (!hasColumnFilters && !q ? family.rows[0] : undefined);
+    const selectedRow = rows.find((r) => r.designation === remembered) ?? rows[0] ?? (!hasColumnFilters && !q ? family.rows[0] : undefined);
     const selectedKey = selectedRow ? rowKeyFor(family, selectedRow) : '';
     if (compareFamilyId !== family.id) {
       compareFamilyId = family.id;
@@ -1125,7 +1157,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     const chooseRow = (row: LibraryRow, jump = true) => {
       chosenRows.set(family.id, row.designation);
       if (jump) {
-        const visibleIndex = familyRows.findIndex((r) => r.designation === row.designation);
+        const visibleIndex = rows.findIndex((r) => r.designation === row.designation);
         if (visibleIndex >= 0) {
           standardPage = Math.floor(visibleIndex / PAGE_SIZE);
         } else {
@@ -1183,14 +1215,31 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       .map((designation) => family.rows.find((r) => r.designation === designation))
       .filter((row): row is LibraryRow => Boolean(row));
     if (compared.length) {
-      const compare = h('div', { class: 'library-compare' });
+      const compare = h('div', { class: 'library-compare' + (compareCollapsed ? ' collapsed' : '') });
       const clearCompare = h('button', { class: 'btn small', type: 'button' }, tr('Clear comparison'));
-      clearCompare.addEventListener('click', () => { compareSizes.clear(); draw(); });
+      clearCompare.addEventListener('click', () => {
+        compareSizes.clear();
+        compareOnlyDifferences = false;
+        compareCollapsed = false;
+        draw();
+      });
+      const toggleCompare = h('button', {
+        class: 'btn small', type: 'button',
+        'aria-expanded': String(!compareCollapsed),
+      }, compareCollapsed ? tr('Expand comparison') : tr('Collapse comparison'));
+      toggleCompare.addEventListener('click', () => { compareCollapsed = !compareCollapsed; draw(); });
+      const differencesOnly = checkbox(tr('Only differences'), compareOnlyDifferences, (value) => {
+        compareOnlyDifferences = value;
+        draw();
+      });
+      differencesOnly.hidden = compared.length < 2;
       const head = h('div', { class: 'library-compare-head' },
         h('strong', {}, tr('Size comparison')),
         h('span', { class: 'field-label' }, tr('{0} of 4 sizes selected', [String(compared.length)])),
         h('span', { class: 'grow' }),
+        differencesOnly,
         clearCompare,
+        toggleCompare,
       );
       const chips = h('div', { class: 'library-compare-chips' });
       for (const row of compared) {
@@ -1202,20 +1251,33 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
         chips.append(chip);
       }
       compare.append(head, chips);
-      if (compared.length < 2) {
-        compare.append(h('p', { class: 'field-label' }, tr('Add another size to compare.')));
-      } else {
-        const table = h('table', { class: 'table library-compare-table' },
-          h('thead', {}, h('tr', {},
-            h('th', {}, tr('Parameter')),
-            ...compared.map((row) => h('th', { class: 'num' }, row.designation)),
-          )),
-          h('tbody', {}, ...family.params.map((param) => h('tr', {},
-            h('td', {}, param.label),
-            ...compared.map((row) => h('td', { class: 'num' }, String(row.params[param.key] ?? '—'))),
-          ))),
-        );
-        compare.append(h('div', { class: 'pm-table-scroll' }, table));
+      if (!compareCollapsed) {
+        if (compared.length < 2) {
+          compare.append(h('p', { class: 'field-label' }, tr('Add another size to compare.')));
+        } else {
+          const parameterRows: HTMLElement[] = [];
+          for (const param of family.params) {
+            const firstValue = compared[0].params[param.key] ?? '';
+            const differs = compared.some((row) => String(row.params[param.key] ?? '') !== String(firstValue));
+            if (compareOnlyDifferences && !differs) continue;
+            parameterRows.push(h('tr', { class: differs ? 'library-compare-row-diff' : null },
+              h('td', {}, param.label),
+              ...compared.map((row) => h('td', { class: 'num' + (differs ? ' library-compare-diff' : '') }, String(row.params[param.key] ?? '—'))),
+            ));
+          }
+          if (!parameterRows.length) {
+            compare.append(h('p', { class: 'field-label' }, tr('No differing parameters.')));
+          } else {
+            const table = h('table', { class: 'table library-compare-table' + (compareOnlyDifferences ? ' diff-only' : '') },
+              h('thead', {}, h('tr', {},
+                h('th', {}, tr('Parameter')),
+                ...compared.map((row) => h('th', { class: 'num' }, row.designation)),
+              )),
+              h('tbody', {}, ...parameterRows),
+            );
+            compare.append(h('div', { class: 'pm-table-scroll' }, table));
+          }
+        }
       }
       standardHost.append(compare);
     }
@@ -1227,6 +1289,13 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
         input.focus();
         input.setSelectionRange(activeFilter.start, activeFilter.end);
       }
+    };
+    const restoreRowFocus = () => {
+      if (!focusRowKey) return;
+      const target = [...standardHost.querySelectorAll<HTMLTableRowElement>('tbody tr[data-row-key]')]
+        .find((candidate) => candidate.dataset.rowKey === focusRowKey);
+      focusRowKey = '';
+      if (target) target.focus();
     };
     const filterInput = (key: string, label: string) => {
       const input = h('input', {
@@ -1243,9 +1312,27 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       });
       return input;
     };
+    const sortHeader = (key: string, label: string, numeric = false) => {
+      const active = sortKey === key;
+      const button = h('button', {
+        class: 'library-sort',
+        type: 'button',
+        'aria-label': tr('Sort by {0}', [label]),
+      }, label, h('span', { class: 'library-sort-arrow' }, active ? (sortDir === 1 ? '↑' : '↓') : '↕'));
+      button.addEventListener('click', () => {
+        if (sortKey === key) sortDir = sortDir === 1 ? -1 : 1;
+        else { sortKey = key; sortDir = 1; }
+        standardPage = 0;
+        draw();
+      });
+      return h('th', {
+        class: numeric ? 'num' : null,
+        'aria-sort': active ? (sortDir === 1 ? 'ascending' : 'descending') : 'none',
+      }, button);
+    };
     const table = h('table', { class: 'table library-size-table' },
       h('thead', {},
-        h('tr', {}, h('th', {}, tr("Designation")), ...family.params.map((p) => h('th', { class: 'num' }, p.label))),
+        h('tr', {}, sortHeader('designation', tr("Designation")), ...family.params.map((p) => sortHeader(p.key, p.label, p.kind !== 'text'))),
         h('tr', { class: 'library-filter-row' },
           h('th', {}, filterInput('designation', tr('Filter designation'))),
           ...family.params.map((param) => h('th', { class: 'num' }, filterInput(param.key, tr('Filter {0}', [param.label])))),
@@ -1253,7 +1340,6 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       ),
     );
     const body = h('tbody');
-    const rows = familyRows;
     const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
     if (standardPage >= pages) standardPage = pages - 1;
     const pageRows = rows.slice(standardPage * PAGE_SIZE, (standardPage + 1) * PAGE_SIZE);
@@ -1261,6 +1347,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       standardHost.append(h('div', { class: 'pm-table-scroll' }, table));
       standardHost.append(h('p', {}, tr('No sizes match the current filter.')));
       updateActionBar(family, undefined);
+      focusRowKey = '';
       restoreFilterFocus();
       return;
     }
@@ -1278,7 +1365,13 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
         if (sizeFavorites.has(key)) sizeFavorites.delete(key); else sizeFavorites.add(key);
         saveSizeFavorites(); draw();
       });
-      const rowEl = h('tr', { class: row.designation === selectedRow?.designation ? 'selected' : null },
+      const rowKey = rowKeyFor(family, row);
+      const rowEl = h('tr', {
+        class: row.designation === selectedRow?.designation ? 'selected' : null,
+        tabindex: '0',
+        'data-row-key': rowKey,
+        'aria-selected': String(row.designation === selectedRow?.designation),
+      },
         h('td', {}, rowStar, row.designation),
         ...family.params.map((p) => h('td', { class: 'num' }, String(row.params[p.key] ?? '—'))),
       );
@@ -1291,13 +1384,30 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
           return;
         }
         lastRowClick = { familyId: family.id, designation: row.designation, at: now };
+        focusRowKey = rowKey;
         chooseRow(row, false);
+      });
+      rowEl.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.stopPropagation();
+          defaultInsert(row);
+          return;
+        }
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        event.preventDefault();
+        event.stopPropagation();
+        const index = pageRows.indexOf(row);
+        const next = pageRows[index + (event.key === 'ArrowDown' ? 1 : -1)];
+        if (!next) return;
+        focusRowKey = rowKeyFor(family, next);
+        chooseRow(next, false);
       });
       body.append(rowEl);
     }
     table.append(body);
     standardHost.append(h('div', { class: 'pm-table-scroll' }, table));
-    standardHost.append(h('p', { class: 'field-label' }, tr('Double-click a row to insert it. Numeric filters accept 150-200, >=18 or =8.')));
+    standardHost.append(h('p', { class: 'field-label' }, tr('Double-click or press Enter to insert. Use ↑/↓ to move between sizes. Numeric filters accept 150-200, >=18 or =8.')));
     if (rows.length > PAGE_SIZE) {
       const prev = h('button', { class: 'btn small', type: 'button', 'aria-label': tr('Previous page'), disabled: standardPage === 0 ? '' : null }, tr('Previous'));
       const next = h('button', { class: 'btn small', type: 'button', 'aria-label': tr('Next page'), disabled: standardPage >= pages - 1 ? '' : null }, tr('Next'));
@@ -1307,6 +1417,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     }
     updateActionBar(family, selectedRow);
     restoreFilterFocus();
+    restoreRowFocus();
   };
 
   const drawPublished = () => {

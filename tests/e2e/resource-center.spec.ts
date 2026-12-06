@@ -378,6 +378,13 @@ test('the resource center compares selected sizes', async ({ page }) => {
   await expect(compare.locator('thead th')).toHaveCount(3);
   await expect(compare.locator('tbody tr').filter({ hasText: 'Length' })).toContainText('30');
   await expect(compare.locator('tbody tr').filter({ hasText: 'Nominal diameter' })).toContainText('8');
+  await expect(compare.locator('td.library-compare-diff').first()).toBeVisible();
+
+  await compare.getByRole('checkbox', { name: 'Only differences' }).check();
+  await compare.getByRole('button', { name: 'Collapse comparison' }).click();
+  await expect(compare.locator('.library-compare-table')).toHaveCount(0);
+  await compare.getByRole('button', { name: 'Expand comparison' }).click();
+  await expect(compare.locator('.library-compare-table')).toBeVisible();
 
   await compare.getByRole('button', { name: 'Remove M6 × 20 from comparison' }).click();
   await expect(compare).toContainText('Add another size to compare.');
@@ -468,6 +475,51 @@ test('the resource center renders a family preview thumbnail', async ({ page }) 
   const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
   await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-7089');
   await expect(dialog.locator('.library-preview canvas')).toBeVisible({ timeout: 30000 });
+  expect(errors).toEqual([]);
+});
+
+test('the resource center sorts size columns in both directions', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-4014');
+  const rows = dialog.locator('tbody tr');
+  await expect(rows.first()).toContainText('M3 × 10');
+
+  await dialog.getByRole('button', { name: 'Sort by Length' }).click();
+  await expect(rows.first()).toContainText('M3 × 10');
+  await expect(dialog.locator('th[aria-sort="ascending"]')).toHaveCount(1);
+
+  await dialog.getByRole('button', { name: 'Sort by Length' }).click();
+  await expect(rows.first()).toContainText('M12 × 60');
+  await expect(dialog.locator('th[aria-sort="descending"]')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('the resource center moves through sizes with the keyboard and inserts on Enter', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-4014');
+
+  const first = dialog.locator('tbody tr').first();
+  await first.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(dialog.locator('.library-selected')).toContainText('M3 × 12');
+  await expect(dialog.locator('tbody tr[data-row-key]').nth(1)).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await expect(dialog).toHaveCount(0);
+  const doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, designation: a.store.doc.libraryPart?.designation };
+  });
+  expect(doc.name).toContain('M3 × 12');
+  expect(doc.designation).toBe('M3 × 12');
   expect(errors).toEqual([]);
 });
 
