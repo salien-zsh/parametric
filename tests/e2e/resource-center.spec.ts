@@ -309,6 +309,41 @@ test('the resource center selects, previews and pins a specific size', async ({ 
   expect(errors).toEqual([]);
 });
 
+test('the resource center compares selected sizes', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-4014');
+
+  await dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' }).locator('td').nth(1).click();
+  await expect(dialog.locator('.library-selected')).toContainText('M6 × 20');
+  await dialog.getByRole('button', { name: 'Add to comparison' }).click();
+  await expect(dialog.locator('.library-compare')).toContainText('M6 × 20');
+
+  await dialog.locator('tbody tr').filter({ hasText: 'M8 × 30' }).locator('td').nth(1).click();
+  await dialog.getByRole('button', { name: 'Add to comparison' }).click();
+  const compare = dialog.locator('.library-compare');
+  await expect(compare).toContainText('M8 × 30');
+  await expect(compare).toContainText('2 of 4 sizes selected');
+  await expect(compare.locator('thead th')).toHaveCount(3);
+  await expect(compare.locator('tbody tr').filter({ hasText: 'Length' })).toContainText('30');
+  await expect(compare.locator('tbody tr').filter({ hasText: 'Nominal diameter' })).toContainText('8');
+
+  await compare.getByRole('button', { name: 'Remove M6 × 20 from comparison' }).click();
+  await expect(compare).toContainText('Add another size to compare.');
+  await compare.getByRole('button', { name: 'Clear comparison' }).click();
+  await expect(dialog.locator('.library-compare')).toHaveCount(0);
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await dialog.getByRole('button', { name: 'Copy dimensions' }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain('Designation\tM8 × 30');
+  expect(copied).toContain('Length\t30');
+  expect(errors).toEqual([]);
+});
+
 test('the resource center inserts a gate valve', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /New part/ }).click();

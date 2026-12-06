@@ -838,6 +838,13 @@ a.icon-btn { text-decoration: none; }
 .library-pins .chip.active { border-color: var(--accent-border); background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); color: var(--text); }
 .library-selected { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--accent-border); border-radius: 8px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
 .library-selected-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.library-selected-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.library-compare { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+.library-compare-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.library-compare-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 4px; }
+.library-compare .chip { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--accent-border); background: color-mix(in srgb, var(--accent) 12%, var(--panel-2)); color: var(--text); cursor: pointer; font: inherit; font-size: var(--fs-sm); }
+.library-compare .chip:hover { border-color: var(--danger); color: var(--danger); }
+.library-compare-table th:first-child, .library-compare-table td:first-child { position: sticky; left: 0; background: var(--panel); color: var(--text-2); }
 .library-param-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 14px; }
 .library-param { display: flex; justify-content: space-between; gap: 8px; min-width: 0; font-size: var(--fs-sm); }
 .library-param em { color: var(--text-3); font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

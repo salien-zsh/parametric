@@ -3185,5 +3185,14 @@
   "Unpin this size": "取消固定此规格",
   "{0} sizes": "{0} 个规格",
   "Previous size": "上一规格",
-  "Next size": "下一规格"
+  "Next size": "下一规格",
+  "Add to comparison": "加入对比",
+  "Remove from comparison": "移出对比",
+  "Clear comparison": "清空对比",
+  "Size comparison": "规格对比",
+  "Add another size to compare.": "再添加一个规格进行对比。",
+  "Copy dimensions": "复制尺寸",
+  "You can compare up to 4 sizes.": "最多可对比 4 个规格。",
+  "Remove {0} from comparison": "将 {0} 移出对比",
+  "{0} of 4 sizes selected": "已选 {0}/4 个规格"
 }

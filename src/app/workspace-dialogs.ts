@@ -665,6 +665,8 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   let standardPage = 0;
   let mateKind = '';
   let sizeQuery = '';
+  let compareFamilyId = '';
+  const compareSizes = new Set<string>();
   const chosenRows = new Map<string, string>();
   const SIZE_KEY = 'parametric:library-size-favorites';
   const sizeFavorites = (() => {
@@ -888,6 +890,10 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     const remembered = chosenRows.get(family.id);
     const selectedRow = familyRows.find((r) => r.designation === remembered) ?? familyRows[0] ?? (!sizeQuery.trim() && !q ? family.rows[0] : undefined);
     const selectedKey = selectedRow ? rowKeyFor(family, selectedRow) : '';
+    if (compareFamilyId !== family.id) {
+      compareFamilyId = family.id;
+      compareSizes.clear();
+    }
     const headerHost = h('div', { class: 'library-header' });
     const infoHost = h('div', { class: 'library-info' });
     headerHost.append(infoHost);
@@ -978,7 +984,6 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
         prevSize, nextSize,
         h('span', { class: 'grow' }),
         pinSelected,
-        h('button', { class: 'btn primary small', type: 'button' }, icon('open', 14), tr('Insert Selected')),
       );
       selectedCard.append(heading);
       const values = h('div', { class: 'library-param-grid' });
@@ -989,11 +994,90 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
         ));
       }
       selectedCard.append(values);
-      selectedCard.querySelector<HTMLButtonElement>('button.btn.primary')?.addEventListener('click', () => {
+      const inComparison = compareSizes.has(selectedRow.designation);
+      const compareToggle = h('button', { class: 'btn small', type: 'button', 'aria-pressed': String(inComparison) }, icon('part', 14), inComparison ? tr('Remove from comparison') : tr('Add to comparison'));
+      compareToggle.addEventListener('click', () => {
+        if (compareSizes.has(selectedRow.designation)) {
+          compareSizes.delete(selectedRow.designation);
+        } else {
+          if (compareSizes.size >= 4) {
+            toast({ kind: 'warning', message: tr('You can compare up to 4 sizes.') });
+            return;
+          }
+          compareSizes.add(selectedRow.designation);
+        }
+        draw();
+      });
+      const copyDimensions = h('button', { class: 'btn small', type: 'button' }, icon('copy', 14), tr('Copy dimensions'));
+      copyDimensions.addEventListener('click', async () => {
+        const lines = [
+          `${tr('Designation')}\t${selectedRow.designation}`,
+          ...family.params.map((param) => `${param.label}\t${selectedRow.params[param.key] ?? ''}`),
+        ];
+        try {
+          if (!navigator.clipboard?.writeText) throw new Error(tr('Clipboard unavailable'));
+          await navigator.clipboard.writeText(lines.join('\n'));
+          toast({ message: tr('Copied to the clipboard'), timeout: 1800 });
+        } catch {
+          toast({ kind: 'error', message: tr('Could not copy to the clipboard. Try again, or select and copy the report text manually.') });
+        }
+      });
+      const insertCopy = h('button', { class: app.isAssembly ? 'btn small' : 'btn primary small', type: 'button' }, icon('open', 14), app.isAssembly ? tr('Insert as Copy') : tr('Insert Selected'));
+      insertCopy.addEventListener('click', () => {
         recordRecent(family.id);
         void openCopy(tagLibraryPart(family.make(selectedRow), family, selectedRow), `${family.name} ${selectedRow.designation}`);
       });
+      const insertAssembly = app.isAssembly
+        ? h('button', { class: 'btn primary small', type: 'button' }, icon('part', 14), tr('Insert into Assembly'))
+        : null;
+      insertAssembly?.addEventListener('click', () => {
+        const doc = tagLibraryPart(family.make(selectedRow), family, selectedRow);
+        closeDialog?.(null);
+        recordRecent(family.id);
+        files.insertPartDocument(doc, `${family.name} ${selectedRow.designation}`);
+      });
+      selectedCard.append(h('div', { class: 'library-selected-actions' }, compareToggle, copyDimensions, insertCopy, insertAssembly));
       standardHost.append(selectedCard);
+    }
+    const compared = [...compareSizes]
+      .map((designation) => family.rows.find((r) => r.designation === designation))
+      .filter((row): row is LibraryRow => Boolean(row));
+    if (compared.length) {
+      const compare = h('div', { class: 'library-compare' });
+      const clearCompare = h('button', { class: 'btn small', type: 'button' }, tr('Clear comparison'));
+      clearCompare.addEventListener('click', () => { compareSizes.clear(); draw(); });
+      const head = h('div', { class: 'library-compare-head' },
+        h('strong', {}, tr('Size comparison')),
+        h('span', { class: 'field-label' }, tr('{0} of 4 sizes selected', [String(compared.length)])),
+        h('span', { class: 'grow' }),
+        clearCompare,
+      );
+      const chips = h('div', { class: 'library-compare-chips' });
+      for (const row of compared) {
+        const chip = h('button', {
+          class: 'chip', type: 'button',
+          'aria-label': tr('Remove {0} from comparison', [row.designation]),
+        }, `${row.designation} ×`);
+        chip.addEventListener('click', () => { compareSizes.delete(row.designation); draw(); });
+        chips.append(chip);
+      }
+      compare.append(head, chips);
+      if (compared.length < 2) {
+        compare.append(h('p', { class: 'field-label' }, tr('Add another size to compare.')));
+      } else {
+        const table = h('table', { class: 'table library-compare-table' },
+          h('thead', {}, h('tr', {},
+            h('th', {}, tr('Parameter')),
+            ...compared.map((row) => h('th', { class: 'num' }, row.designation)),
+          )),
+          h('tbody', {}, ...family.params.map((param) => h('tr', {},
+            h('td', {}, param.label),
+            ...compared.map((row) => h('td', { class: 'num' }, String(row.params[param.key] ?? '—'))),
+          ))),
+        );
+        compare.append(h('div', { class: 'pm-table-scroll' }, table));
+      }
+      standardHost.append(compare);
     }
     const table = h('table', { class: 'table' },
       h('thead', {}, h('tr', {}, h('th', {}, tr("Designation")), ...family.params.map((p) => h('th', { class: 'num' }, p.label)), h('th', {}, tr("Actions")))),
