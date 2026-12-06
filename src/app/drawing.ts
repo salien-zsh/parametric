@@ -4268,6 +4268,7 @@ export class DrawingWorkspace {
         this.el.style.cursor = '';
         this.el.setPointerCapture(e.pointerId);
         this.addView(kind, [x, y], kind === 'detail');
+        this.syncPanel();
         this.el.focus({ preventScroll: true });
         return;
       }
