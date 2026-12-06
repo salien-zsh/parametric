@@ -664,9 +664,32 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   let recentOnly = false;
   let standardPage = 0;
   let mateKind = '';
+  let sizeQuery = '';
+  const chosenRows = new Map<string, string>();
+  const SIZE_KEY = 'parametric:library-size-favorites';
+  const sizeFavorites = (() => {
+    try {
+      const value = JSON.parse(localStorage.getItem(SIZE_KEY) || '[]');
+      return new Set<string>(Array.isArray(value) ? value.filter((x) => typeof x === 'string') : []);
+    } catch { return new Set<string>(); }
+  })();
+  const saveSizeFavorites = () => {
+    try { localStorage.setItem(SIZE_KEY, JSON.stringify([...sizeFavorites])); } catch { /* storage unavailable */ }
+  };
+  const rowKeyFor = (family: LibraryFamily, row: LibraryRow) => `${family.id}::${row.designation}`;
   const PAGE_SIZE = 20;
   let closeDialog: ((value: string | null) => void) | null = null;
   const search = h('input', { class: 'input', placeholder: tr("Search the part library"), 'aria-label': tr("Search the part library") }) as HTMLInputElement;
+  const sizeSearch = h('input', { class: 'input', placeholder: tr("Filter sizes, e.g. DN50 or M10"), 'aria-label': tr("Filter sizes") }) as HTMLInputElement;
+  const allSizes = h('button', { class: 'btn small', type: 'button' }, tr('All sizes'));
+  allSizes.addEventListener('click', () => {
+    sizeQuery = ''; sizeSearch.value = ''; draw();
+  });
+  const sizeFilterHost = h('div', { class: 'library-sizebar' },
+    h('label', { class: 'field-label' }, tr('Size filter'), ' ', sizeSearch),
+    h('span', { class: 'grow' }),
+    allSizes,
+  );
   const clearFilters = h('button', { class: 'btn small', type: 'button' }, tr('Clear filters'));
   const standardTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'true' }, tr("Standard Parts"));
   const publishedTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false' }, tr("My Published"));
@@ -710,9 +733,16 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     download(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' }), `${safeName(`${family.standard} ${family.name}`)}.csv`, 'text/csv');
   };
 
-  const drawThumbnail = async (family: LibraryFamily): Promise<HTMLCanvasElement | null> => {
-    const doc = family.make(family.rows[0]);
-    const res = await app.kernel.build({ features: doc.features, upTo: doc.features.length, blobs: doc.blobs, quality: 0, preview: null });
+  const drawThumbnail = async (family: LibraryFamily, row = family.rows[0]): Promise<HTMLCanvasElement | null> => {
+    const doc = family.make(row);
+    let res = await app.kernel.build({ features: doc.features, upTo: doc.features.length, blobs: doc.blobs, quality: 0, preview: null });
+    // The kernel collapse-queues rebuilds: an application rebuild that was
+    // already in flight can satisfy this waiter with an empty model mesh.
+    // Retry once the app build has settled before giving up on the preview.
+    for (let attempt = 0; !res.mesh && attempt < 2; attempt++) {
+      await new Promise((resolve) => window.setTimeout(resolve, 400));
+      res = await app.kernel.build({ features: doc.features, upTo: doc.features.length, blobs: doc.blobs, quality: 0, preview: null });
+    }
     const mesh = res.mesh;
     if (!mesh) return null;
     const canvas = document.createElement('canvas');
@@ -772,10 +802,12 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     return canvas;
   };
 
-  // One canvas per family for this dialog session; auto-loading is delayed so
-  // scrolling through families does not start a build for every step.
+  // One canvas per family size for this dialog session; auto-loading is delayed so
+  // scrolling through families does not start a build for every step. A job is
+  // shared by every redraw that asks for the same size, so a selected row keeps
+  // its preview even when the surrounding table is rebuilt.
   const previewCache = FAMILY_PREVIEW_CACHE;
-  const previewPending = new Set<string>();
+  const previewJobs = new Map<string, Promise<HTMLCanvasElement | null>>();
   const cloneCanvas = (src: HTMLCanvasElement) => {
     const copy = document.createElement('canvas');
     copy.width = src.width;
@@ -783,26 +815,38 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     copy.getContext('2d')?.drawImage(src, 0, 0);
     return copy;
   };
-  const showFamilyPreview = async (family: LibraryFamily, host: HTMLElement, force = false, delay = 350) => {
-    const cached = previewCache.get(family.id);
-    if (cached) { host.replaceChildren(cloneCanvas(cached)); return; }
-    if (previewPending.has(family.id)) return;
-    previewPending.add(family.id);
-    if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
-    try {
-      if (!force && !host.isConnected) return;
-      const canvas = await drawThumbnail(family);
+  const loadPreview = (family: LibraryFamily, row: LibraryRow, key: string, delay: number): Promise<HTMLCanvasElement | null> => {
+    const job = (async () => {
+      if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
+      const canvas = await drawThumbnail(family, row);
       if (canvas) {
-        previewCache.set(family.id, canvas);
+        previewCache.set(key, canvas);
+        while (previewCache.size > 48) {
+          const oldest = previewCache.keys().next().value as string | undefined;
+          if (oldest === undefined) break;
+          previewCache.delete(oldest);
+        }
+      }
+      return canvas;
+    })();
+    previewJobs.set(key, job);
+    void job.finally(() => { if (previewJobs.get(key) === job) previewJobs.delete(key); });
+    return job;
+  };
+  const showFamilyPreview = async (family: LibraryFamily, host: HTMLElement, force = false, delay = 350, row: LibraryRow = family.rows[0]) => {
+    const key = `${family.id}|${row.designation}`;
+    const cached = previewCache.get(key);
+    if (!force && cached) { host.replaceChildren(cloneCanvas(cached)); return; }
+    try {
+      const job = force || !previewJobs.has(key) ? loadPreview(family, row, key, delay) : previewJobs.get(key)!;
+      const canvas = await job;
+      if (canvas) {
         if (host.isConnected) host.replaceChildren(cloneCanvas(canvas));
-        else if (!host.textContent) host.textContent = '';
       } else if (host.isConnected) {
         host.textContent = tr('Preview unavailable');
       }
     } catch (e) {
       if (host.isConnected) host.textContent = (e as Error).message;
-    } finally {
-      previewPending.delete(family.id);
     }
   };
 
@@ -834,11 +878,28 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       standardHost.append(h('p', {}, tr("No standard parts match this search.")));
       return;
     }
+    const familyRows = family.rows.filter((r) => {
+      const sizeText = `${r.designation} ${Object.values(r.params).join(' ')}`.toLowerCase();
+      const sizeMatch = !sizeQuery.trim() || sizeText.includes(sizeQuery.trim().toLowerCase());
+      const globalMatch = !q || sizeText.includes(q);
+      return sizeMatch && globalMatch;
+    });
+    if (!familyRows.length && !sizeQuery.trim()) familyRows.push(...family.rows);
+    const remembered = chosenRows.get(family.id);
+    const selectedRow = familyRows.find((r) => r.designation === remembered) ?? familyRows[0] ?? (!sizeQuery.trim() && !q ? family.rows[0] : undefined);
+    const selectedKey = selectedRow ? rowKeyFor(family, selectedRow) : '';
     const headerHost = h('div', { class: 'library-header' });
     const infoHost = h('div', { class: 'library-info' });
     headerHost.append(infoHost);
     standardHost.append(headerHost);
     infoHost.append(h('p', {}, `${family.standard} · ${family.description}`));
+    const first = family.rows[0]?.designation ?? '';
+    const last = family.rows[family.rows.length - 1]?.designation ?? '';
+    infoHost.append(h('p', { class: 'library-meta' },
+      h('span', {}, tr('{0} sizes', [String(family.rows.length)])),
+      h('span', {}, first === last ? first : `${first} → ${last}`),
+      selectedRow ? h('span', {}, tr('Selected {0}', [selectedRow.designation])) : null,
+    ));
     const star = h('button', { class: 'btn small', type: 'button', 'aria-label': favorites.has(family.id) ? tr('Remove from favorites') : tr('Add to favorites') }, favorites.has(family.id) ? '★' : '☆');
     star.addEventListener('click', () => {
       if (favorites.has(family.id)) favorites.delete(family.id); else favorites.add(family.id);
@@ -847,15 +908,16 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     });
     infoHost.append(star);
     exportBtn.onclick = () => exportFamilyCsv(family);
-    const previewButton = h('button', { class: 'btn small', type: 'button' }, icon('eye', 14), tr('Preview'));
+    const previewButton = h('button', { class: 'btn small', type: 'button' }, icon('eye', 14), tr('Preview selected size'));
     const previewHost = h('div', { class: 'library-preview' });
     previewButton.addEventListener('click', () => {
+      if (!selectedRow) return;
       previewHost.textContent = tr('Loading preview…');
-      void showFamilyPreview(family, previewHost, true, 0);
+      void showFamilyPreview(family, previewHost, true, 0, selectedRow);
     });
     infoHost.append(previewButton);
     headerHost.append(previewHost);
-    void showFamilyPreview(family, previewHost);
+    if (selectedRow) void showFamilyPreview(family, previewHost, false, 350, selectedRow);
     if (family.id.startsWith('user-')) {
       const del = h('button', { class: 'btn danger small', type: 'button' }, icon('trash', 14), tr('Delete Family'));
       del.addEventListener('click', async () => {
@@ -866,8 +928,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       });
       infoHost.append(del);
     }
-    const sampleRow = family.rows[0];
-    const points = sampleRow && family.connectionPoints ? family.connectionPoints(sampleRow) : [];
+    const points = selectedRow && family.connectionPoints ? family.connectionPoints(selectedRow) : [];
     if (points.length) infoHost.append(h('p', { class: 'field-label' }, tr("{0} connection point(s): {1}", [points.length, points.map((p) => p.name).join(', ')])));
     const pointKinds = [...new Set(points.map((p) => p.kind))];
     if (app.isAssembly && pointKinds.length > 1) {
@@ -876,14 +937,76 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       mateSelect.addEventListener('change', () => { mateKind = mateSelect.value; });
       infoHost.append(h('label', { class: 'field-label' }, tr('Mate point'), ' ', mateSelect));
     }
+    const chooseRow = (row: LibraryRow, jump = true) => {
+      chosenRows.set(family.id, row.designation);
+      if (jump && !familyRows.some((r) => r.designation === row.designation)) {
+        sizeQuery = ''; sizeSearch.value = '';
+        const index = family.rows.findIndex((r) => r.designation === row.designation);
+        if (index >= 0) standardPage = Math.floor(index / PAGE_SIZE);
+      }
+      draw();
+    };
+    sizeFilterHost.classList.toggle('active', Boolean(sizeQuery.trim()));
+    const pinned = family.rows.filter((r) => sizeFavorites.has(rowKeyFor(family, r)));
+    if (pinned.length) {
+      const pins = h('div', { class: 'library-pins' }, h('span', { class: 'field-label' }, tr('Pinned sizes')));
+      for (const row of pinned) {
+        const chip = h('button', { class: 'chip' + (row.designation === selectedRow?.designation ? ' active' : ''), type: 'button' }, row.designation);
+        chip.addEventListener('click', () => chooseRow(row));
+        pins.append(chip);
+      }
+      standardHost.append(pins);
+    }
+    if (selectedRow) {
+      const selectedCard = h('div', { class: 'library-selected' });
+      const pinSelected = h('button', {
+        class: 'btn small', type: 'button',
+        'aria-label': sizeFavorites.has(selectedKey) ? tr('Unpin this size') : tr('Pin this size'),
+      }, sizeFavorites.has(selectedKey) ? '★' : '☆');
+      pinSelected.addEventListener('click', () => {
+        if (sizeFavorites.has(selectedKey)) sizeFavorites.delete(selectedKey); else sizeFavorites.add(selectedKey);
+        saveSizeFavorites(); draw();
+      });
+      const index = family.rows.findIndex((r) => r.designation === selectedRow.designation);
+      const prevSize = h('button', { class: 'btn small', type: 'button', 'aria-label': tr('Previous size'), disabled: index <= 0 ? '' : null }, '‹');
+      const nextSize = h('button', { class: 'btn small', type: 'button', 'aria-label': tr('Next size'), disabled: index >= family.rows.length - 1 ? '' : null }, '›');
+      prevSize.addEventListener('click', () => { if (index > 0) chooseRow(family.rows[index - 1]); });
+      nextSize.addEventListener('click', () => { if (index >= 0 && index < family.rows.length - 1) chooseRow(family.rows[index + 1]); });
+      const heading = h('div', { class: 'library-selected-head' },
+        h('strong', {}, selectedRow.designation),
+        h('span', { class: 'field-label' }, tr('Selected size')),
+        prevSize, nextSize,
+        h('span', { class: 'grow' }),
+        pinSelected,
+        h('button', { class: 'btn primary small', type: 'button' }, icon('open', 14), tr('Insert Selected')),
+      );
+      selectedCard.append(heading);
+      const values = h('div', { class: 'library-param-grid' });
+      for (const param of family.params) {
+        values.append(h('span', { class: 'library-param' },
+          h('em', {}, param.label),
+          h('strong', {}, String(selectedRow.params[param.key] ?? '—')),
+        ));
+      }
+      selectedCard.append(values);
+      selectedCard.querySelector<HTMLButtonElement>('button.btn.primary')?.addEventListener('click', () => {
+        recordRecent(family.id);
+        void openCopy(tagLibraryPart(family.make(selectedRow), family, selectedRow), `${family.name} ${selectedRow.designation}`);
+      });
+      standardHost.append(selectedCard);
+    }
     const table = h('table', { class: 'table' },
       h('thead', {}, h('tr', {}, h('th', {}, tr("Designation")), ...family.params.map((p) => h('th', { class: 'num' }, p.label)), h('th', {}, tr("Actions")))),
     );
     const body = h('tbody');
-    const rows = q ? family.rows.filter((r) => `${r.designation} ${Object.values(r.params).join(' ')}`.toLowerCase().includes(q)) : family.rows;
+    const rows = familyRows;
     const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
     if (standardPage >= pages) standardPage = pages - 1;
     const pageRows = rows.slice(standardPage * PAGE_SIZE, (standardPage + 1) * PAGE_SIZE);
+    if (!rows.length) {
+      standardHost.append(h('p', {}, tr('No sizes match the current filter.')));
+      return;
+    }
     for (const row of pageRows) {
       const insert = h('button', { class: 'btn small', type: 'button' }, icon('open', 14), tr("Insert as Copy"));
       insert.addEventListener('click', () => { recordRecent(family.id); void openCopy(tagLibraryPart(family.make(row), family, row), `${family.name} ${row.designation}`); });
@@ -957,11 +1080,25 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
           toast({ kind: 'warning', message: lastError || tr('No matching geometry was found for the mate.') });
         }, 400)).catch((e) => toast({ kind: 'error', message: (e as Error).message }));
       });
-      body.append(h('tr', {},
-        h('td', {}, row.designation),
+      const rowStar = h('button', {
+        class: 'row-star', type: 'button',
+        'aria-label': sizeFavorites.has(rowKeyFor(family, row)) ? tr('Unpin this size') : tr('Pin this size'),
+      }, sizeFavorites.has(rowKeyFor(family, row)) ? '★' : '☆');
+      rowStar.addEventListener('click', () => {
+        const key = rowKeyFor(family, row);
+        if (sizeFavorites.has(key)) sizeFavorites.delete(key); else sizeFavorites.add(key);
+        saveSizeFavorites(); draw();
+      });
+      const rowEl = h('tr', { class: row.designation === selectedRow?.designation ? 'selected' : null },
+        h('td', {}, rowStar, row.designation),
         ...family.params.map((p) => h('td', { class: 'num' }, String(row.params[p.key] ?? '—'))),
         h('td', {}, insert, toAssembly ? ' ' : null, toAssembly, mateAssembly ? ' ' : null, mateAssembly),
-      ));
+      );
+      rowEl.addEventListener('click', (event) => {
+        if ((event.target as HTMLElement).closest('button')) return;
+        chooseRow(row, false);
+      });
+      body.append(rowEl);
     }
     table.append(body);
     standardHost.append(h('div', { class: 'pm-table-scroll' }, table));
@@ -1035,6 +1172,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     statsBtn.hidden = !standard;
     favoritesBox.hidden = !standard;
     recentBox.hidden = !standard;
+    sizeFilterHost.hidden = !standard;
     if (standard) drawStandard();
     else drawPublished();
     standardHost.hidden = !standard;
@@ -1043,8 +1181,9 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   standardTab.addEventListener('click', () => { mode = 'standard'; draw(); });
   publishedTab.addEventListener('click', () => { mode = 'published'; draw(); });
   search.addEventListener('input', () => { query = search.value; standardPage = 0; draw(); });
+  sizeSearch.addEventListener('input', () => { sizeQuery = sizeSearch.value; standardPage = 0; draw(); });
   clearFilters.addEventListener('click', () => {
-    query = ''; search.value = ''; category = ''; standardFilter = ''; favoritesOnly = false; recentOnly = false; standardPage = 0;
+    query = ''; search.value = ''; sizeQuery = ''; sizeSearch.value = ''; category = ''; standardFilter = ''; favoritesOnly = false; recentOnly = false; standardPage = 0;
     draw();
   });
   categorySelect.addEventListener('change', () => {
@@ -1053,7 +1192,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     draw();
   });
   standardSelect.addEventListener('change', () => { standardFilter = standardSelect.value; standardPage = 0; draw(); });
-  familySelect.addEventListener('change', () => { familyId = familySelect.value; standardPage = 0; draw(); });
+  familySelect.addEventListener('change', () => { familyId = familySelect.value; standardPage = 0; sizeQuery = ''; sizeSearch.value = ''; draw(); });
   publish.addEventListener('click', async () => { if (await publishDialog(app)) draw(); });
   importBtn.addEventListener('click', async () => { if (await importLibraryDialog(app)) draw(); });
   statsBtn.addEventListener('click', () => {
@@ -1085,6 +1224,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       h('div', { class: 'row' }, standardTab, publishedTab, h('div', { class: 'grow' }, search, clearFilters)),
       h('div', { class: 'row' }, categorySelect, standardSelect, familySelect, favoritesBox, recentBox, importBtn, exportBtn, statsBtn, publish),
       h('p', {}, modeHelp(mode)),
+      sizeFilterHost,
       standardHost,
       publishedHost,
     ],

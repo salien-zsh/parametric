@@ -828,6 +828,24 @@ a.icon-btn { text-decoration: none; }
 .library-info { flex: 1; min-width: 0; }
 .library-preview { flex: 0 0 240px; margin: 0; display: flex; align-items: center; min-height: 24px; }
 .library-preview canvas { border-radius: 8px; background: color-mix(in srgb, var(--panel) 80%, black); }
+.library-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 4px 0 0; color: var(--text-2); font-size: var(--fs-sm); }
+.library-sizebar { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); }
+.library-sizebar .input { flex: 0 1 280px; min-width: 160px; }
+.library-sizebar.active { border-color: var(--accent-border); }
+.library-pins { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-bottom: 6px; }
+.library-pins .chip { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--panel-2); color: var(--text-2); cursor: pointer; font: inherit; font-size: var(--fs-sm); }
+.library-pins .chip:hover { border-color: var(--accent-border); color: var(--text); }
+.library-pins .chip.active { border-color: var(--accent-border); background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); color: var(--text); }
+.library-selected { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--accent-border); border-radius: 8px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+.library-selected-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.library-param-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 14px; }
+.library-param { display: flex; justify-content: space-between; gap: 8px; min-width: 0; font-size: var(--fs-sm); }
+.library-param em { color: var(--text-3); font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.library-param strong { font-family: var(--font-mono); font-weight: 600; }
+.table tr.selected td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.table tr.selected td:first-child { box-shadow: inset 3px 0 var(--accent); }
+.row-star { border: 0; background: transparent; padding: 0 4px 0 0; color: var(--text-3); cursor: pointer; font-size: 14px; }
+.row-star:hover { color: var(--accent); }
 
 .table td.actions { white-space: nowrap; }
 .table td.pm-part { overflow-wrap: anywhere; }

@@ -3170,5 +3170,20 @@
   "PN16 RF slip-on plate flange DN15–DN1000 with through bore, bolt holes and raised sealing face.": "PN16 RF 板式平焊法兰 DN15–DN1000，带通孔、螺栓孔和突面密封面。",
   "PN16 RF plate flange DN15–DN1000, series II bore; GB/T 9119-2010 dimensions, current GB/T 9124.1 standard.": "PN16 RF 板式平焊法兰 DN15–DN1000，系列 II 内径；尺寸沿用 GB/T 9119-2010，现行标准为 GB/T 9124.1。",
   "PN16 RF plate flange DN15–DN1000, series 1 dimensions to JB/T 81-2015.": "PN16 RF 板式平焊法兰 DN15–DN1000，系列 1，尺寸按 JB/T 81-2015。",
-  "PN16 RF plate flange DN15–DN600 to the HG/T 20592/20593 PN-series steel pipe flange standard.": "PN16 RF 板式平焊法兰 DN15–DN600，按 HG/T 20592/20593 PN 系列钢制管法兰标准。"
+  "PN16 RF plate flange DN15–DN600 to the HG/T 20592/20593 PN-series steel pipe flange standard.": "PN16 RF 板式平焊法兰 DN15–DN600，按 HG/T 20592/20593 PN 系列钢制管法兰标准。",
+  "All sizes": "全部规格",
+  "Filter sizes": "筛选规格",
+  "Filter sizes, e.g. DN50 or M10": "筛选规格，例如 DN50 或 M10",
+  "Insert Selected": "插入所选",
+  "No sizes match the current filter.": "当前筛选没有匹配的规格。",
+  "Pin this size": "固定此规格",
+  "Pinned sizes": "已固定规格",
+  "Preview selected size": "预览所选规格",
+  "Selected size": "所选规格",
+  "Selected {0}": "已选 {0}",
+  "Size filter": "规格筛选",
+  "Unpin this size": "取消固定此规格",
+  "{0} sizes": "{0} 个规格",
+  "Previous size": "上一规格",
+  "Next size": "下一规格"
 }

@@ -279,6 +279,36 @@ test('long size tables paginate and the search filters rows', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test('the resource center selects, previews and pins a specific size', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Pipe Fittings');
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('gb-9124-1-flange');
+  await dialog.getByRole('textbox', { name: 'Filter sizes' }).fill('DN1000');
+  const row = dialog.locator('tbody tr').filter({ hasText: 'DN1000' });
+  await expect(row).toHaveCount(1);
+  await row.locator('td').nth(1).click();
+  await expect(dialog.locator('.library-selected')).toContainText('DN1000');
+  await expect(dialog.locator('.library-selected')).toContainText('1255');
+  await dialog.locator('.library-selected').getByRole('button', { name: 'Pin this size' }).click();
+  await expect(row.locator('.row-star')).toHaveText('★');
+  await expect(dialog.locator('.library-pins')).toContainText('DN1000');
+  await expect(dialog.locator('.library-preview canvas')).toBeVisible({ timeout: 30000 });
+  expect(await page.evaluate(() => localStorage.getItem('parametric:library-size-favorites'))).toContain('gb-9124-1-flange::DN1000');
+  await dialog.getByRole('button', { name: 'Insert Selected' }).click();
+  const doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, designation: a.store.doc.libraryPart?.designation, types: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('DN1000');
+  expect(doc.designation).toBe('DN1000');
+  expect(doc.types).toContain('revolve');
+  expect(errors).toEqual([]);
+});
+
 test('the resource center inserts a gate valve', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /New part/ }).click();
