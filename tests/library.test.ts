@@ -192,7 +192,7 @@ describe('plate flange standards', () => {
     for (const id of ['gb-9124-1-flange', 'jb-81-flange', 'hg-20593-flange']) {
       const family = LIBRARY_FAMILIES.find((f) => f.id === id);
       expect(family, id).toBeTruthy();
-      expect(family!.rows.length, id).toBe(12);
+      expect(family!.rows.length, id).toBe(id === 'hg-20593-flange' ? 19 : 23);
       const first = family!.rows[0];
       expect(first.designation, id).toBe('DN15');
       expect(first.params.D, id).toBe(95);
@@ -205,6 +205,18 @@ describe('plate flange standards', () => {
         expect(dn40.params.C).toBe(16);
         expect(dn65.params.n).toBe(4);
         expect(family!.rows.find((r) => r.designation === 'DN200')!.params.n).toBe(12);
+        const dn1000 = family!.rows.find((r) => r.designation === 'DN1000')!;
+        expect(family!.rows.find((r) => r.designation === 'DN450')!.params.C).toBe(42);
+        expect(dn1000.params.D).toBe(1255);
+        expect(dn1000.params.K).toBe(1170);
+        expect(dn1000.params.n).toBe(28);
+        expect(dn1000.params.C).toBe(90);
+      }
+      if (id === 'hg-20593-flange') {
+        const last = family!.rows[family!.rows.length - 1];
+        expect(last.designation).toBe('DN600');
+        expect(last.params.C).toBe(52);
+        expect(family!.rows.some((r) => r.designation === 'DN1000')).toBe(false);
       }
       if (id !== 'gb-9124-1-flange') continue;
       const doc = family!.make(first);
@@ -213,6 +225,20 @@ describe('plate flange standards', () => {
       const ys = pts.map((p) => (p as { y: number }).y);
       // The section is plate thickness C plus the raised face f1, not a tall hub.
       expect(Math.max(...ys), id).toBeCloseTo(Number(first.params.C) + Number(first.params.f));
+    }
+  });
+
+  it('extends EN, GB and JB PN16 plate tables to DN1000', () => {
+    for (const id of ['en-1092-flange', 'gb-9124-1-flange', 'jb-81-flange']) {
+      const family = LIBRARY_FAMILIES.find((f) => f.id === id)!;
+      expect(family.rows.length, id).toBe(23);
+      expect(family.rows[family.rows.length - 1].designation, id).toBe('DN1000');
+      if (id === 'en-1092-flange') {
+        expect(family.rows.find((r) => r.designation === 'DN600')!.params.C).toBe(52);
+      }
+      if (id === 'jb-81-flange') {
+        expect(family.rows.find((r) => r.designation === 'DN1000')!.params.d).toBe(1110);
+      }
     }
   });
 });
@@ -229,6 +255,18 @@ describe('flange bolt holes', () => {
       expect(result.status.every((s) => s.ok && !s.warning), id).toBe(true);
       expect(builder.massProperties()!.volume, id).toBeGreaterThan(0);
     }
+  });
+
+  it('cuts the full 28-hole pattern through a GB DN1000 plate flange', async () => {
+    const family = LIBRARY_FAMILIES.find((f) => f.id === 'gb-9124-1-flange')!;
+    const row = family.rows.find((r) => r.designation === 'DN1000')!;
+    const doc = family.make(row);
+    const holes = doc.features.find((f) => f.type === 'sketch' && f.id === 's2');
+    expect(holes && holes.type === 'sketch' ? holes.entities.filter((e) => e.t === 'circle').length : 0).toBe(28);
+    const builder = new ModelBuilder();
+    const result = await builder.build(req(doc.features));
+    expect(result.status.every((s) => s.ok && !s.warning)).toBe(true);
+    expect(builder.massProperties()!.volume).toBeGreaterThan(0);
   });
 });
 

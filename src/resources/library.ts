@@ -1122,6 +1122,31 @@ const hgPlateFlangeSizes: PlateFlangeSize[] = [
   ['DN100', 114.3, 110, 220, 180, 18, 8, 22, 158, 3], ['DN125', 139.7, 135, 250, 210, 18, 8, 22, 188, 3],
   ['DN150', 168.3, 161, 285, 240, 22, 8, 24, 212, 3], ['DN200', 219.1, 222, 340, 295, 22, 12, 26, 268, 3],
 ];
+const largePlateFlangeSizes: PlateFlangeSize[] = [
+  ['DN250', 273, 276, 405, 355, 26, 12, 29, 320, 3], ['DN300', 323.9, 328, 460, 410, 26, 12, 32, 378, 4],
+  ['DN350', 355.6, 380, 520, 470, 26, 16, 35, 438, 4], ['DN400', 406.4, 430, 580, 525, 30, 16, 38, 490, 4],
+  ['DN450', 457, 485, 640, 585, 30, 20, 42, 550, 4], ['DN500', 508, 534, 715, 650, 33, 20, 46, 610, 4],
+  ['DN600', 610, 634, 840, 770, 36, 20, 55, 725, 5], ['DN700', 711, 724, 910, 840, 36, 24, 63, 795, 5],
+  ['DN800', 813, 824, 1025, 950, 39, 24, 74, 900, 5], ['DN900', 914, 924, 1125, 1050, 39, 28, 82, 1000, 5],
+  ['DN1000', 1016, 1024, 1255, 1170, 42, 28, 90, 1115, 5],
+];
+const hgLargePlateFlangeSizes: PlateFlangeSize[] = [
+  ['DN250', 273, 276, 405, 355, 26, 12, 29, 320, 3], ['DN300', 323.9, 328, 460, 410, 26, 12, 32, 378, 4],
+  ['DN350', 355.6, 380, 520, 470, 26, 16, 35, 438, 4], ['DN400', 406.4, 430, 580, 525, 30, 16, 38, 490, 4],
+  ['DN450', 457, 485, 640, 585, 30, 20, 42, 550, 4], ['DN500', 508, 534, 715, 650, 33, 20, 46, 610, 4],
+  ['DN600', 610, 634, 840, 770, 36, 20, 52, 725, 5],
+];
+const enLargePlateFlangeSizes: PlateFlangeSize[] = largePlateFlangeSizes.map((row) =>
+  row[0] === 'DN600' ? ['DN600', 610, 634, 840, 770, 36, 20, 52, 725, 5] : row,
+);
+const jbLargePlateFlangeSizes: PlateFlangeSize[] = [
+  ['DN250', 273, 276, 405, 355, 26, 12, 29, 320, 3], ['DN300', 325, 328, 460, 410, 26, 12, 32, 370, 4],
+  ['DN350', 377, 380, 520, 470, 26, 16, 35, 430, 4], ['DN400', 426, 430, 580, 525, 30, 16, 38, 482, 4],
+  ['DN450', 480, 484, 640, 585, 30, 20, 42, 532, 4], ['DN500', 530, 534, 715, 650, 33, 20, 46, 585, 4],
+  ['DN600', 630, 634, 840, 770, 36, 20, 55, 685, 5], ['DN700', 720, 724, 910, 840, 36, 24, 63, 800, 5],
+  ['DN800', 820, 824, 1025, 950, 39, 24, 74, 905, 5], ['DN900', 920, 924, 1125, 1050, 39, 28, 82, 1005, 5],
+  ['DN1000', 1020, 1024, 1255, 1170, 42, 28, 90, 1110, 5],
+];
 const plateFlangeRows = (sizes: PlateFlangeSize[]) => sizes.map(([designation, A, B, D, K, L, n, C, d, f]) => ({
   designation, params: { A, B, D, K, L, n, C, d, f },
 }));
@@ -1597,30 +1622,30 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
   },
   {
     id: 'en-1092-flange', category: tr("Pipe Fittings"), standard: 'EN 1092-1', name: tr("Plate Flange (Type 01)"),
-    description: tr("PN16 RF slip-on plate flange DN15–DN200 with through bore, bolt holes and raised sealing face."),
+    description: tr("PN16 RF slip-on plate flange DN15–DN1000 with through bore, bolt holes and raised sealing face."),
     params: plateFlangeParams,
-    rows: plateFlangeRows(enPlateFlangeSizes),
+    rows: plateFlangeRows([...enPlateFlangeSizes, ...enLargePlateFlangeSizes]),
     make: makePlateFlange,
   },
   {
     id: 'gb-9124-1-flange', category: tr("Pipe Fittings"), standard: 'GB/T 9124.1-2019', name: tr("GB Plate Flange (PL RF)"),
-    description: tr("PN16 RF plate flange DN15–DN200, series II bore; GB/T 9119-2010 dimensions, current GB/T 9124.1 standard."),
+    description: tr("PN16 RF plate flange DN15–DN1000, series II bore; GB/T 9119-2010 dimensions, current GB/T 9124.1 standard."),
     params: plateFlangeParams,
-    rows: plateFlangeRows(gbPlateFlangeSizes),
+    rows: plateFlangeRows([...gbPlateFlangeSizes, ...largePlateFlangeSizes]),
     make: makePlateFlange,
   },
   {
     id: 'jb-81-flange', category: tr("Pipe Fittings"), standard: 'JB/T 81-2015', name: tr("JB Plate Flange (Series 1)"),
-    description: tr("PN16 RF plate flange DN15–DN200, series 1 dimensions to JB/T 81-2015."),
+    description: tr("PN16 RF plate flange DN15–DN1000, series 1 dimensions to JB/T 81-2015."),
     params: plateFlangeParams,
-    rows: plateFlangeRows(jbPlateFlangeSizes),
+    rows: plateFlangeRows([...jbPlateFlangeSizes, ...jbLargePlateFlangeSizes]),
     make: makePlateFlange,
   },
   {
     id: 'hg-20593-flange', category: tr("Pipe Fittings"), standard: 'HG/T 20593-2009', name: tr("HG Plate Flange (PL RF)"),
-    description: tr("PN16 RF plate flange DN15–DN200 to the HG/T 20592/20593 PN-series steel pipe flange standard."),
+    description: tr("PN16 RF plate flange DN15–DN600 to the HG/T 20592/20593 PN-series steel pipe flange standard."),
     params: plateFlangeParams,
-    rows: plateFlangeRows(hgPlateFlangeSizes),
+    rows: plateFlangeRows([...hgPlateFlangeSizes, ...hgLargePlateFlangeSizes]),
     make: makePlateFlange,
   },
   {

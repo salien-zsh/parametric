@@ -3161,11 +3161,14 @@
   "Source": "源",
   "Edit the last dimension": "编辑上一个尺寸",
   "Edit the placed symbol": "编辑已放置的符号",
-  "Surface roughness": "表面粗糙度",
   "Pick a point on the geometry, then click where the leader text should sit. Esc ends the command.": "在几何体上单击一点，再单击引线文字的位置。按 Esc 结束命令。",
   "Click where the note belongs. Esc ends the command.": "单击文字的放置位置。按 Esc 结束命令。",
   "Click on the sheet to place the view. Use the Create View dialog for orientation, scale and style.": "在图纸上单击以放置视图。方向、比例和样式在创建视图对话框中设置。",
   "Click a projected edge to place the symbol. Esc ends the command.": "单击投影边以放置符号。按 Esc 结束命令。",
   "Drawing command": "工程图命令",
-  "Browser": "浏览器"
+  "Browser": "浏览器",
+  "PN16 RF slip-on plate flange DN15–DN1000 with through bore, bolt holes and raised sealing face.": "PN16 RF 板式平焊法兰 DN15–DN1000，带通孔、螺栓孔和突面密封面。",
+  "PN16 RF plate flange DN15–DN1000, series II bore; GB/T 9119-2010 dimensions, current GB/T 9124.1 standard.": "PN16 RF 板式平焊法兰 DN15–DN1000，系列 II 内径；尺寸沿用 GB/T 9119-2010，现行标准为 GB/T 9124.1。",
+  "PN16 RF plate flange DN15–DN1000, series 1 dimensions to JB/T 81-2015.": "PN16 RF 板式平焊法兰 DN15–DN1000，系列 1，尺寸按 JB/T 81-2015。",
+  "PN16 RF plate flange DN15–DN600 to the HG/T 20592/20593 PN-series steel pipe flange standard.": "PN16 RF 板式平焊法兰 DN15–DN600，按 HG/T 20592/20593 PN 系列钢制管法兰标准。"
 }
