@@ -19,7 +19,7 @@ const zh = read('src/i18n/zh-CN.json');
 const review = read('tools/i18n/review.json');
 
 const CJK = /[\u4e00-\u9fff]/;
-const ALLOW = /^(?:STL|STEP|STP|PDF|SVG|PNG|DXF|CSV|JSON|WASM|OCCT|CAD|B-rep|Puter|Parametric|SolidWorks|GitHub|OpenCascade|Windows|macOS|ViewCube|WebGL|OpenCascade|Ctrl|Alt|Shift|Esc|Enter|Tab|Space|Del|Delete|Home|End|mm|cm|um|kg|mg|lb|ft|deg|MB|GB|KB|ABS|PVC|PMMA|SLDPRT|Letter|Tabloid|MMGS|CGS|MKS|IPS|AI|Ti|Al|D|L|R|C|A|T|Q|F|X|Y|Z)$/i;
+const ALLOW = /^(?:STL|STEP|STP|PDF|SVG|PNG|DXF|CSV|JSON|WASM|OCCT|CAD|B-rep|Puter|Parametric|SolidWorks|GitHub|OpenCascade|Windows|macOS|ViewCube|WebGL|OpenCascade|Ctrl|Alt|Shift|Esc|Enter|Tab|Space|Del|Delete|Home|End|mm|cm|um|kg|mg|lb|ft|deg|MB|GB|KB|ABS|PVC|PMMA|SLDPRT|Letter|Tabloid|MMGS|CGS|MKS|IPS|AI|Ti|Al|D|L|R|C|A|T|Q|F|X|Y|Z|GB|JB|HG|PN|DN|PL|RF|WN|FF|II)$/i;
 
 const problems = [];
 for (const [k, v] of Object.entries(zh)) {

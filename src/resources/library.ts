@@ -509,16 +509,39 @@ export function makeBallBearing(row: LibraryRow): PartDocument {
   return material(doc, 'Bearing Steel', 7850, '#aab3bd');
 }
 
+/** Plate flange (PL): flat plate, through bore, bolt holes and a raised sealing face. */
+export function makePlateFlange(row: LibraryRow): PartDocument {
+  const B = Number(row.params.B), D = Number(row.params.D), C = Number(row.params.C);
+  const d = Number(row.params.d), f = Number(row.params.f);
+  const doc = newDocument(`Plate Flange ${row.designation}`);
+  // The half-section follows the real PL/RF profile: bore, plate back face,
+  // plate rim, raised face step, sealing face and back into the bore.
+  const profile = baseSketch('s1', polygon('pf', [
+    [B / 2, 0], [D / 2, 0], [D / 2, C], [d / 2, C], [d / 2, C + f], [B / 2, C + f],
+  ]));
+  const revolve: Feature = { id: 'f1', name: tr("Flange"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  const boltCount = Number(row.params.n ?? (D <= 160 ? 4 : 8));
+  const holeD = Number(row.params.L ?? 14);
+  const boltCircle = Number(row.params.K ?? (D + B) / 2);
+  const holes = baseSketch('s2', Array.from({ length: boltCount }, (_, i) => {
+    const a = (2 * Math.PI * i) / boltCount;
+    return circleAt(`bh${i}`, (boltCircle / 2) * Math.cos(a), -(boltCircle / 2) * Math.sin(a), holeD / 2);
+  }).flat(), { kind: 'base', plane: 'top' });
+  const holeCut: Feature = { id: 'f2', name: tr("Bolt holes"), type: 'extrude', sketch: 's2', cut: true, end: 'blind', depth: C + f + 4, flip: true, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [profile, revolve, holes, holeCut];
+  doc.nextId = 10;
+  return material(doc, 'Steel P250GH', 7850, '#8e9aa8');
+}
+
+/** Weld-neck flange: plate plus a tapered neck on the back of the plate. */
 export function makePipeFlange(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), D = Number(row.params.D), b = Number(row.params.b);
   const d2 = Number(row.params.d2), h2 = Number(row.params.h2);
-  const doc = newDocument(`Pipe Flange ${row.designation}`);
-  // Plate and hub share a bore; the section is revolved around the pipe axis.
+  const doc = newDocument(`Weld Neck Flange ${row.designation}`);
   const profile = baseSketch('s1', polygon('pf', [
     [d / 2, 0], [D / 2, 0], [D / 2, b], [d2 / 2, b], [d2 / 2, b + h2], [d / 2, b + h2],
   ]));
   const revolve: Feature = { id: 'f1', name: tr("Flange"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
-  // Bolt holes on the flange centre line, cut axially through plate and hub.
   const boltCount = Number(row.params.n ?? (D <= 105 ? 4 : 8));
   const holeD = Number(row.params.dh ?? Math.max(6, (D - d2) / 8));
   const boltCircle = Number(row.params.bc ?? (D + d2) / 2);
@@ -526,7 +549,7 @@ export function makePipeFlange(row: LibraryRow): PartDocument {
     const a = (2 * Math.PI * i) / boltCount;
     return circleAt(`bh${i}`, (boltCircle / 2) * Math.cos(a), -(boltCircle / 2) * Math.sin(a), holeD / 2);
   }).flat(), { kind: 'base', plane: 'top' });
-  const holeCut: Feature = { id: 'f2', name: tr("Bolt holes"), type: 'extrude', sketch: 's2', cut: true, end: 'blind', depth: b + h2 + 4, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const holeCut: Feature = { id: 'f2', name: tr("Bolt holes"), type: 'extrude', sketch: 's2', cut: true, end: 'blind', depth: b + h2 + 4, flip: true, dir2: null, draft: 0, draftOutward: false, thin: null };
   doc.features = [profile, revolve, holes, holeCut];
   doc.nextId = 10;
   return material(doc, 'Steel P250GH', 7850, '#8e9aa8');
@@ -897,7 +920,7 @@ export function makeBlindFlange(row: LibraryRow): PartDocument {
     const a = (2 * Math.PI * i) / boltCount;
     return circleAt(`bh${i}`, (boltCircle / 2) * Math.cos(a), -(boltCircle / 2) * Math.sin(a), holeD / 2);
   }).flat(), { kind: 'base', plane: 'top' });
-  const holeCut: Feature = { id: 'f2', name: tr("Bolt holes"), type: 'extrude', sketch: 's2', cut: true, end: 'blind', depth: b + h2 + 4, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const holeCut: Feature = { id: 'f2', name: tr("Bolt holes"), type: 'extrude', sketch: 's2', cut: true, end: 'blind', depth: b + h2 + 4, flip: true, dir2: null, draft: 0, draftOutward: false, thin: null };
   doc.features = [profile, revolve, holes, holeCut];
   doc.nextId = 10;
   return material(doc, 'Steel P250GH', 7850, '#8e9aa8');
@@ -1065,10 +1088,53 @@ const bearingSizes: [string, number, number, number][] = [
   ['6200', 10, 30, 9], ['6201', 12, 32, 10], ['6202', 15, 35, 11], ['6203', 17, 40, 12], ['6204', 20, 47, 14], ['6205', 25, 52, 15], ['6206', 30, 62, 16],
   ['6300', 10, 35, 11], ['6301', 12, 37, 12], ['6302', 15, 42, 13], ['6303', 17, 47, 14], ['6304', 20, 52, 15], ['6305', 25, 62, 17],
 ];
-const flangeSizes: [string, number, number, number, number, number, number, number, number][] = [
-  ['DN15', 21.3, 95, 14, 46, 16, 4, 14, 65], ['DN20', 26.9, 105, 16, 56, 18, 4, 14, 75], ['DN25', 33.7, 115, 16, 68, 18, 4, 14, 85],
-  ['DN32', 42.4, 140, 16, 78, 18, 4, 18, 100], ['DN40', 48.3, 150, 16, 88, 18, 4, 18, 110], ['DN50', 60.3, 165, 18, 102, 20, 4, 18, 125],
-  ['DN65', 76.1, 185, 18, 122, 22, 8, 18, 145], ['DN80', 88.9, 200, 20, 138, 24, 8, 18, 160], ['DN100', 114.3, 220, 20, 158, 24, 8, 18, 180],
+type PlateFlangeSize = [string, number, number, number, number, number, number, number, number, number];
+/** [DN, pipe OD A, bore B, D, K, hole L, bolt count n, plate C, sealing d, raised face f] */
+const enPlateFlangeSizes: PlateFlangeSize[] = [
+  ['DN15', 21.3, 19, 95, 65, 14, 4, 14, 45, 2], ['DN20', 26.9, 26, 105, 75, 14, 4, 16, 58, 2],
+  ['DN25', 33.7, 33, 115, 85, 14, 4, 16, 68, 2], ['DN32', 42.4, 39, 140, 100, 18, 4, 16, 78, 2],
+  ['DN40', 48.3, 46, 150, 110, 18, 4, 16, 88, 3], ['DN50', 60.3, 59, 165, 125, 18, 4, 18, 102, 3],
+  ['DN65', 76.1, 78, 185, 145, 18, 4, 18, 122, 3], ['DN80', 88.9, 91, 200, 160, 18, 8, 20, 138, 3],
+  ['DN100', 114.3, 110, 220, 180, 18, 8, 20, 158, 3], ['DN125', 139.7, 135, 250, 210, 18, 8, 22, 188, 3],
+  ['DN150', 168.3, 161, 285, 240, 22, 8, 24, 212, 3], ['DN200', 219.1, 222, 340, 295, 22, 12, 26, 268, 3],
+];
+const gbPlateFlangeSizes: PlateFlangeSize[] = [
+  ['DN15', 21.3, 19, 95, 65, 14, 4, 14, 45, 2], ['DN20', 26.9, 26, 105, 75, 14, 4, 16, 58, 2],
+  ['DN25', 33.7, 33, 115, 85, 14, 4, 16, 68, 2], ['DN32', 42.4, 39, 140, 100, 18, 4, 16, 78, 2],
+  ['DN40', 48.3, 46, 150, 110, 18, 4, 16, 88, 3], ['DN50', 60.3, 59, 165, 125, 18, 4, 18, 102, 3],
+  ['DN65', 76.1, 78, 185, 145, 18, 4, 18, 122, 3], ['DN80', 88.9, 91, 200, 160, 18, 8, 20, 138, 3],
+  ['DN100', 114.3, 110, 220, 180, 18, 8, 20, 158, 3], ['DN125', 139.7, 135, 250, 210, 18, 8, 22, 188, 3],
+  ['DN150', 168.3, 161, 285, 240, 22, 8, 24, 212, 3], ['DN200', 219.1, 222, 340, 295, 22, 12, 26, 268, 3],
+];
+const jbPlateFlangeSizes: PlateFlangeSize[] = [
+  ['DN15', 21.3, 19, 95, 65, 14, 4, 14, 45, 2], ['DN20', 26.9, 26, 105, 75, 14, 4, 16, 55, 2],
+  ['DN25', 33.7, 33, 115, 85, 14, 4, 16, 68, 2], ['DN32', 42.4, 39, 140, 100, 18, 4, 16, 78, 2],
+  ['DN40', 48.3, 46, 150, 110, 18, 4, 16, 88, 3], ['DN50', 60.3, 59, 165, 125, 18, 4, 20, 102, 3],
+  ['DN65', 76.1, 78, 185, 145, 18, 4, 20, 122, 3], ['DN80', 88.9, 91, 200, 160, 18, 8, 20, 138, 3],
+  ['DN100', 114.3, 110, 220, 180, 18, 8, 22, 158, 3], ['DN125', 139.7, 135, 250, 210, 18, 8, 22, 188, 3],
+  ['DN150', 168.3, 161, 285, 240, 22, 8, 24, 212, 3], ['DN200', 219.1, 222, 340, 295, 22, 12, 26, 268, 3],
+];
+const hgPlateFlangeSizes: PlateFlangeSize[] = [
+  ['DN15', 21.3, 19, 95, 65, 14, 4, 14, 45, 2], ['DN20', 26.9, 26, 105, 75, 14, 4, 16, 58, 2],
+  ['DN25', 33.7, 33, 115, 85, 14, 4, 16, 68, 2], ['DN32', 42.4, 39, 140, 100, 18, 4, 16, 78, 2],
+  ['DN40', 48.3, 46, 150, 110, 18, 4, 16, 88, 3], ['DN50', 60.3, 59, 165, 125, 18, 4, 19, 102, 3],
+  ['DN65', 76.1, 78, 185, 145, 18, 4, 20, 122, 3], ['DN80', 88.9, 91, 200, 160, 18, 8, 20, 138, 3],
+  ['DN100', 114.3, 110, 220, 180, 18, 8, 22, 158, 3], ['DN125', 139.7, 135, 250, 210, 18, 8, 22, 188, 3],
+  ['DN150', 168.3, 161, 285, 240, 22, 8, 24, 212, 3], ['DN200', 219.1, 222, 340, 295, 22, 12, 26, 268, 3],
+];
+const plateFlangeRows = (sizes: PlateFlangeSize[]) => sizes.map(([designation, A, B, D, K, L, n, C, d, f]) => ({
+  designation, params: { A, B, D, K, L, n, C, d, f },
+}));
+const plateFlangeParams: LibraryParam[] = [
+  { key: 'A', label: tr("Pipe outside diameter A"), kind: 'length' },
+  { key: 'B', label: tr("Bore B"), kind: 'length' },
+  { key: 'D', label: tr("Flange diameter D"), kind: 'length' },
+  { key: 'K', label: tr("Bolt circle K"), kind: 'length' },
+  { key: 'L', label: tr("Hole diameter L"), kind: 'length' },
+  { key: 'n', label: tr("Bolt holes n"), kind: 'count' },
+  { key: 'C', label: tr("Plate thickness C"), kind: 'length' },
+  { key: 'd', label: tr("Sealing face diameter d"), kind: 'length' },
+  { key: 'f', label: tr("Raised face height f1"), kind: 'length' },
 ];
 const pipeSizes: [string, number, number][] = [
   ['DN15', 21.3, 2.8], ['DN20', 26.9, 2.8], ['DN25', 33.7, 3.2], ['DN32', 42.4, 3.2], ['DN40', 48.3, 3.5],
@@ -1530,20 +1596,32 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     make: makeBallBearing,
   },
   {
-    id: 'en-1092-flange', category: tr("Pipe Fittings"), standard: 'EN 1092-1', name: tr("Pipe Flange"),
-    description: tr("Slip-on plate flange with hub and bore, DN15–DN100, 1 m pipe sizes."),
-    params: [
-      { key: 'd', label: tr("Bore diameter"), kind: 'length' },
-      { key: 'D', label: tr("Flange diameter"), kind: 'length' },
-      { key: 'b', label: tr("Plate thickness"), kind: 'length' },
-      { key: 'd2', label: tr("Hub diameter"), kind: 'length' },
-      { key: 'h2', label: tr("Hub height"), kind: 'length' },
-      { key: 'n', label: tr("Bolt holes"), kind: 'count' },
-      { key: 'dh', label: tr("Hole diameter"), kind: 'length' },
-      { key: 'bc', label: tr("Bolt circle"), kind: 'length' },
-    ],
-    rows: flangeSizes.map(([designation, d, D, b, d2, h2, n, dh, bc]) => ({ designation, params: { d, D, b, d2, h2, n, dh, bc } })),
-    make: makePipeFlange,
+    id: 'en-1092-flange', category: tr("Pipe Fittings"), standard: 'EN 1092-1', name: tr("Plate Flange (Type 01)"),
+    description: tr("PN16 RF slip-on plate flange DN15–DN200 with through bore, bolt holes and raised sealing face."),
+    params: plateFlangeParams,
+    rows: plateFlangeRows(enPlateFlangeSizes),
+    make: makePlateFlange,
+  },
+  {
+    id: 'gb-9124-1-flange', category: tr("Pipe Fittings"), standard: 'GB/T 9124.1-2019', name: tr("GB Plate Flange (PL RF)"),
+    description: tr("PN16 RF plate flange DN15–DN200, series II bore; GB/T 9119-2010 dimensions, current GB/T 9124.1 standard."),
+    params: plateFlangeParams,
+    rows: plateFlangeRows(gbPlateFlangeSizes),
+    make: makePlateFlange,
+  },
+  {
+    id: 'jb-81-flange', category: tr("Pipe Fittings"), standard: 'JB/T 81-2015', name: tr("JB Plate Flange (Series 1)"),
+    description: tr("PN16 RF plate flange DN15–DN200, series 1 dimensions to JB/T 81-2015."),
+    params: plateFlangeParams,
+    rows: plateFlangeRows(jbPlateFlangeSizes),
+    make: makePlateFlange,
+  },
+  {
+    id: 'hg-20593-flange', category: tr("Pipe Fittings"), standard: 'HG/T 20593-2009', name: tr("HG Plate Flange (PL RF)"),
+    description: tr("PN16 RF plate flange DN15–DN200 to the HG/T 20592/20593 PN-series steel pipe flange standard."),
+    params: plateFlangeParams,
+    rows: plateFlangeRows(hgPlateFlangeSizes),
+    make: makePlateFlange,
   },
   {
     id: 'en-10216-pipe', category: tr("Pipe Fittings"), standard: 'EN 10216-1', name: tr("Steel Pipe"),

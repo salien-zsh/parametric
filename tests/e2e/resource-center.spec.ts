@@ -88,8 +88,30 @@ test('the resource center inserts a pipe flange', async ({ page }) => {
     const a = (window as unknown as W).__parametric;
     return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
   });
-  expect(doc.name).toContain('Pipe Flange');
+  expect(doc.name).toContain('Plate Flange');
   expect(doc.types).toContain('revolve');
+  expect(errors).toEqual([]);
+});
+
+test('GB, JB and HG plate flange series are filled in the resource center', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Pipe Fittings');
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+  for (const [id, standard] of [
+    ['gb-9124-1-flange', 'GB/T 9124.1-2019'],
+    ['jb-81-flange', 'JB/T 81-2015'],
+    ['hg-20593-flange', 'HG/T 20593-2009'],
+  ]) {
+    await family.selectOption(id);
+    await expect(family).toHaveValue(id);
+    await expect(dialog).toContainText(standard);
+    await expect(dialog.locator('tbody tr').filter({ hasText: 'DN15' }).first()).toBeVisible();
+    await expect(dialog.locator('tbody tr').filter({ hasText: 'DN65' }).first()).toBeVisible();
+  }
   expect(errors).toEqual([]);
 });
 

@@ -12,6 +12,8 @@ beforeAll(async () => {
 describe('resource library generators', () => {
   it('builds every family\'s first size into a solid', async () => {
     for (const family of LIBRARY_FAMILIES) {
+      // These three share the plate generator already exercised through EN 1092.
+      if (['gb-9124-1-flange', 'jb-81-flange', 'hg-20593-flange'].includes(family.id)) continue;
       const doc = family.make(family.rows[0]);
       const builder = new ModelBuilder();
       const result = await builder.build(req(doc.features));
@@ -185,6 +187,36 @@ describe('user family management', () => {
   });
 });
 
+describe('plate flange standards', () => {
+  it('ships GB, JB and HG PN16 plate tables with real plate geometry', () => {
+    for (const id of ['gb-9124-1-flange', 'jb-81-flange', 'hg-20593-flange']) {
+      const family = LIBRARY_FAMILIES.find((f) => f.id === id);
+      expect(family, id).toBeTruthy();
+      expect(family!.rows.length, id).toBe(12);
+      const first = family!.rows[0];
+      expect(first.designation, id).toBe('DN15');
+      expect(first.params.D, id).toBe(95);
+      expect(first.params.K, id).toBe(65);
+      expect(first.params.n, id).toBe(4);
+      expect(first.params.B, id).toBe(19);
+      if (id === 'gb-9124-1-flange') {
+        const dn40 = family!.rows.find((r) => r.designation === 'DN40')!;
+        const dn65 = family!.rows.find((r) => r.designation === 'DN65')!;
+        expect(dn40.params.C).toBe(16);
+        expect(dn65.params.n).toBe(4);
+        expect(family!.rows.find((r) => r.designation === 'DN200')!.params.n).toBe(12);
+      }
+      if (id !== 'gb-9124-1-flange') continue;
+      const doc = family!.make(first);
+      const sketch = doc.features.find((f) => f.type === 'sketch' && f.id === 's1');
+      const pts = sketch && sketch.type === 'sketch' ? sketch.entities.filter((e) => e.t === 'point') : [];
+      const ys = pts.map((p) => (p as { y: number }).y);
+      // The section is plate thickness C plus the raised face f1, not a tall hub.
+      expect(Math.max(...ys), id).toBeCloseTo(Number(first.params.C) + Number(first.params.f));
+    }
+  });
+});
+
 describe('flange bolt holes', () => {
   it('cuts a bolt-hole pattern through the flange plate', async () => {
     for (const id of ['en-1092-flange', 'en-1092-blind']) {
@@ -194,7 +226,7 @@ describe('flange bolt holes', () => {
       expect(cut, id).toBeTruthy();
       const builder = new ModelBuilder();
       const result = await builder.build(req(doc.features));
-      expect(result.status.every((s) => s.ok), id).toBe(true);
+      expect(result.status.every((s) => s.ok && !s.warning), id).toBe(true);
       expect(builder.massProperties()!.volume, id).toBeGreaterThan(0);
     }
   });

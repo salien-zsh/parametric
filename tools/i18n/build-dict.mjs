@@ -327,7 +327,7 @@ for (const en of Object.keys(EN).sort()) {
   // 人工精翻表逐条校对过，直接采纳（其间的 GitHub / STEP 等专有名词是刻意保留的）。
   if (MANUAL[en]) { zh[en] = value; continue; }
   // 允许保留的专有名词/单位/快捷键/工具标识符，其余英文词一律视为未译干净。
-  const ALLOW = /^(?:STL|STEP|ST P|PDF|SVG|PNG|DXF|CSV|JSON|WASM|OCCT|CAD|B-rep|Puter|Parametric|SolidWorks|Windows|macOS|WebGL|Ctrl|Alt|Shift|Esc|Enter|Tab|Space|Del|Delete|Home|End|mm|cm|um|kg|mg|lb|ft|deg|MB|GB|KB|ABS|PVC|PMMA|Ti|Al|IP|URL|AI|D|L|R|C|A|T|Q|F|X|Y|Z|id|ids|true|false|null|add_|set_|get_|sketch|face|edge|body|count|reverse|mid_plane|through_all|direction2|two_distances|construction)$/i;
+  const ALLOW = /^(?:STL|STEP|ST P|PDF|SVG|PNG|DXF|CSV|JSON|WASM|OCCT|CAD|B-rep|Puter|Parametric|SolidWorks|Windows|macOS|WebGL|Ctrl|Alt|Shift|Esc|Enter|Tab|Space|Del|Delete|Home|End|mm|cm|um|kg|mg|lb|ft|deg|MB|GB|KB|ABS|PVC|PMMA|Ti|Al|IP|URL|AI|D|L|R|C|A|T|Q|F|X|Y|Z|id|ids|true|false|null|add_|set_|get_|sketch|face|edge|body|count|reverse|mid_plane|through_all|direction2|two_distances|construction|JB|HG|PN|DN|PL|RF|WN|FF|II)$/i;
   const leftovers = (value.match(/[A-Za-z]{2,}/g) || []).filter((w) => !ALLOW.test(w));
   // 质量闸门：宁可回退英文原句，也绝不让半中半英出现在界面上。
   const bad = !CJK.test(value) || leftovers.length > 0;
