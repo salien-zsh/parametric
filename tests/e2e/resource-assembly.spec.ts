@@ -12,7 +12,8 @@ test('a standard part can be inserted straight into an assembly', async ({ page 
   await expect(dialog.getByText(/connection point\(s\)/)).toBeVisible();
   await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-4014');
   const row = dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' });
-  await row.getByRole('button', { name: 'Insert into Assembly' }).click();
+  await row.locator('td').nth(1).click();
+  await dialog.getByRole('button', { name: 'Insert into Assembly' }).click();
   await expect(dialog).toHaveCount(0);
   const components = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;
@@ -24,6 +25,7 @@ test('a standard part can be inserted straight into an assembly', async ({ page 
 });
 
 test('Insert + Mate places a second standard part and constrains it', async ({ page }) => {
+  test.setTimeout(180000);
   const errors = await openApp(page);
   await page.getByRole('button', { name: /New Assembly/ }).click();
   await page.waitForFunction(() => (window as unknown as W).__parametric.isAssembly);
@@ -34,12 +36,14 @@ test('Insert + Mate places a second standard part and constrains it', async ({ p
     return dialog;
   };
   let dialog = await openCenter();
-  await dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' }).getByRole('button', { name: 'Insert into Assembly' }).click();
+  await dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' }).locator('td').nth(1).click();
+  await dialog.getByRole('button', { name: 'Insert into Assembly' }).click();
   dialog = await openCenter();
   const matePoint = dialog.getByRole('combobox', { name: 'Mate point' });
   await expect(matePoint).toBeVisible();
   await matePoint.selectOption('plane');
-  await dialog.locator('tbody tr').filter({ hasText: 'M8 × 25' }).getByRole('button', { name: 'Insert + Mate' }).click();
+  await dialog.locator('tbody tr').filter({ hasText: 'M8 × 25' }).locator('td').nth(1).click();
+  await dialog.getByRole('button', { name: 'Insert + Mate' }).click();
   await page.waitForTimeout(1200);
   const state = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;

@@ -13,7 +13,7 @@ import {
   type PublishResourceInput,
 } from '../platform/workspace-library';
 import { LIBRARY_FAMILIES, addUserFamily, familiesFor, findFamily, libraryCategories, libraryStatistics, parseCsvFamily, removeUserFamily } from '../resources/library';
-import type { LibraryFamily, LibraryRow } from '../resources/library';
+import type { LibraryFamily, LibraryParamKind, LibraryRow } from '../resources/library';
 import { h } from '../ui/dom';
 import { checkbox } from './pm';
 import { icon } from '../ui/icons';
@@ -664,9 +664,13 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   let recentOnly = false;
   let standardPage = 0;
   let mateKind = '';
-  let sizeQuery = '';
+  let filterFamilyId = '';
+  const columnFilters = new Map<string, string>();
   let compareFamilyId = '';
   const compareSizes = new Set<string>();
+  let actionFamily: LibraryFamily | null = null;
+  let actionRow: LibraryRow | null = null;
+  let lastRowClick = { familyId: '', designation: '', at: 0 };
   const chosenRows = new Map<string, string>();
   const SIZE_KEY = 'parametric:library-size-favorites';
   const sizeFavorites = (() => {
@@ -682,22 +686,30 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   const PAGE_SIZE = 20;
   let closeDialog: ((value: string | null) => void) | null = null;
   const search = h('input', { class: 'input', placeholder: tr("Search the part library"), 'aria-label': tr("Search the part library") }) as HTMLInputElement;
-  const sizeSearch = h('input', { class: 'input', placeholder: tr("Filter sizes, e.g. DN50 or M10"), 'aria-label': tr("Filter sizes") }) as HTMLInputElement;
-  const allSizes = h('button', { class: 'btn small', type: 'button' }, tr('All sizes'));
-  allSizes.addEventListener('click', () => {
-    sizeQuery = ''; sizeSearch.value = ''; draw();
-  });
-  const sizeFilterHost = h('div', { class: 'library-sizebar' },
-    h('label', { class: 'field-label' }, tr('Size filter'), ' ', sizeSearch),
+  const actionSelected = h('span', { class: 'field-label library-action-selected' }, tr('Select a size'));
+  const actionCompare = h('button', { class: 'btn small', type: 'button', disabled: '' }, icon('part', 14), tr('Add to comparison'));
+  const actionCopy = h('button', { class: 'btn small', type: 'button', disabled: '' }, icon('copy', 14), tr('Copy dimensions'));
+  const actionInsertCopy = h('button', { class: 'btn primary small', type: 'button', disabled: '' }, icon('open', 14), tr('Insert Selected'));
+  const actionInsertMate = h('button', { class: 'btn small', type: 'button', hidden: true }, icon('relation', 14), tr('Insert + Mate'));
+  const actionInsertAssembly = h('button', { class: 'btn primary small', type: 'button', hidden: true }, icon('part', 14), tr('Insert into Assembly'));
+  const actionBar = h('div', { class: 'library-actionbar' },
+    actionSelected,
     h('span', { class: 'grow' }),
-    allSizes,
+    actionCompare,
+    actionCopy,
+    actionInsertMate,
+    actionInsertCopy,
+    actionInsertAssembly,
   );
+  const setActionLabel = (button: HTMLButtonElement, iconName: Parameters<typeof icon>[0], label: string) => {
+    button.replaceChildren(icon(iconName, 14), document.createTextNode(label));
+  };
   const clearFilters = h('button', { class: 'btn small', type: 'button' }, tr('Clear filters'));
   const standardTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'true' }, tr("Standard Parts"));
   const publishedTab = h('button', { class: 'btn small', type: 'button', 'aria-pressed': 'false' }, tr("My Published"));
-  const categorySelect = h('select', { class: 'input', 'aria-label': tr("Library category") }) as HTMLSelectElement;
-  const standardSelect = h('select', { class: 'input', 'aria-label': tr("Library standard") }) as HTMLSelectElement;
-  const familySelect = h('select', { class: 'input', 'aria-label': tr("Library family") }) as HTMLSelectElement;
+  const categorySelect = h('select', { class: 'input library-category-select', 'aria-label': tr("Library category") }) as HTMLSelectElement;
+  const standardSelect = h('select', { class: 'input library-standard-select', 'aria-label': tr("Library standard") }) as HTMLSelectElement;
+  const familySelect = h('select', { class: 'input library-family-select', 'aria-label': tr("Library family") }) as HTMLSelectElement;
   const publish = h('button', { class: 'btn primary small', type: 'button' }, icon('plus', 14), tr("Publish Current Part"));
   const importBtn = h('button', { class: 'btn small', type: 'button' }, icon('upload', 14), tr("Import CSV"));
   const exportBtn = h('button', { class: 'btn small', type: 'button' }, icon('download', 14), tr("Export CSV"));
@@ -734,6 +746,163 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     }
     download(new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' }), `${safeName(`${family.standard} ${family.name}`)}.csv`, 'text/csv');
   };
+
+  // Column filters follow a compact spreadsheet-like grammar: text means
+  // "contains", while numeric columns accept 150-200, >=18, <=8 or =3.
+  const columnFilterMatches = (raw: string, value: string | number, kind: LibraryParamKind) => {
+    const text = raw.trim();
+    if (!text) return true;
+    if (kind === 'text') return String(value).toLowerCase().includes(text.toLowerCase());
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return String(value).toLowerCase().includes(text.toLowerCase());
+    const compare = /^(>=|<=|>|<|=)\s*(-?\d+(?:\.\d+)?)$/.exec(text);
+    if (compare) {
+      const target = Number(compare[2]);
+      switch (compare[1]) {
+        case '>=': return numeric >= target;
+        case '<=': return numeric <= target;
+        case '>': return numeric > target;
+        case '<': return numeric < target;
+        default: return Math.abs(numeric - target) < 1e-6;
+      }
+    }
+    const range = /^(-?\d+(?:\.\d+)?)\s*(?:\.\.|~|-)\s*(-?\d+(?:\.\d+)?)$/.exec(text);
+    if (range) {
+      const low = Number(range[1]), high = Number(range[2]);
+      return numeric >= Math.min(low, high) && numeric <= Math.max(low, high);
+    }
+    const exact = Number(text);
+    if (Number.isFinite(exact)) return Math.abs(numeric - exact) < 1e-6;
+    return String(value).toLowerCase().includes(text.toLowerCase());
+  };
+
+  const insertCopyFor = (family: LibraryFamily, row: LibraryRow) => {
+    recordRecent(family.id);
+    void openCopy(tagLibraryPart(family.make(row), family, row), `${family.name} ${row.designation}`);
+  };
+  const insertAssemblyFor = (family: LibraryFamily, row: LibraryRow) => {
+    const doc = tagLibraryPart(family.make(row), family, row);
+    closeDialog?.(null);
+    recordRecent(family.id);
+    files.insertPartDocument(doc, `${family.name} ${row.designation}`);
+  };
+  const insertMateFor = (family: LibraryFamily, row: LibraryRow) => {
+    const doc = tagLibraryPart(family.make(row), family, row);
+    closeDialog?.(null);
+    recordRecent(family.id);
+    files.insertPartDocument(doc, family.name + ' ' + row.designation);
+    // Align the new component's Z axis with the reference component.
+    const components = app.store.doc.components ?? [];
+    const b = components[components.length - 1];
+    const a = components.find((c) => c.id !== b?.id && c.fixed) ?? components.find((c) => c.id !== b?.id);
+    if (!b || !a || b.fixed) return;
+    const draft: AssemblyJoint = { id: app.store.nextId('j'), name: tr("Joint"), type: 'rigid', component: b.id, relativeTo: a.id, axis: 'z', value: 0, min: -180, max: 180 };
+    void import('./assembly').then(({ connectorValueFor, geometryJoint }) => setTimeout(() => {
+      // First try the library connection points recorded when the parts
+      // were inserted: the new axis takes the reference axis position.
+      const refPoints = a.part.libraryPart?.points ?? [];
+      const newPoints = b.part.libraryPart?.points ?? [];
+      const wantKind = mateKind || 'axis';
+      const refPoint = refPoints.find((p) => p.kind === wantKind) ?? refPoints.find((p) => p.kind === 'axis') ?? refPoints[0];
+      const newPoint = newPoints.find((p) => p.kind === wantKind) ?? newPoints.find((p) => p.kind === 'axis') ?? newPoints[0];
+      if (refPoint && newPoint) {
+        const target: [number, number, number] = [
+          a.transform.position[0] + refPoint.origin[0],
+          a.transform.position[1] + refPoint.origin[1],
+          a.transform.position[2] + refPoint.origin[2],
+        ];
+        const placement = {
+          position: [
+            target[0] - newPoint.origin[0],
+            target[1] - newPoint.origin[1],
+            target[2] - newPoint.origin[2],
+          ] as [number, number, number],
+          rotation: [...b.transform.rotation] as [number, number, number],
+        };
+        app.addGeometryJoint(draft, placement);
+        toast({ kind: 'success', message: tr('Mated the inserted part to the assembly.') });
+        return;
+      }
+      // Fall back to the parts' own circular edges (connection axes).
+      const edgeChoice = (id: string) => {
+        const edges = app.edges.filter((e) => e.type === 'circle' && e.axis && Math.abs(e.axis[2]) > 0.99
+          && String(e.component ?? '').split('/')[0].split('#')[0] === id);
+        return edges.sort((x, y) => (y.radius ?? 0) - (x.radius ?? 0))[0];
+      };
+      const pairs: [string, string][] = [];
+      const ea = edgeChoice(a.id), eb = edgeChoice(b.id);
+      if (ea && eb) {
+        const av = connectorValueFor(app, { kind: 'edge', name: ea.name });
+        const bv = connectorValueFor(app, { kind: 'edge', name: eb.name });
+        if (av && bv) pairs.push([av, bv]);
+      }
+      pairs.push(['origin', 'origin']);
+      let lastError = '';
+      for (const [av, bv] of pairs) {
+        const made = geometryJoint(app, { a: a.id, b: b.id }, av, bv, draft, true);
+        if ('error' in made) { lastError = made.error; continue; }
+        app.addGeometryJoint(made.result.joint, made.result.placement);
+        toast({ kind: 'success', message: tr('Mated the inserted part to the assembly.') });
+        return;
+      }
+      toast({ kind: 'warning', message: lastError || tr('No matching geometry was found for the mate.') });
+    }, 400)).catch((e) => toast({ kind: 'error', message: (e as Error).message }));
+  };
+  const copyDimensionsFor = async (family: LibraryFamily, row: LibraryRow) => {
+    const lines = [
+      `${tr('Designation')}\t${row.designation}`,
+      ...family.params.map((param) => `${param.label}\t${row.params[param.key] ?? ''}`),
+    ];
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error(tr('Clipboard unavailable'));
+      await navigator.clipboard.writeText(lines.join('\n'));
+      toast({ message: tr('Copied to the clipboard'), timeout: 1800 });
+    } catch {
+      toast({ kind: 'error', message: tr('Could not copy to the clipboard. Try again, or select and copy the report text manually.') });
+    }
+  };
+  const toggleCompareFor = (row: LibraryRow) => {
+    if (compareSizes.has(row.designation)) {
+      compareSizes.delete(row.designation);
+    } else {
+      if (compareSizes.size >= 4) {
+        toast({ kind: 'warning', message: tr('You can compare up to 4 sizes.') });
+        return;
+      }
+      compareSizes.add(row.designation);
+    }
+    draw();
+  };
+  const updateActionBar = (family: LibraryFamily | undefined, row: LibraryRow | undefined) => {
+    actionFamily = family ?? null;
+    actionRow = row ?? null;
+    const hasRow = Boolean(row);
+    actionSelected.textContent = row ? tr('Selected {0}', [row.designation]) : tr('Select a size');
+    actionCompare.disabled = !hasRow;
+    actionCopy.disabled = !hasRow;
+    actionInsertCopy.disabled = !hasRow;
+    const canMate = app.isAssembly && (app.store.doc.components ?? []).length > 0;
+    actionInsertMate.disabled = !hasRow || !canMate;
+    actionInsertMate.hidden = !canMate;
+    actionInsertAssembly.disabled = !hasRow;
+    actionInsertAssembly.hidden = !app.isAssembly;
+    if (app.isAssembly) {
+      actionInsertCopy.className = 'btn small';
+      setActionLabel(actionInsertCopy, 'open', tr('Insert as Copy'));
+      actionInsertAssembly.className = 'btn primary small';
+    } else {
+      actionInsertCopy.className = 'btn primary small';
+      setActionLabel(actionInsertCopy, 'open', tr('Insert Selected'));
+    }
+    const inComparison = Boolean(row && compareSizes.has(row.designation));
+    actionCompare.setAttribute('aria-pressed', String(inComparison));
+    setActionLabel(actionCompare, 'part', inComparison ? tr('Remove from comparison') : tr('Add to comparison'));
+  };
+  actionInsertCopy.addEventListener('click', () => { if (actionFamily && actionRow) insertCopyFor(actionFamily, actionRow); });
+  actionInsertAssembly.addEventListener('click', () => { if (actionFamily && actionRow) insertAssemblyFor(actionFamily, actionRow); });
+  actionInsertMate.addEventListener('click', () => { if (actionFamily && actionRow) insertMateFor(actionFamily, actionRow); });
+  actionCopy.addEventListener('click', () => { if (actionFamily && actionRow) void copyDimensionsFor(actionFamily, actionRow); });
+  actionCompare.addEventListener('click', () => { if (actionRow) toggleCompareFor(actionRow); });
 
   const drawThumbnail = async (family: LibraryFamily, row = family.rows[0]): Promise<HTMLCanvasElement | null> => {
     const doc = family.make(row);
@@ -875,20 +1044,30 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     familySelect.value = familyId;
     const family = findFamily(familyId) ?? families[0];
     if (family) { try { localStorage.setItem(STATE_KEY, JSON.stringify({ category, standard: standardFilter, familyId: family.id })); } catch { /* storage unavailable */ } }
+    if (family && filterFamilyId !== family.id) {
+      filterFamilyId = family.id;
+      columnFilters.clear();
+    }
+    const activeFilter = document.activeElement instanceof HTMLInputElement && standardHost.contains(document.activeElement) && document.activeElement.dataset.filterKey
+      ? { key: document.activeElement.dataset.filterKey, start: document.activeElement.selectionStart ?? 0, end: document.activeElement.selectionEnd ?? 0 }
+      : null;
     standardHost.textContent = '';
     if (!family) {
       standardHost.append(h('p', {}, tr("No standard parts match this search.")));
+      updateActionBar(undefined, undefined);
       return;
     }
+    const hasColumnFilters = [...columnFilters.values()].some((value) => value.trim());
     const familyRows = family.rows.filter((r) => {
       const sizeText = `${r.designation} ${Object.values(r.params).join(' ')}`.toLowerCase();
-      const sizeMatch = !sizeQuery.trim() || sizeText.includes(sizeQuery.trim().toLowerCase());
+      const designationMatch = columnFilterMatches(columnFilters.get('designation') ?? '', r.designation, 'text');
+      const paramsMatch = family.params.every((param) => columnFilterMatches(columnFilters.get(param.key) ?? '', r.params[param.key] ?? '', param.kind));
       const globalMatch = !q || sizeText.includes(q);
-      return sizeMatch && globalMatch;
+      return designationMatch && paramsMatch && globalMatch;
     });
-    if (!familyRows.length && !sizeQuery.trim()) familyRows.push(...family.rows);
+    if (!familyRows.length && !hasColumnFilters) familyRows.push(...family.rows);
     const remembered = chosenRows.get(family.id);
-    const selectedRow = familyRows.find((r) => r.designation === remembered) ?? familyRows[0] ?? (!sizeQuery.trim() && !q ? family.rows[0] : undefined);
+    const selectedRow = familyRows.find((r) => r.designation === remembered) ?? familyRows[0] ?? (!hasColumnFilters && !q ? family.rows[0] : undefined);
     const selectedKey = selectedRow ? rowKeyFor(family, selectedRow) : '';
     if (compareFamilyId !== family.id) {
       compareFamilyId = family.id;
@@ -945,14 +1124,18 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     }
     const chooseRow = (row: LibraryRow, jump = true) => {
       chosenRows.set(family.id, row.designation);
-      if (jump && !familyRows.some((r) => r.designation === row.designation)) {
-        sizeQuery = ''; sizeSearch.value = '';
-        const index = family.rows.findIndex((r) => r.designation === row.designation);
-        if (index >= 0) standardPage = Math.floor(index / PAGE_SIZE);
+      if (jump) {
+        const visibleIndex = familyRows.findIndex((r) => r.designation === row.designation);
+        if (visibleIndex >= 0) {
+          standardPage = Math.floor(visibleIndex / PAGE_SIZE);
+        } else {
+          columnFilters.clear();
+          const index = family.rows.findIndex((r) => r.designation === row.designation);
+          if (index >= 0) standardPage = Math.floor(index / PAGE_SIZE);
+        }
       }
       draw();
     };
-    sizeFilterHost.classList.toggle('active', Boolean(sizeQuery.trim()));
     const pinned = family.rows.filter((r) => sizeFavorites.has(rowKeyFor(family, r)));
     if (pinned.length) {
       const pins = h('div', { class: 'library-pins' }, h('span', { class: 'field-label' }, tr('Pinned sizes')));
@@ -994,49 +1177,6 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
         ));
       }
       selectedCard.append(values);
-      const inComparison = compareSizes.has(selectedRow.designation);
-      const compareToggle = h('button', { class: 'btn small', type: 'button', 'aria-pressed': String(inComparison) }, icon('part', 14), inComparison ? tr('Remove from comparison') : tr('Add to comparison'));
-      compareToggle.addEventListener('click', () => {
-        if (compareSizes.has(selectedRow.designation)) {
-          compareSizes.delete(selectedRow.designation);
-        } else {
-          if (compareSizes.size >= 4) {
-            toast({ kind: 'warning', message: tr('You can compare up to 4 sizes.') });
-            return;
-          }
-          compareSizes.add(selectedRow.designation);
-        }
-        draw();
-      });
-      const copyDimensions = h('button', { class: 'btn small', type: 'button' }, icon('copy', 14), tr('Copy dimensions'));
-      copyDimensions.addEventListener('click', async () => {
-        const lines = [
-          `${tr('Designation')}\t${selectedRow.designation}`,
-          ...family.params.map((param) => `${param.label}\t${selectedRow.params[param.key] ?? ''}`),
-        ];
-        try {
-          if (!navigator.clipboard?.writeText) throw new Error(tr('Clipboard unavailable'));
-          await navigator.clipboard.writeText(lines.join('\n'));
-          toast({ message: tr('Copied to the clipboard'), timeout: 1800 });
-        } catch {
-          toast({ kind: 'error', message: tr('Could not copy to the clipboard. Try again, or select and copy the report text manually.') });
-        }
-      });
-      const insertCopy = h('button', { class: app.isAssembly ? 'btn small' : 'btn primary small', type: 'button' }, icon('open', 14), app.isAssembly ? tr('Insert as Copy') : tr('Insert Selected'));
-      insertCopy.addEventListener('click', () => {
-        recordRecent(family.id);
-        void openCopy(tagLibraryPart(family.make(selectedRow), family, selectedRow), `${family.name} ${selectedRow.designation}`);
-      });
-      const insertAssembly = app.isAssembly
-        ? h('button', { class: 'btn primary small', type: 'button' }, icon('part', 14), tr('Insert into Assembly'))
-        : null;
-      insertAssembly?.addEventListener('click', () => {
-        const doc = tagLibraryPart(family.make(selectedRow), family, selectedRow);
-        closeDialog?.(null);
-        recordRecent(family.id);
-        files.insertPartDocument(doc, `${family.name} ${selectedRow.designation}`);
-      });
-      selectedCard.append(h('div', { class: 'library-selected-actions' }, compareToggle, copyDimensions, insertCopy, insertAssembly));
       standardHost.append(selectedCard);
     }
     const compared = [...compareSizes]
@@ -1079,8 +1219,38 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       }
       standardHost.append(compare);
     }
-    const table = h('table', { class: 'table' },
-      h('thead', {}, h('tr', {}, h('th', {}, tr("Designation")), ...family.params.map((p) => h('th', { class: 'num' }, p.label)), h('th', {}, tr("Actions")))),
+    const restoreFilterFocus = () => {
+      if (!activeFilter) return;
+      const input = [...standardHost.querySelectorAll<HTMLInputElement>('input[data-filter-key]')]
+        .find((candidate) => candidate.dataset.filterKey === activeFilter.key);
+      if (input) {
+        input.focus();
+        input.setSelectionRange(activeFilter.start, activeFilter.end);
+      }
+    };
+    const filterInput = (key: string, label: string) => {
+      const input = h('input', {
+        class: 'input library-column-filter',
+        placeholder: tr('Filter'),
+        'aria-label': label,
+        'data-filter-key': key,
+      }) as HTMLInputElement;
+      input.value = columnFilters.get(key) ?? '';
+      input.addEventListener('input', () => {
+        columnFilters.set(key, input.value);
+        standardPage = 0;
+        draw();
+      });
+      return input;
+    };
+    const table = h('table', { class: 'table library-size-table' },
+      h('thead', {},
+        h('tr', {}, h('th', {}, tr("Designation")), ...family.params.map((p) => h('th', { class: 'num' }, p.label))),
+        h('tr', { class: 'library-filter-row' },
+          h('th', {}, filterInput('designation', tr('Filter designation'))),
+          ...family.params.map((param) => h('th', { class: 'num' }, filterInput(param.key, tr('Filter {0}', [param.label])))),
+        ),
+      ),
     );
     const body = h('tbody');
     const rows = familyRows;
@@ -1088,82 +1258,17 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     if (standardPage >= pages) standardPage = pages - 1;
     const pageRows = rows.slice(standardPage * PAGE_SIZE, (standardPage + 1) * PAGE_SIZE);
     if (!rows.length) {
+      standardHost.append(h('div', { class: 'pm-table-scroll' }, table));
       standardHost.append(h('p', {}, tr('No sizes match the current filter.')));
+      updateActionBar(family, undefined);
+      restoreFilterFocus();
       return;
     }
+    const defaultInsert = (row: LibraryRow) => {
+      if (app.isAssembly) insertAssemblyFor(family, row);
+      else insertCopyFor(family, row);
+    };
     for (const row of pageRows) {
-      const insert = h('button', { class: 'btn small', type: 'button' }, icon('open', 14), tr("Insert as Copy"));
-      insert.addEventListener('click', () => { recordRecent(family.id); void openCopy(tagLibraryPart(family.make(row), family, row), `${family.name} ${row.designation}`); });
-      const toAssembly = app.isAssembly ? h('button', { class: 'btn small', type: 'button' }, icon('part', 14), tr("Insert into Assembly")) : null;
-      const mateAssembly = app.isAssembly && (app.store.doc.components ?? []).length > 0 ? h('button', { class: 'btn small', type: 'button' }, icon('relation', 14), tr("Insert + Mate")) : null;
-      toAssembly?.addEventListener('click', () => {
-        const doc = tagLibraryPart(family.make(row), family, row);
-        closeDialog?.(null);
-        recordRecent(family.id);
-        files.insertPartDocument(doc, `${family.name} ${row.designation}`);
-      });
-      mateAssembly?.addEventListener('click', () => {
-        const doc = tagLibraryPart(family.make(row), family, row);
-        closeDialog?.(null);
-        recordRecent(family.id);
-        files.insertPartDocument(doc, family.name + ' ' + row.designation);
-        // Align the new component's Z axis with the reference component.
-        const components = app.store.doc.components ?? [];
-        const b = components[components.length - 1];
-        const a = components.find((c) => c.id !== b?.id && c.fixed) ?? components.find((c) => c.id !== b?.id);
-        if (!b || !a || b.fixed) return;
-        const draft: AssemblyJoint = { id: app.store.nextId('j'), name: tr("Joint"), type: 'rigid', component: b.id, relativeTo: a.id, axis: 'z', value: 0, min: -180, max: 180 };
-        void import('./assembly').then(({ connectorValueFor, geometryJoint }) => setTimeout(() => {
-          // First try the library connection points recorded when the parts
-          // were inserted: the new axis takes the reference axis position.
-          const refPoints = a.part.libraryPart?.points ?? [];
-          const newPoints = b.part.libraryPart?.points ?? [];
-          const wantKind = mateKind || 'axis';
-          const refPoint = refPoints.find((p) => p.kind === wantKind) ?? refPoints.find((p) => p.kind === 'axis') ?? refPoints[0];
-          const newPoint = newPoints.find((p) => p.kind === wantKind) ?? newPoints.find((p) => p.kind === 'axis') ?? newPoints[0];
-          if (refPoint && newPoint) {
-            const target: [number, number, number] = [
-              a.transform.position[0] + refPoint.origin[0],
-              a.transform.position[1] + refPoint.origin[1],
-              a.transform.position[2] + refPoint.origin[2],
-            ];
-            const placement = {
-              position: [
-                target[0] - newPoint.origin[0],
-                target[1] - newPoint.origin[1],
-                target[2] - newPoint.origin[2],
-              ] as [number, number, number],
-              rotation: [...b.transform.rotation] as [number, number, number],
-            };
-            app.addGeometryJoint(draft, placement);
-            toast({ kind: 'success', message: tr('Mated the inserted part to the assembly.') });
-            return;
-          }
-          // Fall back to the parts' own circular edges (connection axes).
-          const edgeChoice = (id: string) => {
-            const edges = app.edges.filter((e) => e.type === 'circle' && e.axis && Math.abs(e.axis[2]) > 0.99
-              && String(e.component ?? '').split('/')[0].split('#')[0] === id);
-            return edges.sort((x, y) => (y.radius ?? 0) - (x.radius ?? 0))[0];
-          };
-          const pairs: [string, string][] = [];
-          const ea = edgeChoice(a.id), eb = edgeChoice(b.id);
-          if (ea && eb) {
-            const av = connectorValueFor(app, { kind: 'edge', name: ea.name });
-            const bv = connectorValueFor(app, { kind: 'edge', name: eb.name });
-            if (av && bv) pairs.push([av, bv]);
-          }
-          pairs.push(['origin', 'origin']);
-          let lastError = '';
-          for (const [av, bv] of pairs) {
-            const made = geometryJoint(app, { a: a.id, b: b.id }, av, bv, draft, true);
-            if ('error' in made) { lastError = made.error; continue; }
-            app.addGeometryJoint(made.result.joint, made.result.placement);
-            toast({ kind: 'success', message: tr('Mated the inserted part to the assembly.') });
-            return;
-          }
-          toast({ kind: 'warning', message: lastError || tr('No matching geometry was found for the mate.') });
-        }, 400)).catch((e) => toast({ kind: 'error', message: (e as Error).message }));
-      });
       const rowStar = h('button', {
         class: 'row-star', type: 'button',
         'aria-label': sizeFavorites.has(rowKeyFor(family, row)) ? tr('Unpin this size') : tr('Pin this size'),
@@ -1176,16 +1281,23 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       const rowEl = h('tr', { class: row.designation === selectedRow?.designation ? 'selected' : null },
         h('td', {}, rowStar, row.designation),
         ...family.params.map((p) => h('td', { class: 'num' }, String(row.params[p.key] ?? '—'))),
-        h('td', {}, insert, toAssembly ? ' ' : null, toAssembly, mateAssembly ? ' ' : null, mateAssembly),
       );
       rowEl.addEventListener('click', (event) => {
         if ((event.target as HTMLElement).closest('button')) return;
+        const now = performance.now();
+        if (lastRowClick.familyId === family.id && lastRowClick.designation === row.designation && now - lastRowClick.at < 350) {
+          lastRowClick = { familyId: '', designation: '', at: 0 };
+          defaultInsert(row);
+          return;
+        }
+        lastRowClick = { familyId: family.id, designation: row.designation, at: now };
         chooseRow(row, false);
       });
       body.append(rowEl);
     }
     table.append(body);
     standardHost.append(h('div', { class: 'pm-table-scroll' }, table));
+    standardHost.append(h('p', { class: 'field-label' }, tr('Double-click a row to insert it. Numeric filters accept 150-200, >=18 or =8.')));
     if (rows.length > PAGE_SIZE) {
       const prev = h('button', { class: 'btn small', type: 'button', 'aria-label': tr('Previous page'), disabled: standardPage === 0 ? '' : null }, tr('Previous'));
       const next = h('button', { class: 'btn small', type: 'button', 'aria-label': tr('Next page'), disabled: standardPage >= pages - 1 ? '' : null }, tr('Next'));
@@ -1193,6 +1305,8 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       next.addEventListener('click', () => { if (standardPage < pages - 1) { standardPage += 1; draw(); } });
       standardHost.append(h('div', { class: 'row' }, prev, h('span', { class: 'field-label' }, tr('Page {0} of {1}', [String(standardPage + 1), String(pages)])), next));
     }
+    updateActionBar(family, selectedRow);
+    restoreFilterFocus();
   };
 
   const drawPublished = () => {
@@ -1256,7 +1370,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     statsBtn.hidden = !standard;
     favoritesBox.hidden = !standard;
     recentBox.hidden = !standard;
-    sizeFilterHost.hidden = !standard;
+    actionBar.hidden = !standard;
     if (standard) drawStandard();
     else drawPublished();
     standardHost.hidden = !standard;
@@ -1265,9 +1379,8 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   standardTab.addEventListener('click', () => { mode = 'standard'; draw(); });
   publishedTab.addEventListener('click', () => { mode = 'published'; draw(); });
   search.addEventListener('input', () => { query = search.value; standardPage = 0; draw(); });
-  sizeSearch.addEventListener('input', () => { sizeQuery = sizeSearch.value; standardPage = 0; draw(); });
   clearFilters.addEventListener('click', () => {
-    query = ''; search.value = ''; sizeQuery = ''; sizeSearch.value = ''; category = ''; standardFilter = ''; favoritesOnly = false; recentOnly = false; standardPage = 0;
+    query = ''; search.value = ''; columnFilters.clear(); category = ''; standardFilter = ''; favoritesOnly = false; recentOnly = false; standardPage = 0;
     draw();
   });
   categorySelect.addEventListener('change', () => {
@@ -1276,7 +1389,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     draw();
   });
   standardSelect.addEventListener('change', () => { standardFilter = standardSelect.value; standardPage = 0; draw(); });
-  familySelect.addEventListener('change', () => { familyId = familySelect.value; standardPage = 0; sizeQuery = ''; sizeSearch.value = ''; draw(); });
+  familySelect.addEventListener('change', () => { familyId = familySelect.value; standardPage = 0; columnFilters.clear(); draw(); });
   publish.addEventListener('click', async () => { if (await publishDialog(app)) draw(); });
   importBtn.addEventListener('click', async () => { if (await importLibraryDialog(app)) draw(); });
   statsBtn.addEventListener('click', () => {
@@ -1303,15 +1416,16 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   await showDialog({
     title: tr("Part Resource Center"),
     wide: true,
+    className: 'resource-center-dialog',
     signal: app.documentSignal,
     body: [
       h('div', { class: 'row' }, standardTab, publishedTab, h('div', { class: 'grow' }, search, clearFilters)),
       h('div', { class: 'row' }, categorySelect, standardSelect, familySelect, favoritesBox, recentBox, importBtn, exportBtn, statsBtn, publish),
       h('p', {}, modeHelp(mode)),
-      sizeFilterHost,
       standardHost,
       publishedHost,
     ],
+    footerLead: actionBar,
     buttons: [{ label: tr("Close"), value: 'close', primary: true }],
     onReady: (close) => { closeDialog = close; },
   });

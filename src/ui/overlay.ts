@@ -18,6 +18,8 @@ export interface DialogOptions {
   /** Return false to keep the dialog open (e.g. validation failed). */
   onAction?: (value: string) => boolean | void | Promise<boolean | void>;
   initialFocus?: string;
+  /** Extra controls pinned to the left side of the dialog footer. */
+  footerLead?: HTMLElement;
   /** Receives a function that closes the dialog with a value, and the dialog element. */
   onReady?: (close: (value: string | null) => void, dialog: HTMLElement) => void;
 }
@@ -34,6 +36,7 @@ export function showDialog(o: DialogOptions): Promise<string | null> {
     const titleId = nextDomId('dlg');
     const body = h('div', { class: 'dialog-body' }, ...(Array.isArray(o.body) ? o.body : [o.body]));
     const foot = h('div', { class: 'dialog-foot' });
+    if (o.footerLead) foot.append(h('div', { class: 'dialog-foot-lead' }, o.footerLead));
     const dialog = h('div', { class: `dialog${o.wide ? ' wide' : ''}${o.className ? ` ${o.className}` : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1' },
       h('div', { class: 'dialog-head' }, h('h2', { id: titleId }, o.title),
         h('button', { class: 'icon-btn', 'aria-label': tr("Close"), onclick: () => finish(null) }, icon('close', 18))),

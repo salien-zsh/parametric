@@ -1,8 +1,13 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { openApp } from './helpers';
 
 type W = { __parametric: import('../../src/app/app').App };
+
+const insertSelectedCopy = async (dialog: Locator, row: Locator) => {
+  await row.locator('td').nth(1).click();
+  await dialog.getByRole('button', { name: 'Insert Selected' }).click();
+};
 
 test('the resource center inserts a standard part from its family table', async ({ page }) => {
   const errors = await openApp(page);
@@ -21,7 +26,7 @@ test('the resource center inserts a standard part from its family table', async 
   await family.selectOption('iso-4014');
   const row = dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' });
   await expect(row).toHaveCount(1);
-  await row.getByRole('button', { name: 'Insert as Copy' }).click();
+  await insertSelectedCopy(dialog, row);
   await expect(dialog).toHaveCount(0);
 
   const doc = await page.evaluate(() => {
@@ -44,7 +49,7 @@ test('the resource center switches to a profile family and inserts it', async ({
   await family.selectOption('en-tube');
   const row = dialog.locator('tbody tr').filter({ hasText: 'Ø25' });
   await expect(row).toHaveCount(1);
-  await row.getByRole('button', { name: 'Insert as Copy' }).click();
+  await insertSelectedCopy(dialog, row);
   const doc = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;
     return { name: a.store.doc.name, features: a.store.doc.features.map((f) => f.type) };
@@ -64,7 +69,7 @@ test('the resource center inserts a ball bearing from the Bearings category', as
   await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-15-bearing');
   const row = dialog.locator('tbody tr').filter({ hasText: '6200' }).first();
   await expect(row).toContainText('6200');
-  await row.getByRole('button', { name: 'Insert as Copy' }).click();
+  await insertSelectedCopy(dialog, row);
   const doc = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;
     return { name: a.store.doc.name, spheres: a.store.doc.features.filter((f) => f.type === 'sphere').length };
@@ -83,7 +88,7 @@ test('the resource center inserts a pipe flange', async ({ page }) => {
   await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Pipe Fittings');
   await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('en-1092-flange');
   const row = dialog.locator('tbody tr').filter({ hasText: 'DN50' }).first();
-  await row.getByRole('button', { name: 'Insert as Copy' }).click();
+  await insertSelectedCopy(dialog, row);
   const doc = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;
     return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
@@ -138,7 +143,7 @@ test('a CSV family can be imported and inserted', async ({ page }) => {
   await family.selectOption({ label: 'ACME — Shop Bolts' });
   const row = dialog.locator('tbody tr').filter({ hasText: 'M10 x 40' });
   await expect(row).toHaveCount(1);
-  await row.getByRole('button', { name: 'Insert as Copy' }).click();
+  await insertSelectedCopy(dialog, row);
   const doc = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;
     return { name: a.store.doc.name, stored: localStorage.getItem('parametric:user-library') };
@@ -156,7 +161,7 @@ test('the resource center inserts a spur gear', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
   await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Power Transmission');
   await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-54-gear');
-  await dialog.locator('tbody tr').filter({ hasText: 'm2 z30' }).getByRole('button', { name: 'Insert as Copy' }).click();
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: 'm2 z30' }));
   const doc = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;
     return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
@@ -198,7 +203,7 @@ test('the resource center inserts a rotary shaft seal', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
   await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Seals');
   await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-6194-seal');
-  await dialog.locator('tbody tr').filter({ hasText: '20 × 40 × 8' }).getByRole('button', { name: 'Insert as Copy' }).click();
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: '20 × 40 × 8' }));
   const doc = await page.evaluate(() => (window as unknown as W).__parametric.store.doc.name);
   expect(doc).toContain('Rotary Shaft Seal');
   expect(errors).toEqual([]);
@@ -212,7 +217,7 @@ test('the resource center inserts a V-belt drive', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
   await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Power Transmission');
   await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('din-2211-vbelt');
-  await dialog.locator('tbody tr').filter({ hasText: 'SPA 80/160' }).getByRole('button', { name: 'Insert as Copy' }).click();
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: 'SPA 80/160' }));
   const doc = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;
     return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
@@ -249,7 +254,7 @@ test('recently inserted families can be filtered', async ({ page }) => {
   };
   let dialog = await center();
   await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-4014');
-  await dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' }).getByRole('button', { name: 'Insert as Copy' }).click();
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' }));
   dialog = await center();
   await dialog.getByRole('checkbox', { name: 'Recent only' }).check();
   const family = dialog.getByRole('combobox', { name: 'Library family' });
@@ -287,7 +292,7 @@ test('the resource center selects, previews and pins a specific size', async ({ 
   const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
   await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Pipe Fittings');
   await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('gb-9124-1-flange');
-  await dialog.getByRole('textbox', { name: 'Filter sizes' }).fill('DN1000');
+  await dialog.getByRole('textbox', { name: 'Filter designation' }).fill('DN1000');
   const row = dialog.locator('tbody tr').filter({ hasText: 'DN1000' });
   await expect(row).toHaveCount(1);
   await row.locator('td').nth(1).click();
@@ -306,6 +311,49 @@ test('the resource center selects, previews and pins a specific size', async ({ 
   expect(doc.name).toContain('DN1000');
   expect(doc.designation).toBe('DN1000');
   expect(doc.types).toContain('revolve');
+  expect(errors).toEqual([]);
+});
+
+test('the resource center filters sizes by numeric columns', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('gb-9124-1-flange');
+
+  const outside = dialog.getByRole('textbox', { name: 'Filter Pipe outside diameter A' });
+  await outside.fill('>=1000');
+  await expect(outside).toBeFocused();
+  await expect(dialog.locator('tbody tr')).toHaveCount(1);
+  await expect(dialog.locator('tbody tr').first()).toContainText('DN1000');
+
+  await outside.fill('800-950');
+  await expect(outside).toBeFocused();
+  await expect(dialog.locator('tbody tr')).toHaveCount(2);
+  await expect(dialog.locator('tbody tr').first()).toContainText('DN800');
+  await expect(dialog.locator('tbody tr').nth(1)).toContainText('DN900');
+
+  await dialog.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Filter Pipe outside diameter A' })).toHaveValue('');
+  expect(errors).toEqual([]);
+});
+
+test('the resource center inserts a size by double-clicking its row', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('iso-4014');
+  await dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' }).locator('td').nth(1).dblclick();
+  await expect(dialog).toHaveCount(0);
+  const doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, designation: a.store.doc.libraryPart?.designation };
+  });
+  expect(doc.name).toContain('M6 × 20');
+  expect(doc.designation).toBe('M6 × 20');
   expect(errors).toEqual([]);
 });
 
@@ -352,7 +400,7 @@ test('the resource center inserts a gate valve', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
   await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Valves');
   await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('en-1171-gate-valve');
-  await dialog.locator('tbody tr').filter({ hasText: 'DN25' }).getByRole('button', { name: 'Insert as Copy' }).click();
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: 'DN25' }));
   const doc = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;
     return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
@@ -369,7 +417,7 @@ test('the resource center inserts a ball valve', async ({ page }) => {
   await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
   const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
   await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('en-1983-ball-valve');
-  await dialog.locator('tbody tr').filter({ hasText: 'DN20' }).getByRole('button', { name: 'Insert as Copy' }).click();
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: 'DN20' }));
   const doc = await page.evaluate(() => {
     const a = (window as unknown as W).__parametric;
     return { name: a.store.doc.name, spheres: a.store.doc.features.filter((f) => f.type === 'sphere').length };
@@ -431,9 +479,11 @@ test('clear filters resets category, search and standard', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
   await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Fasteners');
   await dialog.getByRole('textbox', { name: 'Search the part library' }).fill('M6');
+  await dialog.getByRole('textbox', { name: 'Filter designation' }).fill('M6');
   await dialog.getByRole('button', { name: 'Clear filters' }).click();
   await expect(dialog.getByRole('combobox', { name: 'Library category' })).toHaveValue('');
   await expect(dialog.getByRole('textbox', { name: 'Search the part library' })).toHaveValue('');
+  await expect(dialog.getByRole('textbox', { name: 'Filter designation' })).toHaveValue('');
   expect(errors).toEqual([]);
 });
 

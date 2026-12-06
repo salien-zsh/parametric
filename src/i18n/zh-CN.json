@@ -3194,5 +3194,9 @@
   "Copy dimensions": "复制尺寸",
   "You can compare up to 4 sizes.": "最多可对比 4 个规格。",
   "Remove {0} from comparison": "将 {0} 移出对比",
-  "{0} of 4 sizes selected": "已选 {0}/4 个规格"
+  "{0} of 4 sizes selected": "已选 {0}/4 个规格",
+  "Select a size": "请选择规格",
+  "Filter {0}": "筛选{0}",
+  "Filter designation": "筛选规格号",
+  "Double-click a row to insert it. Numeric filters accept 150-200, >=18 or =8.": "双击表格行即可插入。数值筛选支持 150-200、>=18 或 =8。"
 }
