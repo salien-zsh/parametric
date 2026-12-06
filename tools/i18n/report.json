@@ -1,12 +1,12 @@
 {
   "files": 92,
   "edits": 0,
-  "uniqueKeys": 3572,
+  "uniqueKeys": 3573,
   "perFile": [
     {
       "file": "src/app/actions.ts",
       "edits": 0,
-      "skipped": 686
+      "skipped": 685
     },
     {
       "file": "src/app/app.ts",
@@ -56,7 +56,7 @@
     {
       "file": "src/app/fileops.ts",
       "edits": 0,
-      "skipped": 80
+      "skipped": 77
     },
     {
       "file": "src/app/panels-pt.ts",
@@ -186,7 +186,7 @@
     {
       "file": "src/app/workspace-dialogs.ts",
       "edits": 0,
-      "skipped": 222
+      "skipped": 232
     },
     {
       "file": "src/assistant/agent.ts",

@@ -17,19 +17,16 @@ test('local projects: create a project, save a part into it and find it again', 
   await dialog.getByRole('button', { name: /^(OK|Save|Create)$/ }).click();
   await expect(page.getByRole('heading', { name: 'Shop Parts' })).toBeVisible();
 
-  // New part in the project; the first save asks which project to store it in.
-  await page.getByRole('button', { name: 'New Part in Project' }).first().click();
+  // The same New part command creates inside the current project.
+  await page.getByRole('button', { name: 'New part' }).first().click();
   await expect(page.locator('.home')).toHaveCount(0);
   await page.keyboard.press('Control+s');
-  // A new part asks for its name before choosing the project.
-  const nameDialog = page.getByRole('dialog');
-  await expect(nameDialog.getByRole('heading', { name: 'Save Part' })).toBeVisible();
-  await nameDialog.getByRole('textbox', { name: 'Part name' }).fill('Shop Bracket');
-  await nameDialog.getByRole('button', { name: /^(OK|Save)$/ }).click();
+  // One save card: the name on the first row, the current project on the second.
   const saveDialog = page.getByRole('dialog');
-  await expect(saveDialog.getByRole('heading', { name: 'Save to project' })).toBeVisible();
-  await saveDialog.getByRole('radio', { name: 'Shop Parts' }).click();
-  await saveDialog.getByRole('button', { name: 'Save' }).click();
+  await expect(saveDialog.getByRole('heading', { name: 'Save Part' })).toBeVisible();
+  await saveDialog.getByRole('textbox', { name: 'Part name' }).fill('Shop Bracket');
+  await expect(saveDialog.getByRole('combobox', { name: 'Project' }).locator('option:checked')).toHaveText('Shop Parts');
+  await saveDialog.getByRole('button', { name: 'OK' }).click();
   await page.waitForTimeout(600);
 
   const saved = await page.evaluate(() => {
@@ -58,5 +55,48 @@ test('local projects: create a project, save a part into it and find it again', 
   const currentSection = page.locator('.home-section').filter({ hasText: 'Current project: Shop Parts' });
   await expect(currentSection).toBeVisible();
   await expect(currentSection.locator('.home-card.file').filter({ hasText: saved.name })).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('New part uses the current project, and save can switch to another project', async ({ page }) => {
+  const errors = await openApp(page);
+  await expect(page.locator('.home')).toBeVisible();
+
+  const makeProject = async (name: string) => {
+    await page.locator('.home-new-project').click();
+    const dialog = page.getByRole('dialog', { name: 'New Project' });
+    await dialog.getByRole('textbox', { name: 'Project name' }).fill(name);
+    await dialog.getByRole('button', { name: 'Create' }).click();
+    await expect(page.getByRole('heading', { name })).toBeVisible();
+  };
+  await makeProject('Project A');
+  await makeProject('Project B');
+
+  // Make A current again through the home project picker.
+  const picker = page.getByRole('combobox', { name: 'Current project' });
+  const projectAId = await picker.evaluate((el) => [...(el as HTMLSelectElement).options].find((o) => o.textContent?.startsWith('Project A'))?.value ?? '');
+  await picker.selectOption(projectAId);
+  await expect(page.getByRole('heading', { name: 'Project A' })).toBeVisible();
+  await page.getByRole('button', { name: 'New part' }).first().click();
+  await expect(page.locator('.home')).toHaveCount(0);
+
+  await page.keyboard.press('Control+s');
+  const saveDialog = page.getByRole('dialog', { name: 'Save Part' });
+  const project = saveDialog.getByRole('combobox', { name: 'Project' });
+  await expect(project.locator('option:checked')).toHaveText('Project A');
+  await saveDialog.getByRole('textbox', { name: 'Part name' }).fill('Cross Project Part');
+  await project.selectOption({ label: 'Project B' });
+  await saveDialog.getByRole('button', { name: 'OK' }).click();
+  await page.waitForTimeout(500);
+
+  const assigned = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    const assignments = JSON.parse(localStorage.getItem('parametric:project-parts') || '{}') as Record<string, string>;
+    const projects = JSON.parse(localStorage.getItem('parametric:projects') || '[]') as { id: string; name: string }[];
+    const b = projects.find((p) => p.name === 'Project B');
+    return { location: a.location?.type ?? null, toB: b ? Object.values(assignments).includes(b.id) : false };
+  });
+  expect(assigned.location).toBe('local');
+  expect(assigned.toB).toBe(true);
   expect(errors).toEqual([]);
 });

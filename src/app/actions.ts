@@ -151,7 +151,7 @@ export function registerCommands(app: App, files: FileOps) {
       id: 'newAssembly', label: tr("New Assembly"), icon: 'part',
       description: tr("Start an assembly with multiple placed parts."),
       enabled: () => !app.inComponentEdit,
-      run: async () => { if (await files.confirmDiscard(tr("start a new assembly"))) app.newAssembly(); },
+      run: () => { void files.newAssembly(); },
     },
     { id: 'open', label: tr("Open..."), icon: 'open', shortcut: 'Ctrl+O', description: tr("Open a saved part."), enabled: () => !app.inComponentEdit, run: () => files.open() },
     { id: 'openDevice', label: tr("Open from Device..."), icon: 'upload', description: tr("Open a part file, or a STEP or SolidWorks file, from this device."), enabled: () => !app.inComponentEdit, run: () => files.openFromDevice() },

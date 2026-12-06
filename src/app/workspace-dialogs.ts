@@ -256,6 +256,42 @@ export interface SaveProjectChoice {
   projectId: string | null;
 }
 
+export interface SavePartChoice {
+  name: string;
+  projectId: string | null;
+}
+
+/** Save card: part name on the first row, the current project (changeable) on the second. */
+export async function savePartDialog(app: App, initialName: string, title = tr("Save Part")): Promise<SavePartChoice | undefined> {
+  const projects = localProjects();
+  let selected = activeProjectId();
+  const currentKey = app.location?.type === 'local' ? localPartKey(app.location) : '';
+  const assigned = currentKey ? projectForPart(currentKey) : null;
+  if (assigned) selected = assigned;
+  const name = h('input', { class: 'input', value: initialName, 'aria-label': tr("Part name"), placeholder: tr("Part name") }) as HTMLInputElement;
+  const project = h('select', { class: 'input', 'aria-label': tr("Project") }) as HTMLSelectElement;
+  project.append(h('option', { value: '' }, tr("Browser storage (no project)")));
+  for (const p of projects) {
+    const option = h('option', { value: p.id, title: p.path ?? tr("Browser project") }, p.name) as HTMLOptionElement;
+    project.append(option);
+  }
+  if (!selected || !projects.some((p) => p.id === selected)) selected = null;
+  project.value = selected ?? '';
+  const res = await showDialog({
+    title,
+    signal: app.documentSignal,
+    body: [
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Part name")), name),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Project")), project),
+      h('div', { class: 'hint' }, tr("Parts are stored locally. The current project is selected; choose another project to save there.")),
+    ],
+    buttons: [{ label: tr("Cancel"), value: 'cancel' }, { label: tr("OK"), primary: true, value: 'ok' }],
+    onAction: (value) => (value === 'ok' && !name.value.trim() ? false : undefined),
+  });
+  if (res !== 'ok') return undefined;
+  return { name: name.value.trim(), projectId: project.value || null };
+}
+
 /** Local project chooser shown when a part without a location is saved. */
 export async function chooseSaveProjectDialog(app: App): Promise<SaveProjectChoice | undefined> {
   let projects = localProjects();
@@ -379,9 +415,10 @@ export async function projectManagerDialog(app: App, files: FileOps, onPartOpene
         class: 'btn small', type: 'button', onclick: async () => {
           closeDialog?.(null);
           onPartOpened?.();
+          setActiveProject(project.id);
           await files.newPart();
         },
-      }, icon('new', 14), tr("New Part in Project")) : null,
+      }, icon('new', 14), tr("New part")) : null,
       project ? h('button', {
         class: 'btn small', type: 'button', onclick: async () => {
           const next = await promptDialog(tr("Rename Project"), tr("Project name"), project.name, (value) => value.trim() ? null : tr("Enter a project name."), app.documentSignal);

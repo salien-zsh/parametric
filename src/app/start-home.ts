@@ -87,9 +87,8 @@ export function buildStartHome(app: App, files: FileOps, onOpen: () => void): { 
   };
 
   const newAssembly = async () => {
-    if (!(await files.confirmDiscard(tr("start a new assembly")))) return;
-    onOpen();
-    app.newAssembly();
+    if (projectId) setActiveProject(projectId);
+    if (await files.newAssembly()) onOpen();
   };
 
   const chooseFolder = async (project: LocalProject) => {
@@ -242,8 +241,9 @@ export function buildStartHome(app: App, files: FileOps, onOpen: () => void): { 
     const isActive = activeProjectId() === project.id;
     const back = h('button', { class: 'home-back', type: 'button' }, icon('chevronLeft', 16), tr("My Projects"));
     back.addEventListener('click', () => void selectProject(null));
-    const newPartBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => void newPart() }, icon('new', 16), tr("New Part in Project"));
-    const emptyNewPart = h('button', { class: 'btn primary', type: 'button', onclick: () => void newPart() }, icon('new', 16), tr("New Part in Project"));
+    const newPartBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => void newPart() }, icon('new', 16), tr("New part"));
+    const emptyNewPart = h('button', { class: 'btn primary', type: 'button', onclick: () => void newPart() }, icon('new', 16), tr("New part"));
+    const newAssemblyBtn = h('button', { class: 'btn', type: 'button', onclick: () => void newAssembly() }, icon('part', 16), tr("New Assembly"));
     const folderBtn = h('button', { class: 'btn', type: 'button', onclick: () => void chooseFolder(project) }, icon('open', 16), project.path ? tr("Change Folder") : tr("Choose Project Folder"));
     const renameBtn = h('button', { class: 'btn', type: 'button', onclick: async () => {
       const next = await promptDialog(tr("Rename Project"), tr("Project name"), project.name, (v) => (v.trim() ? null : tr("Enter a project name.")), app.documentSignal);
@@ -263,7 +263,7 @@ export function buildStartHome(app: App, files: FileOps, onOpen: () => void): { 
     const crumb = h('div', { class: 'home-crumbs' }, back, h('span', {}, '/'), h('span', { class: 'home-crumb-current' }, project.name));
     const head = h('div', { class: 'home-head' },
       h('div', {}, h('h1', {}, project.name), h('p', { class: 'sub' }, project.path ?? tr("Browser project"), isActive ? ` · ${tr("Current project")}` : '')),
-      h('div', { class: 'home-actions' }, newPartBtn, folderBtn, renameBtn),
+      h('div', { class: 'home-actions' }, newPartBtn, newAssemblyBtn, folderBtn, renameBtn),
       h('div', { class: 'home-actions' }, h('label', { class: 'check' }, auto, h('span', {}, tr("Auto-save changes"))), ...(setCurrent ? [setCurrent] : []), del));
     const partSection = parts.length
       ? h('div', { class: 'home-cards' }, ...parts.map((entry) => fileCard(entry)))

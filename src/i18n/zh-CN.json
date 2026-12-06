@@ -1997,6 +1997,7 @@
   "Save to project": "保存到项目",
   "Parts are stored locally. Choose a project so this part appears in it.": "零件保存在本机；选择项目后该零件会归入此项目。",
   "Browser storage (no project)": "浏览器本地存储（不归入项目）",
+  "Parts are stored locally. The current project is selected; choose another project to save there.": "零件保存在本机。默认选中当前项目；也可以选择其他项目保存。",
   "Saved in this browser only": "仅保存在此浏览器",
   "Browser project": "浏览器项目",
   "All projects are stored on this device. Nothing is uploaded.": "所有项目均保存在本机，不会上传。",

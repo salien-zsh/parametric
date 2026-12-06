@@ -12,7 +12,7 @@ import {
 import { type PuterFSItem, cloudAvailable, env, isMissing, puter, signIn, storageError } from '../platform/puter';
 import { desktopAPI } from '../platform/desktop-api';
 import { activeProject, assignPartToProject, localProjects } from '../platform/workspace-library';
-import { chooseSaveProjectDialog } from './workspace-dialogs';
+import { chooseSaveProjectDialog, savePartDialog } from './workspace-dialogs';
 import { h } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { confirmDialog, dialogOpen, promptDialog, showDialog, toast } from '../ui/overlay';
@@ -279,6 +279,19 @@ export class FileOps {
     return true;
   }
 
+  async newAssembly(name?: string) {
+    if (!(await this.confirmDiscard(tr("start a new assembly")))) return false;
+    this.app.newAssembly(name);
+    const project = activeProject();
+    if (project?.path) {
+      const loc = await this.projectLocation(this.app.store.doc.name, project);
+      if (loc) this.app.location = loc;
+    }
+    await this.clearRecoveryCopies();
+    if (this.app.location) await this.save(true);
+    return true;
+  }
+
   private async projectLocation(name: string, chosen = activeProject()): Promise<Location | null> {
     const project = chosen;
     const bridge = desktopAPI()?.projects;
@@ -320,19 +333,22 @@ export class FileOps {
       if (this.queuedSave?.result === result) this.queuedSave = null;
       if (documentVersion !== this.documentVersion) return false;
       let loc = app.location;
+      let chosenProjectId: string | null | undefined;
       if (!loc && !silent && localProjects().length) {
-        // A brand-new part asks for its name before it is stored.
-        const entered = await promptDialog(tr("Save Part"), tr("Part name"), app.store.doc.name,
-          (v) => (v.trim() ? null : tr("Enter a name")), app.documentSignal);
-        if (entered == null || documentVersion !== this.documentVersion) return false;
-        const clean = safeName(entered);
+        // The save card names the part and shows its current project on the next row.
+        const entered = await savePartDialog(app, app.store.doc.name, tr("Save Part"));
+        if (!entered || documentVersion !== this.documentVersion) return false;
+        const clean = safeName(entered.name);
         if (clean !== app.store.doc.name) {
           app.store.change(tr("Rename part"), (doc) => { doc.name = clean; });
           documentVersion = this.documentVersion;
         }
+        chosenProjectId = entered.projectId;
       }
       if (!loc) {
-        const active = activeProject();
+        const active = chosenProjectId !== undefined
+          ? (chosenProjectId ? localProjects().find((p) => p.id === chosenProjectId) ?? null : null)
+          : activeProject();
         if (active?.path && desktopAPI()?.projects) {
           // Parts created in a project are written straight into its folder.
           loc = await this.projectLocation(app.store.doc.name, active) ?? await newLocalLocation();
@@ -340,14 +356,22 @@ export class FileOps {
         } else if (!localProjects().length) {
           // Without any local project there is nothing to choose yet.
           loc = await newLocalLocation();
+        } else if (chosenProjectId === null) {
+          // The save card asked for browser storage instead of a project.
+          loc = await newLocalLocation();
         } else {
           // Local projects: pick the project (or browser storage) the part belongs to.
-          const choice = await chooseSaveProjectDialog(app);
-          if (!choice) return false;
-          const project = choice.projectId ? localProjects().find((p) => p.id === choice.projectId) ?? null : null;
+          let choiceProjectId: string | null;
+          if (chosenProjectId !== undefined) choiceProjectId = chosenProjectId;
+          else {
+            const choice = await chooseSaveProjectDialog(app);
+            if (!choice) return false;
+            choiceProjectId = choice.projectId;
+          }
+          const project = choiceProjectId ? localProjects().find((p) => p.id === choiceProjectId) ?? null : null;
           if (project?.path) loc = await this.projectLocation(app.store.doc.name, project) ?? await newLocalLocation();
           else loc = await newLocalLocation();
-          if (loc.type === 'local' && choice.projectId) assignPartToProject(`local:${loc.id}`, choice.projectId);
+          if (loc.type === 'local' && choiceProjectId) assignPartToProject(`local:${loc.id}`, choiceProjectId);
         }
       }
       if (documentVersion !== this.documentVersion) return false;
@@ -391,8 +415,10 @@ export class FileOps {
     const app = this.app;
     if (app.inComponentEdit) app.finishComponentEdit(true);
     const documentVersion = this.documentVersion;
-    const name = await promptDialog(tr("Save As"), tr("Part name"), app.store.doc.name, (v) => (v.trim() ? null : tr("Enter a name")), app.documentSignal);
-    if (name == null || documentVersion !== this.documentVersion) return;
+    const card = await savePartDialog(app, app.store.doc.name, tr("Save As"));
+    if (!card || documentVersion !== this.documentVersion) return;
+    const chosenProjectId = card.projectId;
+    const name = card.name;
     return this.fileOperation(async () => {
       if (documentVersion !== this.documentVersion) return;
       // Finish the sketch before either save path captures the document, so
@@ -420,12 +446,10 @@ export class FileOps {
         if (!localProjects().length) {
           loc = await newLocalLocation();
         } else {
-          const choice = await chooseSaveProjectDialog(app);
-          if (!choice) return;
-          const project = choice.projectId ? localProjects().find((p) => p.id === choice.projectId) ?? null : null;
+          const project = chosenProjectId ? localProjects().find((p) => p.id === chosenProjectId) ?? null : null;
           if (project?.path) loc = await this.projectLocation(clean, project) ?? await newLocalLocation();
           else loc = await newLocalLocation();
-          if (loc.type === 'local' && choice.projectId) assignPartToProject(`local:${loc.id}`, choice.projectId);
+          if (loc.type === 'local' && chosenProjectId) assignPartToProject(`local:${loc.id}`, chosenProjectId);
         }
         if (documentVersion !== this.documentVersion) return;
         const revision = this.revision;
