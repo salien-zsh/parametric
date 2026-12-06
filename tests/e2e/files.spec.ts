@@ -1010,7 +1010,7 @@ for (const work of ['drawing notes', 'deleted features', 'part properties'] as c
   } else {
     await a.getByRole('button', { name: /New part/ }).click();
     if (work === 'drawing notes') {
-      await a.getByRole('tab', { name: 'Drawing' }).click();
+      await a.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
       await a.getByRole('textbox', { name: 'Notes', exact: true }).fill('Keep these manufacturing notes');
       await a.getByRole('textbox', { name: 'Notes', exact: true }).press('Tab');
     } else await a.evaluate(() => {

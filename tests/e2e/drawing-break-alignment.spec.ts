@@ -15,15 +15,15 @@ test('a projected view can break alignment and be reattached', async ({ page }) 
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await page.locator('.drawing-browser .browser-row').filter({ hasText: 'Model Views' }).click();
 
-  await page.locator('.model-views').getByRole('button', { name: 'Front', exact: true }).click();
+  await page.locator('.tp-panel').getByRole('button', { name: 'Front', exact: true }).click();
   const paper = (await page.locator('.paper').boundingBox())!;
   await page.mouse.click(paper.x + paper.width * 0.45, paper.y + paper.height * 0.55);
   await expect(page.locator('.paper g[data-view]')).toHaveCount(1, { timeout: 30_000 });
 
-  await page.locator('#left-panel').getByRole('button', { name: 'Projected View', exact: true }).click();
+  await page.locator('.tp-panel').getByRole('button', { name: 'Projected View', exact: true }).click();
   const base = await page.evaluate(() => {
     const d = (window as unknown as W).__parametric.store.doc.drawing!;
     return { id: d.views[0].id, x: d.views[0].x, y: d.views[0].y };

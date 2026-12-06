@@ -7,7 +7,7 @@ test('the auxiliary view uses the plane chosen in the panel', async ({ page }) =
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await clickDrawingNode(page, 'Model Views');
 
   const face = page.getByLabel('Auxiliary face');
@@ -15,7 +15,7 @@ test('the auxiliary view uses the plane chosen in the panel', async ({ page }) =
   const options = await face.locator('option').evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value));
   const chosen = options[options.length - 1];
   await face.selectOption(chosen);
-  await page.locator('#left-panel').getByRole('button', { name: 'Auxiliary View', exact: true }).click();
+  await page.locator('.tp-panel').getByRole('button', { name: 'Auxiliary View', exact: true }).click();
 
   const paper = (await page.locator('.paper').boundingBox())!;
   await page.mouse.click(paper.x + paper.width * 0.72, paper.y + paper.height * 0.36);
@@ -34,11 +34,11 @@ test('section and detail inherit the base view the user selected', async ({ page
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await clickDrawingNode(page, 'Model Views');
 
   const paper = (await page.locator('.paper').boundingBox())!;
-  await page.locator('.model-views').getByRole('button', { name: 'Front', exact: true }).click();
+  await page.locator('.tp-panel').getByRole('button', { name: 'Front', exact: true }).click();
   await page.mouse.click(paper.x + paper.width * 0.42, paper.y + paper.height * 0.55);
   await expect(page.locator('.paper g[data-view]')).toHaveCount(1, { timeout: 30_000 });
 

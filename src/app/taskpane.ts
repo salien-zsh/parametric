@@ -40,12 +40,16 @@ export class TaskPane {
     app.taskPaneOpen = () => this.current;
     app.showDrawingTaskPane = (_panel, force) => this.showDrawing(force);
     app.hideDrawingTaskPane = () => this.hideDrawing();
+    app.suspendDrawingTaskPane = () => this.suspendDrawing();
+    app.resumeDrawingTaskPane = () => this.showDrawing(true);
     onPartsChanged(() => this.refreshFiles());
   }
 
   /** Opens the right-side properties palette while a drawing is active. */
   private showDrawing(force = false) {
     this.drawingTab.hidden = false;
+    // A live drawing command owns the floating palette; the docked pane would be a duplicate.
+    if (this.app.drawingPanel?.ws.commandFocus()) return;
     if (this.current === 'drawing') {
       this.renderDrawingBody();
       return;
@@ -66,6 +70,15 @@ export class TaskPane {
     this.app.viewport.resize();
     if (this.previousPane) this.open(this.previousPane, false);
     this.previousPane = null;
+  }
+
+  /** Hides the docked drawing pane without switching to another pane; a floating command card takes its place. */
+  private suspendDrawing() {
+    if (this.current !== 'drawing') return;
+    this.current = null;
+    this.app.shell.tpPanel.hidden = true;
+    this.sync();
+    this.app.viewport.resize();
   }
 
   private renderDrawingBody() {

@@ -1304,6 +1304,8 @@ export interface DrawingText {
   text: string;
   /** Letter height in sheet millimetres; missing follows the sheet style. */
   height?: number;
+  /** Draw the note in a bold face. */
+  bold?: boolean;
   /** Rotation in degrees, positive counter-clockwise on the printed sheet. */
   angle?: number;
   /** Leader text: the model point the leader points at, in a view's coordinates. */

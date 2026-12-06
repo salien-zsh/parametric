@@ -15,7 +15,7 @@ test('Draw the Fusion Drawing panel names and view commands', async ({ page }) =
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await expect(page.getByRole('tab', { name: 'Draw', exact: true })).toBeVisible();
   for (const name of ['Create', 'Modify', 'Geometry', 'Dimensions', 'Text', 'Symbols', 'Insert', 'Tables', 'Export']) {
     await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
@@ -33,7 +33,7 @@ test('Create Sketch draws paper-space line work and ends with Esc', async ({ pag
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
 
   await page.getByRole('button', { name: 'Create Sketch', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as W).__parametric.drawing.sketchTool)).toBe('line');

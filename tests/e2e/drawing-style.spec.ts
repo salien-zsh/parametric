@@ -7,7 +7,7 @@ test('the sheet standard style drives arrow, text, gap, width and font', async (
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   await clickDrawingNode(page, 'Sheet Format');
 

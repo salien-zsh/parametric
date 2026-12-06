@@ -715,6 +715,21 @@ a.icon-btn { text-decoration: none; }
 .drawing-create-float .sec-body, .drawing-sheet-float .sec-body, .drawing-transform-float .sec-body { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 7px; }
 .drawing-create-float .sec-body .row, .drawing-sheet-float .sec-body .row, .drawing-transform-float .sec-body .row { margin-top: 2px; }
 .drawing-create-float .sec-body .hint, .drawing-sheet-float .sec-body .hint, .drawing-transform-float .sec-body .hint { color: var(--text-3); font-size: var(--fs-sm); line-height: 1.4; }
+/* The live drawing command owns a floating palette on the right, as Fusion does. */
+.drawing-command-float {
+  position: absolute; top: 14px; right: 16px; z-index: 31; width: 292px; max-width: calc(100% - 32px);
+  max-height: calc(100% - 28px); pointer-events: auto; display: flex; flex-direction: column;
+  background: var(--panel); border: 1px solid var(--border-strong); border-radius: 8px;
+  box-shadow: 0 18px 44px var(--shadow, rgba(0, 0, 0, 0.42)); overflow: hidden;
+}
+.drawing-command-float[hidden] { display: none; }
+.drawing-command-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 10px; border-bottom: 1px solid var(--border); font-weight: 600; background: var(--panel-2, var(--panel)); }
+.drawing-command-head .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawing-command-body { overflow: auto; padding: 2px 12px 12px; display: flex; flex-direction: column; }
+.drawing-command-body .pm-section { border: 0; }
+.drawing-command-body .pm-section.headless > .sec-head { display: none; }
+.drawing-command-body .sec-body { padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.drawing-command-body .hint { color: var(--text-3); font-size: var(--fs-sm); line-height: 1.4; }
 .drawing-ws:focus-visible { outline: 1px solid color-mix(in srgb, var(--focus) 45%, transparent); outline-offset: -1px; }
 /* Fusion's orientation strip in the Create View panel. */
 .orient-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
@@ -868,6 +883,17 @@ a.icon-btn { text-decoration: none; }
   display: flex; flex-direction: column; overflow: hidden;
 }
 .dialog.wide { width: min(760px, 100%); }
+.create-drawing-dialog { width: min(540px, 100%); }
+.panel-layer .pm .field-group { font-size: var(--fs-sm); font-weight: 600; color: var(--text-1); padding: 8px 0 2px; border-top: 1px solid var(--border); }
+.panel-layer .pm .field-group:first-child { border-top: 0; padding-top: 0; }
+.panel-layer .pm .pm-sub { display: flex; flex-direction: column; gap: 8px; padding: 6px 0 0 10px; border-left: 2px solid var(--border); }
+.panel-layer .pm .pm-sub[hidden] { display: none; }
+.create-drawing-dialog .create-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
+.create-drawing-dialog .create-row .input { min-width: 0; }
+.create-drawing-dialog .drawing-create-head { display: grid; grid-template-columns: 120px auto auto; align-items: center; gap: 8px; }
+.create-drawing-dialog .drawing-create-head .btn { justify-self: start; }
+.create-drawing-dialog .create-row select.input, .create-drawing-dialog .create-row input.input { width: 100%; }
+.create-drawing-dialog .create-row .field-label { margin: 0; }
 .dialog-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 10px 16px; border-bottom: 1px solid var(--border); }
 .dialog-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; flex: 1; }
 .dialog-body { padding: 14px 16px; overflow: auto; display: flex; flex-direction: column; gap: 12px; user-select: text; -webkit-user-select: text; overflow-wrap: break-word; }

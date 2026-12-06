@@ -5,7 +5,7 @@ test('makes a drawing with standard views and exports a PDF', async ({ page }) =
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   const paper = page.getByRole('img', { name: 'Drawing sheet' });
   await expect(paper).toBeVisible();
   // A new drawing starts blank, with the model browser ready to add views.
@@ -46,7 +46,7 @@ test('two fingers zoom the sheet, ending a view drag as one undo step', async ({
   await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   type Ws = { zoom: number; frames: { x0: number; y0: number; x1: number; y1: number }[]; pan: { x: number; y: number }; el: HTMLElement };
   type AppT = { drawing: Ws; store: { undoDepth: number; change(l: string, fn: (d: { variables: unknown[] }) => void): void } };
@@ -76,7 +76,7 @@ test('the title block fields keep keyboard focus and follow undo', async ({ page
   await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   await clickDrawingNode(page, 'Title Block');
   await page.getByRole('textbox', { name: 'Title' }).fill('Bracket, left');
@@ -125,7 +125,7 @@ test('the whole sheet shows when a drawing opens and when its size changes', asy
     app.loadDocument(doc, null);
   });
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await expect(page.locator('.paper svg path').first()).toBeAttached({ timeout: 30_000 });
   const inside = () => page.evaluate(() => {
     const ws = document.querySelector('.drawing-ws')!.getBoundingClientRect();
@@ -141,7 +141,7 @@ test('a view can be selected, moved and deleted from the keyboard', async ({ pag
   await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   type A = { store: { doc: { drawing: { views: { id: string; kind: string; x: number }[] } } } };
   const front = () => page.evaluate(() => (window as unknown as { __parametric: A }).__parametric.store.doc.drawing.views.find((v) => v.kind === 'front'));
@@ -182,7 +182,7 @@ test.describe('in a time zone behind UTC', () => {
     await openApp(page);
     await page.getByRole('button', { name: /Mounting Bracket/ }).click();
     await waitForFeature(page, 'Fillet1');
-    await page.getByRole('tab', { name: 'Drawing' }).click();
+    await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
     await createStandardViews(page);
     // 05:00 UTC on 1 March is still 28 February in UTC-11.
     await page.evaluate(() => {
@@ -201,7 +201,7 @@ test.describe('in a time zone behind UTC', () => {
 for (const format of ['svg', 'pdf'] as const) test(`a ${format.toUpperCase()} exported immediately after an edit uses the rebuilt model`, async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   // View extents are off by default; switch them on so this export test can
   // read the rebuilt depth from the sheet instead of from the model.
@@ -229,7 +229,7 @@ for (const format of ['svg', 'pdf'] as const) test(`a ${format.toUpperCase()} ex
 test('leaving the drawing cancels an export still waiting for projection', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   let downloads = 0;
   page.on('download', () => downloads++);
@@ -259,7 +259,7 @@ test('leaving the drawing cancels an export still waiting for projection', async
 test('a drawing opened before the part had a solid stays blank until asked', async ({ page }) => {
   await openApp(page);
   await page.getByRole('button', { name: /New part/ }).click();
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await expect(page.locator('.drawing-empty')).toBeVisible();
   await page.getByRole('tab', { name: 'Model' }).click();
   // The solid is built while the drawing is not open.
@@ -270,7 +270,7 @@ test('a drawing opened before the part had a solid stays blank until asked', asy
     app.store.change('Paste', (d) => { d.features = ex.features; d.nextId = ex.nextId; });
   }, '/src/app/examples.ts');
   await page.waitForFunction(() => (window as unknown as { __parametric: { bbox: unknown } }).__parametric.bbox);
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await expect(page.locator('.paper g[data-view]')).toHaveCount(0);
   await createStandardViews(page);
 });
@@ -278,7 +278,7 @@ test('a drawing opened before the part had a solid stays blank until asked', asy
 test('removing the solid clears its old drawing projections', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   await page.evaluate(async () => {
     const app = (window as unknown as { __parametric: import('../../src/app/app').App }).__parametric;
@@ -300,7 +300,7 @@ test('Undo during a drawing-view drag ignores late pointer events', async ({ pag
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   const s = await page.evaluate(() => {
     const a = (window as unknown as { __parametric: import('../../src/app/app').App }).__parametric;
@@ -332,7 +332,7 @@ for (const kind of ['view', 'pan'] as const) for (const ending of ['lostpointerc
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   const start = await page.evaluate(() => {
     const a = (window as unknown as { __parametric: import('../../src/app/app').App }).__parametric;
@@ -377,7 +377,7 @@ test('drawing pinch stops when a touch loses capture and a fresh pinch still wor
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   const center = await page.evaluate(() => {
     const el = (window as unknown as { __parametric: import('../../src/app/app').App }).__parametric.drawing.el;
@@ -423,7 +423,7 @@ test('adds a section view, hatches the cut and labels it', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   await page.evaluate(() => {
     type AppT = { drawing: { addView(kind: string): void } };
@@ -457,7 +457,7 @@ test('centre marks follow the holes and can be switched off', async ({ page }) =
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   const count = () => page.evaluate(() => document.querySelector('.paper svg')!.querySelectorAll('line').length);
   const before = await count();
@@ -480,7 +480,7 @@ test('exports the sheet as DXF', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export DXF', exact: true }).click();
@@ -545,7 +545,7 @@ test('a detail view magnifies a window of another view', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   await page.evaluate(() => {
     type AppT = { drawing: { addView(kind: string): void } };
@@ -571,7 +571,7 @@ test('adds an auxiliary view taken from a planar face', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   await page.evaluate(() => {
     type AppT = { drawing: { addView(kind: string): void } };
@@ -587,7 +587,7 @@ test('Center Marks toggles centre marks on every view at once', async ({ page })
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   const count = () => page.evaluate(() => document.querySelector('.paper svg')!.querySelectorAll('line').length);
   const before = await count();

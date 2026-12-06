@@ -15,7 +15,7 @@ import { download, safeName } from '../platform/files';
 import { h } from '../ui/dom';
 import { icon } from '../ui/icons';
 import { openMenu, type MenuItem } from '../ui/menu';
-import { toast } from '../ui/overlay';
+import { toast, showDialog } from '../ui/overlay';
 import type { App } from './app';
 import { PropertyPanel, checkbox, numberField, section, selectField } from './pm';
 import { tr } from '../i18n';
@@ -254,6 +254,10 @@ export class DrawingWorkspace {
   /** Manual dimension tool: picks projected geometry, then places the dimension. */
   private dimTool = false;
   private dimMode: DimensionMode = 'aligned';
+  /** Dimension command palette defaults, applied to dimensions placed next. */
+  dimPrefix = '';
+  dimTolUpper: number | null = null;
+  dimTolLower: number | null = null;
   private dimSeries: 'chain' | 'baseline' | null = null;
   private seriesFirst: { view: string; p: [number, number] } | null = null;
   private seriesPrev: { view: string; p: [number, number] } | null = null;
@@ -271,6 +275,15 @@ export class DrawingWorkspace {
   private ordinateRow = 0;
   /** A view command waiting for the user to click where it should sit. */
   private pendingView: DrawingViewKind | null = null;
+  /** Create View palette: add centre marks to the placed view. */
+  placementCenters = false;
+  /** Text palette: height in sheet millimetres for the next note. */
+  textHeightDefault: number | null = null;
+  textBoldDefault = false;
+  /** Surface roughness palette defaults for the next symbol. */
+  roughSymbol: DrawingRoughnessSymbol = 'material';
+  roughParameter: 'Ra' | 'Rz' = 'Ra';
+  roughValue = 3.2;
   /** Break View command: pick the view, then the band start and end. */
   private breakCreate: { step: 'source' | 'start' | 'end'; source?: string; orientation?: 'horizontal' | 'vertical'; start?: number } | null = null;
   /** Create Sketch: active paper-space tool and the sketch it draws into. */
@@ -393,6 +406,9 @@ export class DrawingWorkspace {
   private createFloat!: HTMLElement;
   /** Fusion Add Sheet card: format and orientation before the tab is added. */
   private sheetFloat!: HTMLElement;
+  /** The live command's floating palette, right of the sheet, as Fusion shows it. */
+  private commandFloat!: HTMLElement;
+  private commandFloatOpen = false;
   private createKey = '';
   /** Fusion's Modify commands keep a floating dialog open until OK or Cancel. */
   private transformFloat: HTMLDivElement;
@@ -415,9 +431,10 @@ export class DrawingWorkspace {
     this.createFloat = h('div', { class: 'drawing-create-float', hidden: true, role: 'dialog', 'aria-label': tr("Drawing View") });
     this.transformFloat = h('div', { class: 'drawing-transform-float', hidden: true, role: 'dialog', 'aria-label': tr("Move or Rotate") });
     this.sheetFloat = h('div', { class: 'drawing-sheet-float', hidden: true, role: 'dialog', 'aria-label': tr("Add Sheet") });
+    this.commandFloat = h('div', { class: 'drawing-command-float', hidden: true, role: 'dialog', 'aria-label': tr("Drawing command") });
     this.host = h('div', { class: 'sheet-host' }, this.paper, this.selBox, ...this.clHandles, this.hintLayer);
     this.sheetbar = h('div', { class: 'drawing-sheetbar', role: 'tablist', 'aria-label': tr("Sheets") });
-    this.el = h('div', { class: 'drawing-ws', hidden: true, tabindex: '0', 'aria-label': tr("Drawing. Drag views to move them, use the wheel to zoom. Arrow keys move the selected view and Delete removes it.") }, this.host, this.createFloat, this.transformFloat, this.sheetFloat,
+    this.el = h('div', { class: 'drawing-ws', hidden: true, tabindex: '0', 'aria-label': tr("Drawing. Drag views to move them, use the wheel to zoom. Arrow keys move the selected view and Delete removes it.") }, this.host, this.createFloat, this.transformFloat, this.sheetFloat, this.commandFloat,
       h('div', { class: 'drawing-empty', hidden: true }, tr("There is no solid to draw yet. Build the part in the Model tab first.")), this.sheetbar);
     this.createFloat.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.createFloat.addEventListener('wheel', (event) => event.stopPropagation());
@@ -425,6 +442,8 @@ export class DrawingWorkspace {
     this.sheetFloat.addEventListener('wheel', (event) => event.stopPropagation());
     this.transformFloat.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.transformFloat.addEventListener('wheel', (event) => event.stopPropagation());
+    this.commandFloat.addEventListener('pointerdown', (event) => event.stopPropagation());
+    this.commandFloat.addEventListener('wheel', (event) => event.stopPropagation());
     this.sheetbar.addEventListener('pointerdown', (event) => event.stopPropagation());
     this.sheetbar.addEventListener('wheel', (event) => event.stopPropagation());
     app.shell.viewport.append(this.el);
@@ -471,23 +490,151 @@ export class DrawingWorkspace {
     this.panelKey = '';
     this.active = false;
     this.el.hidden = true;
+    if (this.commandFloatOpen) {
+      this.commandFloatOpen = false;
+      this.commandFloat.hidden = true;
+      this.commandFloat.replaceChildren();
+      this.app.resumeDrawingTaskPane();
+    }
   }
 
-  /** Creates an empty sheet; views are added one by one from the model browser. */
-  create() {
+  /** Creates a sheet from the Create Drawing dialog, or a default A3 sheet. */
+  create(opts?: { sheet?: SheetSize; landscape?: boolean; customSheet?: { w: number; h: number }; frame?: 'gb' | 'none'; count?: number; standardViews?: boolean }) {
     const b = this.app.bbox;
-    const size: SheetSize = this.app.store.doc.units === 'IPS' ? 'Letter' : 'A3';
-    const frame = this.app.store.doc.units === 'IPS' ? 'none' as const : 'gb' as const;
+    const size: SheetSize = opts?.sheet ?? (this.app.store.doc.units === 'IPS' ? 'Letter' : 'A3');
+    const landscape = opts?.landscape ?? true;
+    const customSheet = opts?.customSheet;
+    const frame = opts?.frame ?? (this.app.store.doc.units === 'IPS' ? 'none' as const : 'gb' as const);
+    const count = Math.max(1, Math.min(10, opts?.count ?? 1));
     // A blank sheet still gets the scale a standard layout would have chosen,
     // so views added later start at a sensible size.
-    const layout = b ? standardLayout(sheetDims({ sheet: size, landscape: true }), b.min, b.max) : { scale: 1, views: [] };
-    this.layoutPending = false;
+    const dims = sheetDims({ sheet: size, landscape, customSheet });
+    const layout = b ? standardLayout(dims, b.min, b.max) : { scale: 1, views: [] };
+    this.layoutPending = !!opts?.standardViews;
     this.app.store.change(tr("Create drawing"), (d) => {
-      d.drawing = {
-        sheet: size, landscape: true, scale: layout.scale, frame, company: '',
+      const base = {
+        sheet: size, landscape, ...(customSheet ? { customSheet } : {}), scale: layout.scale, frame, company: '',
         views: [], title: '', drawnBy: '', notes: '',
       };
+      d.drawing = base;
+      d.drawing.sheets = count > 1
+        ? Array.from({ length: count - 1 }, () => ({ ...base, views: [], dimensions: [], centerlines: [], callouts: [], roughness: [], datums: [], featureFrames: [], texts: [], revisions: [], welds: [], sketches: [], images: [] }))
+        : undefined;
     });
+  }
+
+  /** First entry into the drawing workspace: ask for the sheet before showing it. */
+  async promptCreate(): Promise<boolean> {
+    if (this.doc) return true;
+    const choice = await this.createDialog();
+    if (!choice) return false;
+    this.create(choice);
+    return true;
+  }
+
+  private async createDialog() {
+    const units = this.app.store.doc.units === 'IPS' ? tr("in") : tr("mm");
+    let type: 'auto' | 'manual' = 'auto';
+    let standard: 'ISO' | 'GB' = 'ISO';
+    let sheet: SheetSize | 'Custom' = this.app.store.doc.units === 'IPS' ? 'Letter' : 'A3';
+    let landscape = true;
+    let count = 1;
+    const sizeOf = (s: SheetSize | 'Custom') => s === 'Custom' ? null : SHEETS[s];
+    const initial = sizeOf(sheet) ?? [297, 420];
+    let w = landscape ? initial[1] : initial[0];
+    let hgt = landscape ? initial[0] : initial[1];
+
+    const auto = h('button', { class: 'btn small primary', type: 'button' }, tr("Automatic"));
+    const manual = h('button', { class: 'btn small', type: 'button' }, tr("Manual"));
+    const contentHint = h('span', { class: 'hint' }, tr("A new drawing with standard views"));
+    const setType = (v: 'auto' | 'manual') => {
+      type = v;
+      auto.classList.toggle('primary', v === 'auto');
+      manual.classList.toggle('primary', v === 'manual');
+      contentHint.textContent = v === 'auto' ? tr("A new drawing with standard views") : tr("A new drawing with a blank sheet");
+    };
+    auto.addEventListener('click', () => setType('auto'));
+    manual.addEventListener('click', () => setType('manual'));
+
+    const sheetSelect = h('select', { class: 'input', 'aria-label': tr("Sheet size") }) as HTMLSelectElement;
+    for (const key of Object.keys(SHEETS) as SheetSize[]) sheetSelect.append(h('option', { value: key }, `${key} (${SHEETS[key][0]} × ${SHEETS[key][1]} mm)`));
+    sheetSelect.append(h('option', { value: 'Custom' }, tr("Custom size")));
+    sheetSelect.value = sheet;
+    const width = h('input', { class: 'input', type: 'number', min: '50', max: '2000', step: '1', value: String(w), 'aria-label': tr("Sheet width") }) as HTMLInputElement;
+    const height = h('input', { class: 'input', type: 'number', min: '50', max: '2000', step: '1', value: String(hgt), 'aria-label': tr("Sheet height") }) as HTMLInputElement;
+    const landscapeBtn = h('button', { class: 'btn small primary', type: 'button' }, icon('drawingBaseView', 14), tr("Landscape"));
+    const portraitBtn = h('button', { class: 'btn small', type: 'button' }, icon('drawingBaseView', 14), tr("Portrait"));
+    const setLandscape = (v: boolean) => {
+      landscape = v;
+      landscapeBtn.classList.toggle('primary', v);
+      portraitBtn.classList.toggle('primary', !v);
+      if (sheet !== 'Custom') {
+        const dims = SHEETS[sheet];
+        w = v ? dims[1] : dims[0];
+        hgt = v ? dims[0] : dims[1];
+        width.value = String(w);
+        height.value = String(hgt);
+      }
+    };
+    landscapeBtn.addEventListener('click', () => setLandscape(true));
+    portraitBtn.addEventListener('click', () => setLandscape(false));
+    sheetSelect.addEventListener('change', () => {
+      sheet = sheetSelect.value as SheetSize | 'Custom';
+      if (sheet !== 'Custom') {
+        const dims = SHEETS[sheet];
+        w = landscape ? dims[1] : dims[0];
+        hgt = landscape ? dims[0] : dims[1];
+        width.value = String(w);
+        height.value = String(hgt);
+      }
+    });
+    const standardSelect = h('select', { class: 'input', 'aria-label': tr("Standard") },
+      h('option', { value: 'ISO' }, tr("ISO")), h('option', { value: 'GB' }, tr("GB"))) as HTMLSelectElement;
+    standardSelect.addEventListener('change', () => { standard = standardSelect.value as 'ISO' | 'GB'; });
+    const countInput = h('input', { class: 'input', type: 'number', min: '1', max: '10', step: '1', value: '1', 'aria-label': tr("Sheet count") }) as HTMLInputElement;
+    const row = (label: string, ...control: HTMLElement[]) => h('div', { class: 'row create-row' }, h('span', { class: 'field-label' }, label), ...control);
+    const body = [
+      h('div', { class: 'drawing-create-head' }, h('span', { class: 'field-label' }, tr("Drawing type")), auto, manual),
+      row(tr("Content"), contentHint),
+      row(tr("Design file"), h('span', { class: 'input' }, this.app.store.doc.name)),
+      row(tr("Standard"), standardSelect),
+      row(tr("Units"), h('span', { class: 'input' }, units)),
+      row(tr("Sheet size"), sheetSelect),
+      row(tr("Width"), width, h('span', { class: 'field-label' }, 'mm')),
+      row(tr("Height"), height, h('span', { class: 'field-label' }, 'mm')),
+      row(tr("Orientation"), landscapeBtn, portraitBtn),
+      row(tr("Sheet count"), countInput),
+    ];
+    const result = await showDialog({
+      title: tr("Create Drawing"),
+      className: 'create-drawing-dialog',
+      body,
+      buttons: [{ label: tr("Cancel"), value: 'cancel' }, { label: tr("OK"), primary: true, value: 'ok' }],
+      onAction: (value) => {
+        if (value !== 'ok') return true;
+        w = Math.max(50, Math.min(2000, Number(width.value) || 0));
+        hgt = Math.max(50, Math.min(2000, Number(height.value) || 0));
+        count = Math.max(1, Math.min(10, Number(countInput.value) || 1));
+        return w >= 50 && hgt >= 50;
+      },
+      onReady: (_close) => { setType(type); setLandscape(landscape); sheetSelect.focus(); },
+    });
+    if (result !== 'ok') return null;
+    const chosenSheet = sheet as SheetSize | 'Custom';
+    const chosenStandard = standard as 'ISO' | 'GB';
+    const chosenType = type as 'auto' | 'manual';
+    const custom = chosenSheet === 'Custom'
+      || (sizeOf(chosenSheet) && (Math.round(w) !== (landscape ? SHEETS[chosenSheet as SheetSize][1] : SHEETS[chosenSheet as SheetSize][0]) || Math.round(hgt) !== (landscape ? SHEETS[chosenSheet as SheetSize][0] : SHEETS[chosenSheet as SheetSize][1])))
+      ? { w: Math.round(w), h: Math.round(hgt) }
+      : undefined;
+    return {
+      sheet: chosenSheet === 'Custom' ? 'A3' as SheetSize : chosenSheet,
+      landscape,
+      customSheet: custom,
+      frame: chosenStandard === 'GB' ? 'gb' as const : 'none' as const,
+      count,
+      standardViews: chosenType === 'auto',
+    };
   }
 
   /** Re-lays out the standard views (keeps sheet settings). */
@@ -636,6 +783,7 @@ export class DrawingWorkspace {
     this.app.setStatus(leader
       ? tr("Leader Text: click a point on the projected geometry, then where the text should sit.")
       : tr("Text: click where the note should sit."));
+    this.syncPanel();
   }
 
   private finishText() {
@@ -645,6 +793,7 @@ export class DrawingWorkspace {
     this.hoverAt = null;
     this.el.style.cursor = '';
     this.drawHints();
+    this.syncPanel();
   }
 
   /** Other commands end the note, weld and revision-cloud tools so only one is live. */
@@ -668,6 +817,9 @@ export class DrawingWorkspace {
     this.centerTool = null;
     this.curveTool = false;
     this.curveFirst = null;
+    this.roughnessTool = false;
+    this.textTool = null;
+    this.textLeader = null;
     this.pendingView = null;
     this.projectedParent = null;
     this.breakCreate = null;
@@ -702,6 +854,8 @@ export class DrawingWorkspace {
       x: Math.round(x * 1000) / 1000,
       y: Math.round(y * 1000) / 1000,
       text: tr("Text"),
+      ...(this.textHeightDefault ? { height: this.textHeightDefault } : {}),
+      ...(this.textBoldDefault ? { bold: true } : {}),
       ...(this.textLeader ? { leader: this.textLeader } : {}),
     };
     this.update((doc) => { doc.texts = [...(doc.texts ?? []), note]; }, tr("Add text"));
@@ -1021,11 +1175,43 @@ export class DrawingWorkspace {
   }
 
   /** Rebuilds the PropertyManager if what it shows changed (not when a view only moved). */
+  /** Fusion's command palette: one small floating card for the live command only. */
+  private syncCommandFloat() {
+    const panel = this.app.drawingPanel;
+    const command = this.commandFocus();
+    if (!command || !panel || !this.doc) {
+      if (this.commandFloatOpen) {
+        this.commandFloatOpen = false;
+        this.commandFloat.hidden = true;
+        this.commandFloat.replaceChildren();
+        this.app.resumeDrawingTaskPane();
+      }
+      return;
+    }
+    const close = h('button', { class: 'icon-btn', type: 'button', 'aria-label': tr("Close") }, icon('close', 14));
+    close.addEventListener('click', () => this.cancelCommand());
+    const iconName = command === 'dimension' ? 'smartDimension'
+      : command === 'centerline' ? 'centerline'
+        : command === 'text' ? 'text'
+          : command === 'roughness' ? 'drawingSurfaceFinish'
+            : command === 'view' ? 'drawingBaseView' : 'drawingRadius';
+    this.commandFloat.replaceChildren(
+      h('div', { class: 'drawing-command-head' }, icon(iconName, 14), h('span', { class: 'grow' }, panel.propertiesTitle()), close),
+      h('div', { class: 'drawing-command-body' }, ...panel.renderProperties()),
+    );
+    this.commandFloat.hidden = false;
+    if (!this.commandFloatOpen) this.commandFloatOpen = true;
+    // Idempotent: a command that started while another pane was open still gets
+    // the docked drawing pane out of the way once it comes back.
+    this.app.suspendDrawingTaskPane();
+  }
+
   private syncPanel() {
     const d = this.doc;
     this.syncCreateFloat();
     this.syncTransformFloat();
-    const key = d ? JSON.stringify([this.browserFocus, this.dimTool, this.dimMode, this.centerTool, this.curveTool, this.selected, this.selectedDimension, this.selectedStandardDim, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedCenterline, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, this.pendingView, this.projectedParent, this.placementScale, this.placementStyle, this.detailCreate?.step, this.sectionCreate?.step, this.breakCreate?.step, this.breakCreate?.source, d.sheet, d.landscape, d.customSheet, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.displayStyle, v.label, v.showLabel, v.showWindow, v.visible, v.dims, v.dimFormats, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons, v.rotation, v.breakouts])]) : '';
+    this.syncCommandFloat();
+    const key = d ? JSON.stringify([this.browserFocus, this.dimTool, this.dimMode, this.centerTool, this.curveTool, this.textTool, this.roughnessTool, this.placementCenters, this.selected, this.selectedDimension, this.selectedStandardDim, this.selectedRoughness, this.selectedDatum, this.selectedFrame, this.selectedCenterline, this.selectedText, this.selectedRevision, this.selectedWeld, this.activeSheet, this.sheetCount, this.app.store.doc.name, this.pendingView, this.projectedParent, this.placementScale, this.placementStyle, this.detailCreate?.step, this.sectionCreate?.step, this.breakCreate?.step, this.breakCreate?.source, d.sheet, d.landscape, d.customSheet, d.scale, d.projectionAngle, d.frame, d.company, d.title, d.drawnBy, d.checkedBy, d.processedBy, d.standardizedBy, d.approvedBy, d.stage, d.weight, d.changeRows, d.style, d.notes, d.number, d.revision, d.autoPlaceViews, d.autoPlaceDimensions, d.alignViews, d.showBom, d.showTitleBlock, d.showRevisionTable, d.dimensions, d.centerlines, d.callouts, d.roughness, d.datums, d.featureFrames, d.texts, d.revisions, d.welds, d.views.map((v) => [v.id, v.kind, v.parent, v.projection, v.breakAlignment, v.breaks, v.hidden, v.displayStyle, v.label, v.showLabel, v.showWindow, v.visible, v.dims, v.dimFormats, v.scale, v.section, v.detail, v.auxiliary, v.centers, v.holes, v.balloons, v.rotation, v.breakouts])]) : '';
     if (key === this.panelKey) return;
     this.panelKey = key;
     if (this.panelChanging) return;
@@ -2440,11 +2626,13 @@ export class DrawingWorkspace {
   }
 
   /** The live command's own palette: only these controls belong on the right. */
-  commandFocus(): 'dimension' | 'centerline' | 'curve' | 'view' | null {
+  commandFocus(): 'dimension' | 'centerline' | 'curve' | 'view' | 'text' | 'roughness' | null {
     if (this.dimTool) return 'dimension';
     if (this.centerTool) return 'centerline';
     if (this.curveTool) return 'curve';
     if (this.pendingView) return 'view';
+    if (this.textTool) return 'text';
+    if (this.roughnessTool) return 'roughness';
     return null;
   }
 
@@ -2458,6 +2646,10 @@ export class DrawingWorkspace {
 
   currentViewKind(): string | null {
     return this.pendingView;
+  }
+
+  activeTextMode(): 'text' | 'leader' | null {
+    return this.textTool;
   }
 
   currentPlacementScale(): number {
@@ -2814,6 +3006,20 @@ export class DrawingWorkspace {
     this.app.setStatus(tr("Ordinate dimension added. Click another feature point, or press Esc."));
   }
 
+  /** Palette settings carried into every dimension placed by the command. */
+  private dimDefaults(): Pick<DrawingDimension, 'prefix' | 'tolerance'> {
+    const scale = UNIT_SYSTEMS[this.app.store.doc.units].scale;
+    const out: Pick<DrawingDimension, 'prefix' | 'tolerance'> = {};
+    if (this.dimPrefix) out.prefix = this.dimPrefix;
+    if (this.dimTolUpper != null || this.dimTolLower != null) {
+      out.tolerance = {
+        ...(this.dimTolUpper != null ? { upper: this.dimTolUpper * scale } : {}),
+        ...(this.dimTolLower != null ? { lower: this.dimTolLower * scale } : {}),
+      };
+    }
+    return out;
+  }
+
   /** Adds an ordinate dimension without the usual third placement click. */
   private addOrdinate(view: string, datum: [number, number], target: [number, number], axis: 'x' | 'y', offset: number) {
     const existing = this.doc?.dimensions ?? [];
@@ -2823,7 +3029,7 @@ export class DrawingWorkspace {
     this.browserFocus = 'symbols';
     this.update((doc) => {
       const dim: DrawingDimension = {
-        id: `dim${n}`, view, a: datum, b: target, offset, kind: 'ordinate', ordinateAxis: axis,
+        ...this.dimDefaults(), id: `dim${n}`, view, a: datum, b: target, offset, kind: 'ordinate', ordinateAxis: axis,
       };
       doc.dimensions = [...(doc.dimensions ?? []), dim];
     }, tr("Add ordinate dimension"));
@@ -2912,7 +3118,7 @@ export class DrawingWorkspace {
     this.browserFocus = 'symbols';
     this.update((doc) => {
       const dim: DrawingDimension = {
-        id: `dim${n}`, view: pending.view, a, b, offset: radius, kind: 'angular', lines: pending.lines, sector,
+        ...this.dimDefaults(), id: `dim${n}`, view: pending.view, a, b, offset: radius, kind: 'angular', lines: pending.lines, sector,
       };
       doc.dimensions = [...(doc.dimensions ?? []), dim];
     }, tr("Add angular dimension"));
@@ -2929,7 +3135,7 @@ export class DrawingWorkspace {
     const kind = this.dimMode;
     this.browserFocus = 'symbols';
     this.update((doc) => {
-      const dim: DrawingDimension = { id: `dim${n}`, view, a, b, offset, kind };
+      const dim: DrawingDimension = { ...this.dimDefaults(), id: `dim${n}`, view, a, b, offset, kind };
       if (anchors) dim.anchors = anchors;
       if (circle) dim.circle = circle;
       doc.dimensions = [...(doc.dimensions ?? []), dim];
@@ -3220,7 +3426,7 @@ export class DrawingWorkspace {
       this.update((doc) => {
         doc.roughness = [...(doc.roughness ?? []), {
           id: `rough${n}`, view: pending.view, p: pending.p, end, offset,
-          symbol: 'material', parameter: 'Ra', value: 3.2,
+          symbol: this.roughSymbol, parameter: this.roughParameter, value: this.roughValue,
         }];
       }, tr("Add surface roughness"));
       this.app.setStatus(tr("Surface roughness added. Edit its value in the panel."));
@@ -3295,6 +3501,7 @@ export class DrawingWorkspace {
     this.hoverHit = null;
     this.drawHints();
     this.el.focus({ preventScroll: true });
+    this.syncPanel();
   }
 
   private get roughnessActive() {
@@ -5212,7 +5419,7 @@ export class DrawingWorkspace {
       doc.views.push({
         id, kind: cand.kind, x: cand.x, y: cand.y,
         parent: parent.id, projection: cand.projection,
-        hidden, displayStyle, dims: false, centers: false,
+        hidden, displayStyle, dims: false, centers: this.placementCenters,
         ...(scale !== d.scale ? { scale } : {}),
       });
     }, tr("Add projected view"));
@@ -6118,12 +6325,14 @@ export class DrawingPanel extends PropertyPanel {
   icon = 'file';
   confirm = false;
   showClose = false;
+  readonly ws: DrawingWorkspace;
 
   private get focus() { return this.ws.browserFocus; }
   private set focus(value: string) { this.ws.browserFocus = value; }
 
-  constructor(private app: App, private ws: DrawingWorkspace) {
+  constructor(private app: App, ws: DrawingWorkspace) {
     super();
+    this.ws = ws;
     this.closeLabel = tr("Back to Model");
     this.onCloseClick = () => app.closeDrawing();
   }
@@ -6153,6 +6362,8 @@ export class DrawingPanel extends PropertyPanel {
     if (command === 'centerline') return ws.currentCenterMode() === 'mark' ? tr("Centre Mark") : tr("Centreline");
     if (command === 'curve') return tr("Curve Min Max");
     if (command === 'view') return tr("Create View");
+    if (command === 'text') return ws.activeTextMode() === 'leader' ? tr("Leader Text") : tr("Text");
+    if (command === 'roughness') return tr("Surface roughness");
     if (ws.selectedText || ws.selectedRevision || ws.selectedWeld || ws.selectedStandardDim || ws.selectedDimension || ws.selectedRoughness || ws.selectedDatum || ws.selectedFrame) return tr("Annotation Properties");
     if (this.focus.startsWith('view:')) return tr("View Properties");
     if (this.focus === 'title') return tr("Title Block Properties");
@@ -6302,6 +6513,8 @@ export class DrawingPanel extends PropertyPanel {
     if (command === 'centerline') return [this.centerCommandSection()];
     if (command === 'curve') return [this.curveCommandSection()];
     if (command === 'view') return [this.viewCommandSection()];
+    if (command === 'text') return [this.textCommandSection()];
+    if (command === 'roughness') return [this.roughnessCommandSection()];
     // A picked annotation opens only its own editor, as Fusion does, even when
     // the browser is still sitting on the Symbols folder that launched it.
     if (ws.selectedText) return [this.textsSection(d)];
@@ -6334,14 +6547,75 @@ export class DrawingPanel extends PropertyPanel {
   /** The Dimension command's own palette, not the whole sheet browser. */
   private dimensionCommandSection() {
     const ws = this.ws;
+    const app = this.app;
     const labels: Record<DimensionMode, string> = {
       aligned: tr("Linear"), horizontal: tr("Horizontal"), vertical: tr("Vertical"),
       diameter: tr("Diameter"), radius: tr("Radius"), angular: tr("Angular"),
       ordinate: tr("Ordinate"), jogged: tr("Jogged radial"), arclength: tr("Arc length"),
     };
     const mode = ws.currentDimensionMode();
+    const group = (label: string) => h('div', { class: 'field-group' }, label);
+    const prefixChip = (label: string, value: string, title: string) => {
+      const b = h('button', { class: `btn small${ws.dimPrefix === value ? ' primary' : ''}`, type: 'button', title }, label);
+      b.addEventListener('click', () => {
+        ws.dimPrefix = ws.dimPrefix === value ? '' : value;
+        ws.refreshPanel();
+      });
+      return b;
+    };
+    const unit = UNIT_SYSTEMS[app.store.doc.units];
+    const tolOn = ws.dimTolUpper != null || ws.dimTolLower != null;
+    const tolBody = h('div', { class: 'pm-sub', hidden: !tolOn },
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Upper deviation")),
+        (() => {
+          const i = h('input', { class: 'input', type: 'number', step: '0.001', value: ws.dimTolUpper == null ? '' : String(ws.dimTolUpper), 'aria-label': tr("Upper deviation") }) as HTMLInputElement;
+          i.addEventListener('change', () => { ws.dimTolUpper = i.value.trim() === '' ? null : Number(i.value); ws.refreshPanel(); });
+          return i;
+        })()),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Lower deviation")),
+        (() => {
+          const i = h('input', { class: 'input', type: 'number', step: '0.001', value: ws.dimTolLower == null ? '' : String(ws.dimTolLower), 'aria-label': tr("Lower deviation") }) as HTMLInputElement;
+          i.addEventListener('change', () => { ws.dimTolLower = i.value.trim() === '' ? null : Number(i.value); ws.refreshPanel(); });
+          return i;
+        })()));
+    const tolToggle = checkbox(tr("Tolerance"), tolOn, (v) => {
+      ws.dimTolUpper = v ? (ws.dimTolUpper ?? 0.02) : null;
+      ws.dimTolLower = v ? (ws.dimTolLower ?? -0.02) : null;
+      tolBody.hidden = !v;
+      ws.refreshPanel();
+    });
+    const lastDim = (this.ws.doc?.dimensions ?? []).at(-1);
+    const editLast = h('button', { class: 'btn small', type: 'button', 'aria-label': tr("Edit dimension") }, icon('settings', 14), tr("Edit the last dimension"));
+    editLast.addEventListener('click', () => {
+      if (!lastDim) return;
+      ws.selectDimension(lastDim.id);
+      ws.cancelCommand();
+    });
     return section(tr("Dimension"), [
+      group(tr("Text")),
+      h('div', { class: 'row', style: { gap: '4px' } },
+        prefixChip('XX', '', tr("Measured value")),
+        prefixChip('Ø', 'Ø', tr("Diameter symbol")),
+        prefixChip('R', 'R', tr("Radius symbol")),
+        prefixChip('±', '±', tr("Plus-minus"))),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Insert symbol")),
+        h('div', { class: 'row', style: { gap: '4px' } },
+          h('button', { class: 'btn small', type: 'button', onclick: () => { ws.dimPrefix = 'Ø'; ws.refreshPanel(); } }, 'Ø'),
+          h('button', { class: 'btn small', type: 'button', onclick: () => { ws.dimPrefix = 'SR'; ws.refreshPanel(); } }, tr("SR")),
+          h('button', { class: 'btn small', type: 'button', onclick: () => { ws.dimPrefix = '□'; ws.refreshPanel(); } }, '□'))),
+      group(tr("Properties")),
       h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Type")), h('div', { class: 'input' }, labels[mode])),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Design")), h('div', { class: 'input' }, app.store.doc.name)),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Source")), h('div', { class: 'input' }, app.store.doc.name)),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Property")), h('div', { class: 'input' }, tr("Part number"))),
+      group(tr("Main units")),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Units")), h('div', { class: 'input' }, unit.length)),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Linear precision")), h('div', { class: 'input' }, String(app.store.doc.decimals))),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Tolerance precision")), h('div', { class: 'input' }, String(Math.max(app.store.doc.decimals, 3))),
+      ),
+      h('div', { class: 'row' }, tolToggle),
+      tolBody,
+      ...(lastDim ? [h('div', { class: 'row' }, editLast)] : []),
       h('div', { class: 'hint' }, tr("Click the geometry, then place the dimension. Esc ends the command.")),
       h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, this.commandDone()),
     ], { icon: 'smartDimension' });
@@ -6381,13 +6655,85 @@ export class DrawingPanel extends PropertyPanel {
     const kind = ws.currentViewKind() ?? 'front';
     const style = ws.currentPlacementStyle();
     const styleLabel = style === 'shadedEdges' ? tr("Shaded with edges") : style === 'shaded' ? tr("Shaded") : style === 'hidden' ? tr("Hidden lines") : style === 'hiddenRemoved' ? tr("Hidden lines removed") : tr("Visible lines");
+    const group = (label: string) => h('div', { class: 'field-group' }, label);
+    const centers = checkbox(tr("Centre marks"), ws.placementCenters, (v) => { ws.placementCenters = v; ws.refreshPanel(); });
     return section(tr("Create View"), [
+      group(tr("Reference")),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Design file")), h('div', { class: 'input' }, this.app.store.doc.name)),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Instance")), h('div', { class: 'input' }, tr("New"))),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Representation")), h('div', { class: 'input' }, tr("Model"))),
+      group(tr("Appearance")),
       h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Orientation")), h('div', { class: 'input' }, VIEW_LABELS[kind as keyof typeof VIEW_LABELS] ?? kind)),
-      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Scale")), h('div', { class: 'input' }, scaleLabel(ws.currentPlacementScale()))),
       h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Display style")), h('div', { class: 'input' }, styleLabel)),
-      h('div', { class: 'hint' }, tr("Click on the sheet to place the view. Use the Create View dialog for scale and style.")),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Scale")), h('div', { class: 'input' }, scaleLabel(ws.currentPlacementScale()))),
+      group(tr("Visibility")),
+      h('div', { class: 'row' }, centers),
+      h('div', { class: 'hint' }, tr("Click on the sheet to place the view. Use the Create View dialog for orientation, scale and style.")),
       h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, this.commandDone()),
     ], { icon: 'drawingBaseView' });
+  }
+
+  /** The Text command's palette: typeface and height for the note being placed. */
+  private textCommandSection() {
+    const ws = this.ws;
+    const d = ws.doc!;
+    const style = resolveDrawingStyle(d.style);
+    const height = ws.textHeightDefault ?? style.textHeight;
+    const hgt = h('input', { class: 'input', type: 'number', min: '1', max: '20', step: '0.5', value: String(height), 'aria-label': tr("Height") }) as HTMLInputElement;
+    hgt.addEventListener('change', () => {
+      const v = Number(hgt.value);
+      if (!Number.isFinite(v)) return;
+      ws.textHeightDefault = Math.max(1, Math.min(20, v));
+      ws.refreshPanel();
+    });
+    const bold = h('button', { class: `btn small${ws.textBoldDefault ? ' primary' : ''}`, type: 'button', title: tr("Bold") }, h('b', {}, 'B'));
+    bold.addEventListener('click', () => { ws.textBoldDefault = !ws.textBoldDefault; ws.refreshPanel(); });
+    return section(tr("Text"), [
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Font")), h('div', { class: 'input' }, style.font === 'gb' ? tr("GB long imitation Song") : 'Arial')),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Height")), hgt),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Style")), h('div', { class: 'row' }, bold)),
+      h('div', { class: 'hint' }, ws.activeTextMode() === 'leader'
+        ? tr("Pick a point on the geometry, then click where the leader text should sit. Esc ends the command.")
+        : tr("Click where the note belongs. Esc ends the command.")),
+      h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, this.commandDone()),
+    ], { icon: 'text' });
+  }
+
+  /** The Surface Roughness command's palette, mirroring the ISO 21920 symbol editor. */
+  private roughnessCommandSection() {
+    const ws = this.ws;
+    const group = (label: string) => h('div', { class: 'field-group' }, label);
+    const symbol = h('select', { class: 'input', 'aria-label': tr("Surface symbol") }) as HTMLSelectElement;
+    for (const [key, label] of [['basic', tr("Basic symbol")], ['material', tr("Removal required")], ['prohibited', tr("Removal prohibited")]] as [DrawingRoughnessSymbol, string][]) {
+      symbol.append(h('option', { value: key }, label));
+    }
+    symbol.value = ws.roughSymbol;
+    symbol.addEventListener('change', () => { ws.roughSymbol = symbol.value as DrawingRoughnessSymbol; });
+    const param = h('select', { class: 'input', 'aria-label': tr("Roughness parameter") }) as HTMLSelectElement;
+    for (const p of ['Ra', 'Rz'] as const) param.append(h('option', { value: p }, p));
+    param.value = ws.roughParameter;
+    param.addEventListener('change', () => { ws.roughParameter = param.value as 'Ra' | 'Rz'; });
+    const value = h('input', { class: 'input', type: 'number', step: '0.1', min: '0.001', value: String(ws.roughValue), 'aria-label': tr("Roughness value") }) as HTMLInputElement;
+    value.addEventListener('change', () => {
+      const v = Number(value.value);
+      if (Number.isFinite(v) && v > 0) ws.roughValue = v;
+    });
+    const last = (ws.doc?.roughness ?? []).at(-1);
+    const editLast = h('button', { class: 'btn small', type: 'button', 'aria-label': tr("Edit surface roughness") }, icon('settings', 14), tr("Edit the placed symbol"));
+    editLast.addEventListener('click', () => {
+      if (!last) return;
+      ws.selectRoughness(last.id);
+      ws.cancelCommand();
+    });
+    return section(tr("Surface roughness"), [
+      group(tr("Symbol")),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Symbol type")), symbol),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Parameter")), param),
+      h('div', { class: 'pm-field' }, h('span', { class: 'field-label' }, tr("Value")), value),
+      h('div', { class: 'hint' }, tr("Click a projected edge to place the symbol. Esc ends the command.")),
+      ...(last ? [h('div', { class: 'row' }, editLast)] : []),
+      h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, this.commandDone()),
+    ], { icon: 'drawingSurfaceFinish' });
   }
 
   private commandDone() {

@@ -537,6 +537,9 @@ export class App {
   /** Shows the selected drawing object's properties on the right, as Fusion does. */
   showDrawingTaskPane: (panel: DrawingPanel, force?: boolean) => void = () => {};
   hideDrawingTaskPane: () => void = () => {};
+  /** The command palette floats over the sheet, so the docked properties pane steps aside. */
+  suspendDrawingTaskPane: () => void = () => {};
+  resumeDrawingTaskPane: () => void = () => {};
   /** Picking a drawing object brings its properties to the right palette. */
   showDrawingProperties(focus?: string) {
     if (this.drawingPanel) {
@@ -1716,6 +1719,12 @@ export class App {
     return !!this.drawing?.active;
   }
 
+  /** Drawing tab: a new drawing first asks for its sheet, then opens. */
+  openDrawingWithPrompt() {
+    if (this.store.doc.drawing) { this.openDrawing(); return; }
+    void this.drawing.promptCreate().then((created) => { if (created) this.openDrawing(); });
+  }
+
   /** Switches to the drawing sheet of this part (creating it if needed). */
   openDrawing() {
     this.exitModes();
@@ -1771,7 +1780,7 @@ export class App {
   private buildSheetTabs() {
     const mk = (label: string, drawing: boolean) => {
       const b = h('button', { role: 'tab', type: 'button', 'aria-selected': String(!drawing) }, label);
-      b.addEventListener('click', () => (drawing ? this.openDrawing() : this.closeDrawing()));
+      b.addEventListener('click', () => (drawing ? this.openDrawingWithPrompt() : this.closeDrawing()));
       return b;
     };
     this.sheetTabs = h('div', { class: 'sheet-tabs', role: 'tablist', 'aria-label': tr("Model or drawing") }, mk(tr("Model"), false), mk(tr("Drawing"), true));

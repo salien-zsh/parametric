@@ -58,7 +58,7 @@ async function frontEdge(page: import('@playwright/test').Page) {
 test('hovering shows endpoint and edge snaps, and the dimension line follows the pointer', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   const edge = await frontEdge(page);
 
@@ -117,7 +117,7 @@ test('hovering shows endpoint and edge snaps, and the dimension line follows the
 test('clicking an edge dimensions the whole edge without a second point', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   const edge = await frontEdge(page);
   const along: [number, number] = edge.probe;

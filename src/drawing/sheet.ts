@@ -731,7 +731,7 @@ function textNote(items: Item[], note: DrawingText, at: [number, number] | null,
       t: 'text', s: line,
       x: note.x + i * lineH * Math.sin(rad),
       y: note.y + i * lineH * Math.cos(rad),
-      size, rotate: note.angle ? -note.angle : undefined,
+      size, rotate: note.angle ? -note.angle : undefined, bold: note.bold,
     });
   }
 }

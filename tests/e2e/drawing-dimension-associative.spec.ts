@@ -110,7 +110,7 @@ async function adjacentFrontEdges(page: import('@playwright/test').Page) {
 test('a placed dimension follows a later model edit', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   const edge = await longestEdge(page, 'right', true);
 
@@ -142,7 +142,7 @@ test('a placed dimension follows a later model edit', async ({ page }) => {
 test('the angle tool measures two edges and places its arc under the pointer', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   const edges = await adjacentFrontEdges(page);
 

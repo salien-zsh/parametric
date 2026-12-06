@@ -15,7 +15,7 @@ test('a section can be cut along an arbitrary angled line', async ({ page }) => 
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await page.locator('.drawing-browser .browser-row').filter({ hasText: 'Model Views' }).click();
 
   await page.locator('.model-views').getByRole('button', { name: 'Front', exact: true }).click();

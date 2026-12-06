@@ -7,7 +7,7 @@ test('a drawing opens blank and views are added one by one from the model browse
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
   await waitForFeature(page, 'Fillet1');
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   // Fusion's drawing workspace has one contextual ribbon tab, and the left
   // pane is just the browser: properties live on the right.
   await expect(page.getByRole('tab', { name: 'Draw', exact: true })).toBeVisible();

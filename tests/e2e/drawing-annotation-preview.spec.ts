@@ -66,7 +66,7 @@ async function picks(page: import('@playwright/test').Page) {
 test('symbol tools share edge, vertex and circle snapping with a live leader preview', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /Mounting Bracket/ }).click();
-  await page.getByRole('tab', { name: 'Drawing' }).click();
+  await page.evaluate(() => (window as unknown as { __parametric: any }).__parametric.openDrawing());
   await createStandardViews(page);
   const p = await picks(page);
 
