@@ -57,6 +57,23 @@ test('the resource center narrows categories and standards by standard system', 
   expect(errors).toEqual([]);
 });
 
+test('the size list can be hidden and shown on demand', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  const table = dialog.locator('.library-size-table');
+  await expect(table).toBeVisible();
+  await dialog.getByRole('button', { name: 'Hide size list' }).click();
+  await expect(table).toBeHidden();
+  await expect(dialog.getByRole('button', { name: 'Show size list' })).toBeVisible();
+  await expect(dialog.locator('.library-selected')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Show size list' }).click();
+  await expect(table).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('the resource center switches to a profile family and inserts it', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /New part/ }).click();

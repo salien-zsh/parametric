@@ -658,7 +658,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
     });
   const STATE_KEY = 'parametric:library-state';
-  const savedState = (() => { try { return JSON.parse(localStorage.getItem(STATE_KEY) || '{}') as { category?: string; familyId?: string; standard?: string; system?: string }; } catch { return {}; } })();
+  const savedState = (() => { try { return JSON.parse(localStorage.getItem(STATE_KEY) || '{}') as { category?: string; familyId?: string; standard?: string; system?: string; sizesCollapsed?: boolean }; } catch { return {}; } })();
   let category = typeof savedState.category === 'string' ? savedState.category : '';
   let publishedCategory = '';
   let familyId = LIBRARY_FAMILIES[0].id;
@@ -683,6 +683,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   };
   let recentOnly = false;
   let standardPage = 0;
+  let sizesCollapsed = savedState.sizesCollapsed === true;
   let mateKind = '';
   let filterFamilyId = '';
   const columnFilters = new Map<string, string>();
@@ -1094,7 +1095,7 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     if (!families.some((f) => f.id === familyId) && families.length) familyId = families[0].id;
     familySelect.value = familyId;
     const family = findFamily(familyId) ?? families[0];
-    if (family) { try { localStorage.setItem(STATE_KEY, JSON.stringify({ system: systemFilter, category, familyId: family.id })); } catch { /* storage unavailable */ } }
+    if (family) { try { localStorage.setItem(STATE_KEY, JSON.stringify({ system: systemFilter, category, familyId: family.id, sizesCollapsed })); } catch { /* storage unavailable */ } }
     if (family && filterFamilyId !== family.id) {
       filterFamilyId = family.id;
       columnFilters.clear();
@@ -1158,6 +1159,13 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       void showFamilyPreview(family, previewHost, true, 0, selectedRow);
     });
     infoHost.append(previewButton);
+    const sizeListToggle = h('button', {
+      class: 'btn small', type: 'button',
+      'aria-label': sizesCollapsed ? tr('Show size list') : tr('Hide size list'),
+      'aria-expanded': String(!sizesCollapsed),
+    }, icon(sizesCollapsed ? 'eye' : 'eyeOff', 14), tr(sizesCollapsed ? 'Show size list' : 'Hide size list'));
+    sizeListToggle.addEventListener('click', () => { sizesCollapsed = !sizesCollapsed; draw(); });
+    infoHost.append(sizeListToggle);
     headerHost.append(previewHost);
     if (selectedRow) void showFamilyPreview(family, previewHost, false, 350, selectedRow);
     if (family.id.startsWith('user-')) {
@@ -1368,8 +1376,10 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
     const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
     if (standardPage >= pages) standardPage = pages - 1;
     const pageRows = rows.slice(standardPage * PAGE_SIZE, (standardPage + 1) * PAGE_SIZE);
+    const tableHost = h('div', { class: 'pm-table-scroll' }, table);
+    tableHost.hidden = sizesCollapsed;
     if (!rows.length) {
-      standardHost.append(h('div', { class: 'pm-table-scroll' }, table));
+      standardHost.append(tableHost);
       standardHost.append(h('p', {}, tr('No sizes match the current filter.')));
       updateActionBar(family, undefined);
       focusRowKey = '';
@@ -1431,14 +1441,18 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
       body.append(rowEl);
     }
     table.append(body);
-    standardHost.append(h('div', { class: 'pm-table-scroll' }, table));
-    standardHost.append(h('p', { class: 'field-label' }, tr('Double-click or press Enter to insert. Use ↑/↓ to move between sizes. Numeric filters accept 150-200, >=18 or =8.')));
+    standardHost.append(tableHost);
+    const tableHint = h('p', { class: 'field-label' }, tr('Double-click or press Enter to insert. Use ↑/↓ to move between sizes. Numeric filters accept 150-200, >=18 or =8.'));
+    tableHint.hidden = sizesCollapsed;
+    standardHost.append(tableHint);
     if (rows.length > PAGE_SIZE) {
       const prev = h('button', { class: 'btn small', type: 'button', 'aria-label': tr('Previous page'), disabled: standardPage === 0 ? '' : null }, tr('Previous'));
       const next = h('button', { class: 'btn small', type: 'button', 'aria-label': tr('Next page'), disabled: standardPage >= pages - 1 ? '' : null }, tr('Next'));
       prev.addEventListener('click', () => { if (standardPage > 0) { standardPage -= 1; draw(); } });
       next.addEventListener('click', () => { if (standardPage < pages - 1) { standardPage += 1; draw(); } });
-      standardHost.append(h('div', { class: 'row' }, prev, h('span', { class: 'field-label' }, tr('Page {0} of {1}', [String(standardPage + 1), String(pages)])), next));
+      const pager = h('div', { class: 'row' }, prev, h('span', { class: 'field-label' }, tr('Page {0} of {1}', [String(standardPage + 1), String(pages)])), next);
+      pager.hidden = sizesCollapsed;
+      standardHost.append(pager);
     }
     updateActionBar(family, selectedRow);
     restoreFilterFocus();
