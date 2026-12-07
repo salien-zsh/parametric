@@ -1049,8 +1049,31 @@ const nutSizes: [number, number, number][] = [
 const washerSizes: [number, number, number, number][] = [
   [3, 3.2, 7, 0.5], [4, 4.3, 9, 0.8], [5, 5.3, 10, 1], [6, 6.4, 12, 1.6], [8, 8.4, 16, 1.6], [10, 10.5, 20, 2], [12, 13, 24, 2.5],
 ];
+/** GB/T 5782 / 5783 hex bolts, extended to M24. */
+const gbBoltSizes: [number, number, number, number[]][] = [
+  [3, 5.5, 2, [10, 12, 16]], [4, 7, 2.8, [12, 16, 20]], [5, 8, 3.5, [16, 20, 25]],
+  [6, 10, 4, [16, 20, 25, 30]], [8, 13, 5.3, [20, 25, 30, 40]], [10, 16, 6.4, [25, 30, 40, 50]],
+  [12, 18, 7.5, [30, 40, 50, 60]], [16, 24, 10, [40, 50, 60, 80]], [20, 30, 12.5, [50, 60, 80, 100]],
+  [24, 36, 15, [60, 80, 100, 120]],
+];
+/** GB/T 6170 hex nuts, extended to M24. */
+const gbNutSizes: [number, number, number][] = [
+  [3, 5.5, 2.4], [4, 7, 3.2], [5, 8, 4], [6, 10, 5], [8, 13, 6.5], [10, 16, 8], [12, 18, 10],
+  [16, 24, 13], [20, 30, 16], [24, 36, 19],
+];
+/** GB/T 97.1 plain washers, extended to M24. */
+const gbWasherSizes: [number, number, number, number][] = [
+  [3, 3.2, 7, 0.5], [4, 4.3, 9, 0.8], [5, 5.3, 10, 1], [6, 6.4, 12, 1.6], [8, 8.4, 16, 1.6],
+  [10, 10.5, 20, 2], [12, 13, 24, 2.5], [16, 17, 30, 3], [20, 21, 37, 3], [24, 25, 44, 4],
+];
+
 const pinSizes: [number, number[]][] = [
   [3, [8, 10, 12, 16]], [4, [10, 12, 16, 20]], [5, [12, 16, 20, 25]], [6, [16, 20, 25, 30]], [8, [20, 25, 30, 40]], [10, [25, 30, 40, 50]],
+];
+/** GB/T 119.1 dowel pins, extended to Ø20. */
+const gbPinSizes: [number, number[]][] = [
+  [3, [8, 10, 12, 16]], [4, [10, 12, 16, 20]], [5, [12, 16, 20, 25]], [6, [16, 20, 25, 30]],
+  [8, [20, 25, 30, 40]], [10, [25, 30, 40, 50]], [12, [30, 40, 50]], [16, [40, 50, 60]], [20, [50, 60, 80]],
 ];
 const oringSizes: [number, number][] = [
   [10, 2], [12, 2], [16, 2], [20, 2.5], [25, 3], [30, 3], [40, 3.5], [50, 3.5],
@@ -1061,6 +1084,25 @@ const angleSizes: [number, number][] = [
 const channelSizes: [number, number, number, number][] = [
   [50, 30, 4, 5], [65, 42, 5, 5.5], [80, 45, 5, 6], [100, 50, 6, 7], [120, 55, 7, 8],
 ];
+/** GB/T 706-2016 equal-leg angles, [leg width, leg thickness]. */
+const gbAngleSizes: [number, number][] = [
+  [30, 4], [40, 4], [50, 5], [63, 6], [75, 8], [80, 8], [100, 8], [120, 10],
+];
+/** GB/T 706-2016 channels, [height, leg width, web thickness, flange thickness]. */
+const gbChannelSizes: [number, number, number, number][] = [
+  [50, 37, 4.5, 7.0], [80, 43, 5.0, 8.0], [100, 48, 5.3, 8.5], [126, 53, 5.5, 9.0],
+  [140, 58, 6.0, 9.5], [160, 63, 6.5, 10.0], [200, 73, 7.0, 11.0],
+];
+/** GB/T 706-2016 I-beams, [height, leg width, web thickness, flange thickness]. */
+const gbIBeamSizes: [number, number, number, number][] = [
+  [100, 68, 4.5, 7.6], [120, 74, 5.0, 8.4], [140, 80, 5.5, 9.1],
+  [160, 88, 6.0, 9.9], [180, 94, 6.5, 10.7], [200, 100, 7.0, 11.4],
+];
+/** GB/T 8163-2018 seamless pipe, [outside diameter, wall thickness]. */
+const gbPipeSizes: [number, number][] = [
+  [25, 3], [32, 3.5], [38, 4], [45, 4], [57, 4], [76, 4], [89, 4.5],
+  [108, 4.5], [133, 4.5], [159, 5], [219, 6], [273, 6.5], [325, 8],
+];
 const rhsSizes: [number, number, number][] = [
   [40, 40, 3], [50, 50, 3], [60, 40, 3], [80, 40, 4], [100, 50, 5],
 ];
@@ -1070,6 +1112,11 @@ const tubeSizes: [number, number][] = [
 const socketSizes: [number, number, number, number[]][] = [
   [3, 5.5, 3, [8, 10, 12]], [4, 7, 4, [10, 12, 16]], [5, 8.5, 5, [12, 16, 20]], [6, 10, 6, [16, 20, 25]],
   [8, 13, 8, [20, 25, 30]], [10, 16, 10, [25, 30, 40]], [12, 18, 12, [30, 40, 50]],
+];
+/** GB/T 70.1 socket head cap screws, extended to M24. */
+const gbSocketSizes: [number, number, number, number[]][] = [
+  ...socketSizes,
+  [16, 24, 16, [40, 50, 60]], [20, 30, 20, [50, 60, 80]], [24, 36, 24, [60, 80, 100]],
 ];
 const keySizes: [number, number, number][] = [
   [3, 3, 20], [4, 4, 25], [5, 5, 32], [6, 6, 40], [8, 7, 50], [10, 8, 63], [12, 8, 70],
@@ -1531,36 +1578,36 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
   },
   {
     id: 'gb-5782', category: tr("Fasteners"), standard: 'GB/T 5782', name: tr("Hex Bolt (GB)"),
-    description: tr("Chinese standard hexagon head bolt, M3–M12."),
+    description: tr("Chinese standard hexagon head bolt, M3–M24."),
     params: [
       { key: 'd', label: tr("Nominal diameter"), kind: 'length' },
       { key: 'L', label: tr("Length"), kind: 'length' },
       { key: 's', label: tr("Width across flats"), kind: 'length' },
       { key: 'k', label: tr("Head height"), kind: 'length' },
     ],
-    rows: boltSizes.flatMap(([d, s, k, lengths]) => lengths.map((L) => ({ designation: `M${d} × ${L}`, params: { d, L, s, k } }))),
+    rows: gbBoltSizes.flatMap(([d, s, k, lengths]) => lengths.map((L) => ({ designation: `M${d} × ${L}`, params: { d, L, s, k } }))),
     make: makeHexBolt,
   },
   {
     id: 'gb-6170', category: tr("Fasteners"), standard: 'GB/T 6170', name: tr("Hex Nut (GB)"),
-    description: tr("Chinese standard hexagon nut, M3–M12."),
+    description: tr("Chinese standard hexagon nut, M3–M24."),
     params: [
       { key: 'd', label: tr("Nominal diameter"), kind: 'length' },
       { key: 's', label: tr("Width across flats"), kind: 'length' },
       { key: 'm', label: tr("Nut height"), kind: 'length' },
     ],
-    rows: nutSizes.map(([d, s, m]) => ({ designation: `M${d}`, params: { d, s, m } })),
+    rows: gbNutSizes.map(([d, s, m]) => ({ designation: `M${d}`, params: { d, s, m } })),
     make: makeHexNut,
   },
   {
     id: 'gb-97-1', category: tr("Fasteners"), standard: 'GB/T 97.1', name: tr("Plain Washer (GB)"),
-    description: tr("Chinese standard flat washer, M3–M12."),
+    description: tr("Chinese standard flat washer, M3–M24."),
     params: [
       { key: 'd1', label: tr("Inner diameter"), kind: 'length' },
       { key: 'd2', label: tr("Outer diameter"), kind: 'length' },
       { key: 't', label: tr("Thickness"), kind: 'length' },
     ],
-    rows: washerSizes.map(([nominal, d1, d2, t]) => ({ designation: `M${nominal}`, params: { d1, d2, t } })),
+    rows: gbWasherSizes.map(([nominal, d1, d2, t]) => ({ designation: `M${nominal}`, params: { d1, d2, t } })),
     make: makePlainWasher,
   },
   {
@@ -2131,26 +2178,26 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
   },
   {
     id: 'gb-70-1', category: tr('Fasteners'), standard: 'GB/T 70.1', name: tr('Socket Head Cap Screw (GB)'),
-    description: tr('Hexagon socket head cap screw (GB), M3-M12.'),
+    description: tr('Hexagon socket head cap screw (GB), M3-M24.'),
     params: [
       { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
       { key: 'L', label: tr('Length'), kind: 'length' },
       { key: 'dk', label: tr('Head diameter'), kind: 'length' },
       { key: 'k', label: tr('Head height'), kind: 'length' },
     ],
-    rows: socketSizes.flatMap(([d, dk, k, lengths]) => lengths.map((L) => ({ designation: 'M' + d + ' × ' + L, params: { d, L, dk, k } }))),
+    rows: gbSocketSizes.flatMap(([d, dk, k, lengths]) => lengths.map((L) => ({ designation: 'M' + d + ' × ' + L, params: { d, L, dk, k } }))),
     make: makeSocketScrew,
   },
   {
     id: 'gb-5783', category: tr('Fasteners'), standard: 'GB/T 5783', name: tr('Hex Bolt (GB 5783)'),
-    description: tr('Full-thread hexagon head bolt (GB), M3-M12.'),
+    description: tr('Full-thread hexagon head bolt (GB), M3-M24.'),
     params: [
       { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
       { key: 'L', label: tr('Length'), kind: 'length' },
       { key: 's', label: tr('Width across flats'), kind: 'length' },
       { key: 'k', label: tr('Head height'), kind: 'length' },
     ],
-    rows: boltSizes.flatMap(([d, s, k, lengths]) => lengths.map((L) => ({ designation: 'M' + d + ' × ' + L, params: { d, L, s, k } }))),
+    rows: gbBoltSizes.flatMap(([d, s, k, lengths]) => lengths.map((L) => ({ designation: 'M' + d + ' × ' + L, params: { d, L, s, k } }))),
     make: makeHexBolt,
   },
   {
@@ -2168,13 +2215,93 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
   },
   {
     id: 'gb-119-1', category: tr('Pins'), standard: 'GB/T 119.1', name: tr('Dowel Pin (GB)'),
-    description: tr('Hardened parallel dowel pin (GB), diameters 3-10 mm.'),
+    description: tr('Hardened parallel dowel pin (GB), diameters 3-20 mm.'),
     params: [
       { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
       { key: 'L', label: tr('Length'), kind: 'length' },
     ],
-    rows: pinSizes.flatMap(([d, lengths]) => lengths.map((L) => ({ designation: 'Ø' + d + ' × ' + L, params: { d, L } }))),
+    rows: gbPinSizes.flatMap(([d, lengths]) => lengths.map((L) => ({ designation: 'Ø' + d + ' × ' + L, params: { d, L } }))),
     make: makeDowelPin,
+  },
+  {
+    id: 'gb-276-bearing', category: tr('Bearings'), standard: 'GB/T 276-2013', name: tr('Deep Groove Ball Bearing (GB)'),
+    description: tr('GB/T 276-2013 single-row deep groove ball bearing, 6000/6200/6300 series.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'D', label: tr('Outer diameter'), kind: 'length' },
+      { key: 'B', label: tr('Width'), kind: 'length' },
+    ],
+    rows: bearingSizes.map(([designation, d, D, B]) => ({ designation, params: { d, D, B } })),
+    make: makeBallBearing,
+  },
+  {
+    id: 'gb-3452-1-oring', category: tr('Seals'), standard: 'GB/T 3452.1-2005', name: tr('O-Ring (GB)'),
+    description: tr('GB/T 3452.1-2005 metric O-ring, NBR, inner diameter 10-50 mm, cord 2-3.5 mm.'),
+    params: [
+      { key: 'd1', label: tr('Inner diameter'), kind: 'length' },
+      { key: 'd2', label: tr('Cord diameter'), kind: 'length' },
+    ],
+    rows: oringSizes.map(([d1, d2]) => ({ designation: `${d1} × ${d2}`, params: { d1, d2 } })),
+    make: makeOring,
+  },
+  {
+    id: 'gb-1096-key', category: tr('Keys & Rings'), standard: 'GB/T 1096-2003', name: tr('Parallel Key (GB)'),
+    description: tr('GB/T 1096-2003 ordinary parallel key, widths 3-12 mm.'),
+    params: [
+      { key: 'b', label: tr('Width'), kind: 'length' },
+      { key: 'h', label: tr('Height'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: keySizes.map(([b, h, L]) => ({ designation: `${b} × ${h} × ${L}`, params: { b, h, L } })),
+    make: makeParallelKey,
+  },
+  {
+    id: 'gb-8163-pipe', category: tr('Pipe Fittings'), standard: 'GB/T 8163-2018', name: tr('Seamless Steel Pipe (GB)'),
+    description: tr('GB/T 8163-2018 seamless steel pipe for fluid service, OD 25-325 mm, 1 m lengths.'),
+    params: [
+      { key: 'd', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: gbPipeSizes.map(([d, t]) => ({ designation: `${d} × ${t} × 1000`, params: { d, t, L: 1000 } })),
+    make: makePipeSegment,
+  },
+  {
+    id: 'gb-706-angle', category: tr('Profiles'), standard: 'GB/T 706-2016', name: tr('Equal Angle (GB)'),
+    description: tr('GB/T 706-2016 hot-rolled equal-leg angle, 1 m bars.'),
+    params: [
+      { key: 'a', label: tr('Leg width'), kind: 'length' },
+      { key: 't', label: tr('Leg thickness'), kind: 'length' },
+      { key: 'L', label: tr('Bar length'), kind: 'length' },
+    ],
+    rows: gbAngleSizes.map(([a, t]) => ({ designation: `L ${a} × ${t} × 1000`, params: { a, t, L: 1000 } })),
+    make: makeEqualAngle,
+  },
+  {
+    id: 'gb-706-channel', category: tr('Profiles'), standard: 'GB/T 706-2016', name: tr('Channel (GB)'),
+    description: tr('GB/T 706-2016 hot-rolled channel, 1 m bars.'),
+    params: [
+      { key: 'h', label: tr('Height'), kind: 'length' },
+      { key: 'b', label: tr('Leg width'), kind: 'length' },
+      { key: 'tw', label: tr('Web thickness'), kind: 'length' },
+      { key: 'tf', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'L', label: tr('Bar length'), kind: 'length' },
+    ],
+    rows: gbChannelSizes.map(([h, b, tw, tf]) => ({ designation: `[${h} × ${b} × ${tw} × 1000`, params: { h, b, tw, tf, L: 1000 } })),
+    make: makeChannel,
+  },
+  {
+    id: 'gb-706-ibeam', category: tr('Profiles'), standard: 'GB/T 706-2016', name: tr('I-Beam (GB)'),
+    description: tr('GB/T 706-2016 hot-rolled I-beam, 1 m bars.'),
+    params: [
+      { key: 'h', label: tr('Height'), kind: 'length' },
+      { key: 'b', label: tr('Leg width'), kind: 'length' },
+      { key: 'tw', label: tr('Web thickness'), kind: 'length' },
+      { key: 'tf', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'L', label: tr('Bar length'), kind: 'length' },
+    ],
+    rows: gbIBeamSizes.map(([h, b, tw, tf]) => ({ designation: `I${h} × ${b} × ${tw} × 1000`, params: { h, b, tw, tf, L: 1000 } })),
+    make: makeIBeam,
   },
   {
     id: 'en-13480-pipe-saddle', category: tr('Supports'), standard: 'EN 13480', name: tr('Pipe Saddle'),

@@ -296,6 +296,51 @@ describe('keyed shaft', () => {
   });
 });
 
+describe('GB standard expansion', () => {
+  it('ships new GB bearing, seal, key, pipe and profile families', () => {
+    const expected: Record<string, [string, number]> = {
+      'gb-276-bearing': ['GB/T 276-2013', 20],
+      'gb-3452-1-oring': ['GB/T 3452.1-2005', 8],
+      'gb-1096-key': ['GB/T 1096-2003', 7],
+      'gb-8163-pipe': ['GB/T 8163-2018', 13],
+      'gb-706-angle': ['GB/T 706-2016', 8],
+      'gb-706-channel': ['GB/T 706-2016', 7],
+      'gb-706-ibeam': ['GB/T 706-2016', 6],
+    };
+    for (const [id, [standard, rows]] of Object.entries(expected)) {
+      const family = LIBRARY_FAMILIES.find((f) => f.id === id);
+      expect(family, id).toBeTruthy();
+      expect(family!.standard, id).toBe(standard);
+      expect(family!.rows.length, id).toBe(rows);
+    }
+  });
+
+  it('extends GB fasteners and pins to M24 and Ø20', () => {
+    const cases: [string, string][] = [
+      ['gb-5782', 'M24 × 120'],
+      ['gb-5783', 'M24 × 100'],
+      ['gb-6170', 'M24'],
+      ['gb-97-1', 'M24'],
+      ['gb-70-1', 'M24 × 100'],
+      ['gb-119-1', 'Ø20 × 80'],
+    ];
+    for (const [id, designation] of cases) {
+      const family = LIBRARY_FAMILIES.find((f) => f.id === id);
+      expect(family, id).toBeTruthy();
+      expect(family!.rows.some((r) => r.designation === designation), `${id} ${designation}`).toBe(true);
+    }
+  });
+
+  it('carries representative GB profile and pipe dimensions', () => {
+    const channel = findFamily('gb-706-channel')!;
+    expect(channel.rows.find((r) => r.designation === '[200 × 73 × 7 × 1000')!.params).toMatchObject({ h: 200, b: 73, tw: 7, tf: 11 });
+    const angle = findFamily('gb-706-angle')!;
+    expect(angle.rows.find((r) => r.designation === 'L 100 × 8 × 1000')!.params).toMatchObject({ a: 100, t: 8 });
+    const pipe = findFamily('gb-8163-pipe')!;
+    expect(pipe.rows.find((r) => r.designation === '325 × 8 × 1000')!.params).toMatchObject({ d: 325, t: 8 });
+  });
+});
+
 describe('library statistics', () => {
   it('counts families, sizes and standards per category', () => {
     const stats = libraryStatistics();

@@ -134,6 +134,47 @@ test('the resource center inserts a pipe flange', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('GB library exposes the expanded standards and large fastener sizes', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  const system = dialog.getByRole('combobox', { name: 'Standard system' });
+  const category = dialog.getByRole('combobox', { name: 'Library category' });
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+  const search = dialog.getByRole('textbox', { name: 'Search the part library' });
+  await system.selectOption('GB');
+
+  await category.selectOption('Fasteners');
+  await family.selectOption('gb-5783');
+  await search.fill('M24 × 100');
+  await expect(dialog.locator('tbody tr').filter({ hasText: 'M24 × 100' })).toHaveCount(1);
+  await search.fill('');
+
+  await category.selectOption('Profiles');
+  await expect(family.locator('option[value="gb-706-angle"]')).toHaveText(/GB\/T 706-2016/);
+  await family.selectOption('gb-706-angle');
+  await expect(dialog.locator('tbody tr').filter({ hasText: 'L 100 × 8 × 1000' })).toHaveCount(1);
+
+  await category.selectOption('Bearings');
+  await family.selectOption('gb-276-bearing');
+  await expect(dialog.locator('tbody tr').filter({ hasText: '6200' })).toHaveCount(1);
+
+  await category.selectOption('Seals');
+  await family.selectOption('gb-3452-1-oring');
+  await expect(dialog.locator('tbody tr').filter({ hasText: '50 × 3.5' })).toHaveCount(1);
+
+  await category.selectOption('Keys & Rings');
+  await family.selectOption('gb-1096-key');
+  await expect(dialog.locator('tbody tr').filter({ hasText: '12 × 8 × 70' })).toHaveCount(1);
+
+  await category.selectOption('Pipe Fittings');
+  await family.selectOption('gb-8163-pipe');
+  await expect(dialog.locator('tbody tr').filter({ hasText: '325 × 8 × 1000' })).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
 test('GB, JB and HG plate flange series are filled in the resource center', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /New part/ }).click();
