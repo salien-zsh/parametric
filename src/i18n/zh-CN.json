@@ -3224,5 +3224,17 @@
   "Expand comparison": "展开对比",
   "Only differences": "仅显示差异",
   "No differing parameters.": "没有不同的参数。",
-  "Double-click or press Enter to insert. Use ↑/↓ to move between sizes. Numeric filters accept 150-200, >=18 or =8.": "双击或按 Enter 插入，使用 ↑/↓ 切换规格。数值筛选支持 150-200、>=18 或 =8。"
+  "Double-click or press Enter to insert. Use ↑/↓ to move between sizes. Numeric filters accept 150-200, >=18 or =8.": "双击或按 Enter 插入，使用 ↑/↓ 切换规格。数值筛选支持 150-200、>=18 或 =8。",
+  "Pipe Elbow 90° (GB)": "90°弯头（国标）",
+  "GB/T 12459-2025 long-radius 90° butt-weld elbow, Series I, DN15-DN300.": "GB/T 12459-2025 长半径 90° 对焊弯头，Ⅰ系列，DN15–DN300。",
+  "Pipe Elbow 45° (GB)": "45°弯头（国标）",
+  "GB/T 12459-2025 long-radius 45° butt-weld elbow, Series I, DN15-DN300.": "GB/T 12459-2025 长半径 45° 对焊弯头，Ⅰ系列，DN15–DN300。",
+  "Equal Tee (GB)": "等径三通（国标）",
+  "GB/T 12459-2025 equal tee, Series I, DN15-DN300.": "GB/T 12459-2025 等径三通，Ⅰ系列，DN15–DN300。",
+  "Concentric Reducer (GB)": "同心异径管（国标）",
+  "GB/T 12459-2025 concentric reducer, Series I, DN20 × DN15 to DN300 × DN250.": "GB/T 12459-2025 同心异径管，Ⅰ系列，DN20×DN15 至 DN300×DN250。",
+  "Center to end": "中心至端面",
+  "45° center to end": "45°中心至端面",
+  "Run center to end": "主管中心至端面",
+  "Branch center to end": "支管中心至端面"
 }

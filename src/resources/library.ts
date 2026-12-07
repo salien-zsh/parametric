@@ -704,7 +704,7 @@ export function makeKeyedShaft(row: LibraryRow): PartDocument {
 }
 
 export function makePipeElbow(row: LibraryRow): PartDocument {
-  const d = Number(row.params.d), t = Number(row.params.t), R = Number(row.params.R);
+  const d = Number(row.params.d), t = Number(row.params.t), R = Number(row.params.R ?? row.params.A);
   const angle = Number(row.params.angle ?? 90);
   const doc = newDocument(`Pipe Elbow ${row.designation}`);
   // A curved tube: the annular pipe section at the bend radius revolved by the bend angle.
@@ -799,7 +799,9 @@ export function makeSyncBeltDrive(row: LibraryRow): PartDocument {
 }
 
 export function makePipeTee(row: LibraryRow): PartDocument {
-  const d = Number(row.params.d), t = Number(row.params.t), L = Number(row.params.L), B = Number(row.params.B);
+  const d = Number(row.params.d), t = Number(row.params.t);
+  const L = Number(row.params.L ?? 2 * Number(row.params.C));
+  const B = Number(row.params.B ?? row.params.M);
   const doc = newDocument(`Pipe Tee ${row.designation}`);
   const main = baseSketch('s1', [...circleAt('to', 0, 0, d / 2), ...circleAt('ti', 0, 0, d / 2 - t)]);
   const run: Feature = { id: 'f1', name: tr("Run"), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
@@ -1102,6 +1104,40 @@ const gbIBeamSizes: [number, number, number, number][] = [
 const gbPipeSizes: [number, number][] = [
   [25, 3], [32, 3.5], [38, 4], [45, 4], [57, 4], [76, 4], [89, 4.5],
   [108, 4.5], [133, 4.5], [159, 5], [219, 6], [273, 6.5], [325, 8],
+];
+/** GB/T 12459-2025 long-radius 90° elbows, Series I, [DN, OD, wall, center to end]. */
+const gbElbow90Sizes: [string, number, number, number][] = [
+  ['DN15', 21.3, 2.8, 38], ['DN20', 26.9, 2.8, 38], ['DN25', 33.7, 3.2, 38],
+  ['DN32', 42.4, 3.2, 48], ['DN40', 48.3, 3.5, 57], ['DN50', 60.3, 3.6, 76],
+  ['DN65', 73.0, 4.0, 95], ['DN80', 88.9, 4.0, 114], ['DN90', 101.6, 4.0, 133],
+  ['DN100', 114.3, 4.5, 152], ['DN125', 141.3, 5.0, 190], ['DN150', 168.3, 5.0, 229],
+  ['DN200', 219.1, 6.0, 305], ['DN250', 273.0, 7.0, 381], ['DN300', 323.9, 8.0, 457],
+];
+/** GB/T 12459-2025 long-radius 45° elbows, [DN, OD, wall, 90° reference A, 45° center to end B]. */
+const gbElbow45Sizes: [string, number, number, number, number][] = [
+  ['DN15', 21.3, 2.8, 38, 16], ['DN20', 26.9, 2.8, 38, 19], ['DN25', 33.7, 3.2, 38, 22],
+  ['DN32', 42.4, 3.2, 48, 25], ['DN40', 48.3, 3.5, 57, 29], ['DN50', 60.3, 3.6, 76, 35],
+  ['DN65', 73.0, 4.0, 95, 44], ['DN80', 88.9, 4.0, 114, 51], ['DN90', 101.6, 4.0, 133, 57],
+  ['DN100', 114.3, 4.5, 152, 64], ['DN125', 141.3, 5.0, 190, 79], ['DN150', 168.3, 5.0, 229, 95],
+  ['DN200', 219.1, 6.0, 305, 127], ['DN250', 273.0, 7.0, 381, 159], ['DN300', 323.9, 8.0, 457, 190],
+];
+/** GB/T 12459-2025 equal tee, [DN, OD, wall, run center to end C, branch center to end M]. */
+const gbTeeSizes: [string, number, number, number, number][] = [
+  ['DN15', 21.3, 2.8, 25, 25], ['DN20', 26.9, 2.8, 29, 29], ['DN25', 33.7, 3.2, 38, 38],
+  ['DN32', 42.4, 3.2, 48, 48], ['DN40', 48.3, 3.5, 57, 57], ['DN50', 60.3, 3.6, 64, 64],
+  ['DN65', 73.0, 4.0, 76, 76], ['DN80', 88.9, 4.0, 86, 86], ['DN90', 101.6, 4.0, 95, 95],
+  ['DN100', 114.3, 4.5, 105, 105], ['DN125', 141.3, 5.0, 124, 124], ['DN150', 168.3, 5.0, 143, 143],
+  ['DN200', 219.1, 6.0, 178, 178], ['DN250', 273.0, 7.0, 216, 216], ['DN300', 323.9, 8.0, 254, 254],
+];
+/** GB/T 12459-2025 concentric reducer, [DN, large OD, small OD, wall, length]. */
+const gbReducerSizes: [string, number, number, number, number][] = [
+  ['DN20 × DN15', 26.9, 21.3, 2.8, 38], ['DN25 × DN20', 33.7, 26.9, 3.2, 51],
+  ['DN32 × DN25', 42.4, 33.7, 3.2, 51], ['DN40 × DN32', 48.3, 42.4, 3.5, 64],
+  ['DN50 × DN40', 60.3, 48.3, 3.6, 64], ['DN65 × DN50', 73.0, 60.3, 4.0, 76],
+  ['DN80 × DN65', 88.9, 73.0, 4.0, 89], ['DN90 × DN80', 101.6, 88.9, 4.0, 89],
+  ['DN100 × DN90', 114.3, 101.6, 4.5, 102], ['DN125 × DN100', 141.3, 114.3, 5.0, 127],
+  ['DN150 × DN125', 168.3, 141.3, 5.0, 140], ['DN200 × DN150', 219.1, 168.3, 6.0, 152],
+  ['DN250 × DN200', 273.0, 219.1, 7.0, 178], ['DN300 × DN250', 323.9, 273.0, 8.0, 203],
 ];
 const rhsSizes: [number, number, number][] = [
   [40, 40, 3], [50, 50, 3], [60, 40, 3], [80, 40, 4], [100, 50, 5],
@@ -2302,6 +2338,54 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: gbIBeamSizes.map(([h, b, tw, tf]) => ({ designation: `I${h} × ${b} × ${tw} × 1000`, params: { h, b, tw, tf, L: 1000 } })),
     make: makeIBeam,
+  },
+  {
+    id: 'gb-12459-elbow90', category: tr('Pipe Fittings'), standard: 'GB/T 12459-2025', name: tr('Pipe Elbow 90° (GB)'),
+    description: tr('GB/T 12459-2025 long-radius 90° butt-weld elbow, Series I, DN15-DN300.'),
+    params: [
+      { key: 'd', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'A', label: tr('Center to end'), kind: 'length' },
+      { key: 'angle', label: tr('Bend angle'), kind: 'angle' },
+    ],
+    rows: gbElbow90Sizes.map(([designation, d, t, A]) => ({ designation, params: { d, t, A, angle: 90 } })),
+    make: makePipeElbow,
+  },
+  {
+    id: 'gb-12459-elbow45', category: tr('Pipe Fittings'), standard: 'GB/T 12459-2025', name: tr('Pipe Elbow 45° (GB)'),
+    description: tr('GB/T 12459-2025 long-radius 45° butt-weld elbow, Series I, DN15-DN300.'),
+    params: [
+      { key: 'd', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'B', label: tr('45° center to end'), kind: 'length' },
+      { key: 'angle', label: tr('Bend angle'), kind: 'angle' },
+    ],
+    rows: gbElbow45Sizes.map(([designation, d, t, A, B]) => ({ designation: designation + ' 45', params: { d, t, R: A, B, angle: 45 } })),
+    make: makePipeElbow,
+  },
+  {
+    id: 'gb-12459-tee', category: tr('Pipe Fittings'), standard: 'GB/T 12459-2025', name: tr('Equal Tee (GB)'),
+    description: tr('GB/T 12459-2025 equal tee, Series I, DN15-DN300.'),
+    params: [
+      { key: 'd', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'C', label: tr('Run center to end'), kind: 'length' },
+      { key: 'M', label: tr('Branch center to end'), kind: 'length' },
+    ],
+    rows: gbTeeSizes.map(([designation, d, t, C, M]) => ({ designation, params: { d, t, C, M } })),
+    make: makePipeTee,
+  },
+  {
+    id: 'gb-12459-reducer', category: tr('Pipe Fittings'), standard: 'GB/T 12459-2025', name: tr('Concentric Reducer (GB)'),
+    description: tr('GB/T 12459-2025 concentric reducer, Series I, DN20 × DN15 to DN300 × DN250.'),
+    params: [
+      { key: 'd1', label: tr('Large end diameter'), kind: 'length' },
+      { key: 'd2', label: tr('Small end diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: gbReducerSizes.map(([designation, d1, d2, t, L]) => ({ designation, params: { d1, d2, t, L } })),
+    make: makeReducer,
   },
   {
     id: 'en-13480-pipe-saddle', category: tr('Supports'), standard: 'EN 13480', name: tr('Pipe Saddle'),

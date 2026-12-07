@@ -175,6 +175,28 @@ test('GB library exposes the expanded standards and large fastener sizes', async
   expect(errors).toEqual([]);
 });
 
+test('GB butt-weld elbows, tee and concentric reducer are available', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Standard system' }).selectOption('GB');
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Pipe Fittings');
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+
+  await expect(family.locator('option[value="gb-12459-elbow90"]')).toHaveText(/GB\/T 12459-2025/);
+  await family.selectOption('gb-12459-elbow90');
+  await expect(dialog.locator('tbody tr').filter({ hasText: 'DN300' })).toHaveCount(1);
+  await family.selectOption('gb-12459-elbow45');
+  await expect(dialog.locator('tbody tr').filter({ hasText: 'DN150 45' })).toHaveCount(1);
+  await family.selectOption('gb-12459-tee');
+  await expect(dialog.locator('tbody tr').filter({ hasText: 'DN200' })).toHaveCount(1);
+  await family.selectOption('gb-12459-reducer');
+  await expect(dialog.locator('tbody tr').filter({ hasText: 'DN300 × DN250' })).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
 test('GB, JB and HG plate flange series are filled in the resource center', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /New part/ }).click();

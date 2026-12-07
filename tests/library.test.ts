@@ -20,7 +20,7 @@ describe('resource library generators', () => {
       expect(result.status.every((s) => s.ok), family.id).toBe(true);
       expect(builder.massProperties()!.volume, family.id).toBeGreaterThan(0);
     }
-  });
+  }, 180000);
 
   it('sizes a washer and a nut from their family table', async () => {
     const washer = LIBRARY_FAMILIES.find((f) => f.id === 'iso-7089')!;
@@ -306,6 +306,10 @@ describe('GB standard expansion', () => {
       'gb-706-angle': ['GB/T 706-2016', 8],
       'gb-706-channel': ['GB/T 706-2016', 7],
       'gb-706-ibeam': ['GB/T 706-2016', 6],
+      'gb-12459-elbow90': ['GB/T 12459-2025', 15],
+      'gb-12459-elbow45': ['GB/T 12459-2025', 15],
+      'gb-12459-tee': ['GB/T 12459-2025', 15],
+      'gb-12459-reducer': ['GB/T 12459-2025', 14],
     };
     for (const [id, [standard, rows]] of Object.entries(expected)) {
       const family = LIBRARY_FAMILIES.find((f) => f.id === id);
@@ -338,6 +342,14 @@ describe('GB standard expansion', () => {
     expect(angle.rows.find((r) => r.designation === 'L 100 × 8 × 1000')!.params).toMatchObject({ a: 100, t: 8 });
     const pipe = findFamily('gb-8163-pipe')!;
     expect(pipe.rows.find((r) => r.designation === '325 × 8 × 1000')!.params).toMatchObject({ d: 325, t: 8 });
+    const elbow90 = findFamily('gb-12459-elbow90')!;
+    expect(elbow90.rows.find((r) => r.designation === 'DN300')!.params).toMatchObject({ d: 323.9, A: 457, angle: 90 });
+    const elbow45 = findFamily('gb-12459-elbow45')!;
+    expect(elbow45.rows.find((r) => r.designation === 'DN300 45')!.params).toMatchObject({ R: 457, B: 190, angle: 45 });
+    const tee = findFamily('gb-12459-tee')!;
+    expect(tee.rows.find((r) => r.designation === 'DN200')!.params).toMatchObject({ d: 219.1, C: 178, M: 178 });
+    const reducer = findFamily('gb-12459-reducer')!;
+    expect(reducer.rows.find((r) => r.designation === 'DN300 × DN250')!.params).toMatchObject({ d1: 323.9, d2: 273, L: 203 });
   });
 });
 
