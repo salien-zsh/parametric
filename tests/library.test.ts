@@ -358,6 +358,7 @@ describe('expanded standard library', () => {
     const expected: [string, number][] = [
       ['gb-4323-lt-coupling', 6], ['gb-5014-lx-coupling', 4], ['gb-5843-gy-coupling', 5],
       ['gb-825-eye-bolt', 8], ['gb-25854-d-shackle', 6], ['hg-21515-manhole', 4],
+      ['gb-12459-reducing-tee', 7], ['gb-12234-gate-valve', 9], ['gb-10595-idler', 8], ['gb-10433-weld-stud', 6],
     ];
     for (const [id, count] of expected) {
       const family = findFamily(id);
@@ -367,7 +368,7 @@ describe('expanded standard library', () => {
   });
 
   it('builds the largest coupling, eye bolt, shackle and manhole without warnings', async () => {
-    for (const id of ['gb-4323-lt-coupling', 'gb-5014-lx-coupling', 'gb-5843-gy-coupling', 'gb-825-eye-bolt', 'gb-25854-d-shackle', 'hg-21515-manhole']) {
+    for (const id of ['gb-4323-lt-coupling', 'gb-5014-lx-coupling', 'gb-5843-gy-coupling', 'gb-825-eye-bolt', 'gb-25854-d-shackle', 'hg-21515-manhole', 'gb-12459-reducing-tee', 'gb-12234-gate-valve', 'gb-10595-idler', 'gb-10433-weld-stud']) {
       const family = findFamily(id)!;
       const row = family.rows[family.rows.length - 1];
       const builder = new ModelBuilder();

@@ -968,6 +968,53 @@ export function makePipeTee(row: LibraryRow): PartDocument {
   return material(doc, 'Steel P235GH', 7850, '#8e9aa8');
 }
 
+/** GB/T 12459 reducing tee: a full-size run with a smaller branch at mid-length. */
+export function makeReducingTee(row: LibraryRow): PartDocument {
+  const d1 = Number(row.params.d1), d2 = Number(row.params.d2);
+  const t1 = Number(row.params.t1 ?? row.params.t), t2 = Number(row.params.t2 ?? row.params.t);
+  const C = Number(row.params.C), M = Number(row.params.M);
+  const doc = newDocument(`Reducing Tee ${row.designation}`);
+  // Centre the run on the origin so the branch sits at mid-length, not at an end.
+  const runPlane: Feature = { id: 'p1', name: tr('Run plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: -C, flip: false };
+  const runSketch = baseSketch('s1', [...circleAt('ro', 0, 0, d1 / 2), ...circleAt('ri', 0, 0, d1 / 2 - t1)], { kind: 'feature', id: 'p1' });
+  const run: Feature = { id: 'f1', name: tr('Run pipe'), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: 2 * C, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const branchSketch = baseSketch('s2', [...circleAt('bo', 0, 0, d2 / 2), ...circleAt('bi', 0, 0, d2 / 2 - t2)], { kind: 'base', plane: 'right' });
+  const branch: Feature = { id: 'f2', name: tr('Branch pipe'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: M, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [runPlane, runSketch, run, branchSketch, branch];
+  doc.nextId = 10;
+  return material(doc, 'Steel P235GH', 7850, '#8e9aa8');
+}
+
+/** GB/T 10595 conveyor idler: hollow shell with a through shaft. */
+export function makeConveyorRoller(row: LibraryRow): PartDocument {
+  const D = Number(row.params.D), L = Number(row.params.L), d = Number(row.params.d);
+  const ext = Number(row.params.ext), t = Number(row.params.t);
+  const doc = newDocument(`Conveyor Roller ${row.designation}`);
+  // Shell and shaft share one revolved profile, so their axes cannot drift apart.
+  const profile = baseSketch('s1', [
+    ...polygon('cs', [[D / 2, 0], [D / 2, L], [D / 2 - t, L], [D / 2 - t, 0]]),
+    ...polygon('ca', [[0, -ext], [d / 2, -ext], [d / 2, L + ext], [0, L + ext]]),
+  ]);
+  const roller: Feature = { id: 'f1', name: tr('Roller'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, roller];
+  doc.nextId = 10;
+  return material(doc, 'Steel Q235B', 7850, '#9aa3ad');
+}
+
+/** GB/T 10433 cylindrical-head welding stud. */
+export function makeWeldingStud(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L);
+  const dk = Number(row.params.dk), k = Number(row.params.k);
+  const doc = newDocument(`Welding Stud ${row.designation}`);
+  const profile = baseSketch('s1', polygon('ws', [
+    [0, 0], [d / 2, 0], [d / 2, L], [dk / 2, L], [dk / 2, L + k], [0, L + k],
+  ]));
+  const stud: Feature = { id: 'f1', name: tr('Stud'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, stud];
+  doc.nextId = 10;
+  return material(doc, 'Steel ML15', 7850, '#aab2bb');
+}
+
 export function makeThreadedRod(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), L = Number(row.params.L);
   const doc = newDocument(`Threaded Rod ${row.designation}`);
@@ -1401,6 +1448,25 @@ const gbTeeSizes: [string, number, number, number, number][] = [
   ['DN100', 114.3, 4.5, 105, 105], ['DN125', 141.3, 5.0, 124, 124], ['DN150', 168.3, 5.0, 143, 143],
   ['DN200', 219.1, 6.0, 178, 178], ['DN250', 273.0, 7.0, 216, 216], ['DN300', 323.9, 8.0, 254, 254],
 ];
+/** GB/T 12459-2025 reducing tees, [DN, run OD, branch OD, run wall, branch wall, C, M]. */
+const gbReducingTeeSizes: [string, number, number, number, number, number, number][] = [
+  ['DN50 × DN32', 60.3, 42.4, 3.6, 3.2, 64, 57], ['DN65 × DN40', 73.0, 48.3, 4.0, 3.5, 76, 68],
+  ['DN80 × DN50', 88.9, 60.3, 4.0, 3.6, 86, 77], ['DN100 × DN65', 114.3, 73.0, 4.5, 4.0, 105, 95],
+  ['DN125 × DN80', 141.3, 88.9, 5.0, 4.0, 124, 112], ['DN150 × DN100', 168.3, 114.3, 5.0, 4.5, 143, 129],
+  ['DN200 × DN125', 219.1, 141.3, 6.0, 5.0, 178, 160],
+];
+/** GB/T 10595 belt-conveyor idlers, [designation, shell OD, shell length, shaft dia, shaft extension, wall]. */
+const conveyorRollerSizes: [string, number, number, number, number, number][] = [
+  ['Ø89 × 250', 89, 250, 20, 20, 3], ['Ø89 × 310', 89, 310, 20, 20, 3],
+  ['Ø108 × 380', 108, 380, 25, 25, 3.5], ['Ø108 × 530', 108, 530, 25, 25, 3.5],
+  ['Ø133 × 600', 133, 600, 30, 30, 4], ['Ø159 × 800', 159, 800, 35, 35, 4.5],
+  ['Ø159 × 1400', 159, 1400, 35, 35, 4.5], ['Ø194 × 1400', 194, 1400, 40, 40, 5],
+];
+/** GB/T 10433 cylindrical-head welding studs, [shank dia, length, head dia, head height]. */
+const weldingStudSizes: [number, number, number, number][] = [
+  [10, 50, 18, 6], [13, 60, 24, 8], [16, 80, 28, 9], [19, 100, 32, 10], [22, 120, 36, 11], [22, 150, 36, 11],
+];
+
 /** GB/T 12459-2025 concentric reducer, [DN, large OD, small OD, wall, length]. */
 const gbReducerSizes: [string, number, number, number, number][] = [
   ['DN20 × DN15', 26.9, 21.3, 2.8, 38], ['DN25 × DN20', 33.7, 26.9, 3.2, 51],
@@ -1669,6 +1735,14 @@ const gateSizes: [string, number, number, number, number, number, number, number
   ['DN15', 21.3, 130, 14, 47.5, 25, 10, 70, 80, 6], ['DN20', 26.9, 150, 16, 52.5, 28, 10, 75, 90, 6],
   ['DN25', 33.7, 160, 16, 57.5, 32, 12, 85, 100, 8], ['DN32', 42.4, 180, 18, 70, 38, 12, 95, 120, 8],
   ['DN40', 48.3, 200, 18, 75, 42, 14, 105, 130, 8], ['DN50', 60.3, 230, 20, 82.5, 50, 16, 120, 150, 10],
+];
+/** GB/T 12234 PN16 steel gate valves, [DN, bore, face-to-face, flange b, flange radius, body radius, stem dia, stem height, wheel dia, wheel thickness]. */
+const gbGateValveSizes: [string, number, number, number, number, number, number, number, number, number][] = [
+  ['DN50', 60.3, 180, 20, 82.5, 55, 20, 250, 200, 10], ['DN65', 73.0, 190, 20, 92.5, 62, 22, 280, 220, 10],
+  ['DN80', 88.9, 203, 22, 100, 68, 24, 300, 250, 12], ['DN100', 114.3, 229, 24, 110, 75, 28, 350, 280, 12],
+  ['DN125', 141.3, 254, 24, 125, 85, 30, 380, 300, 12], ['DN150', 168.3, 267, 26, 142.5, 95, 32, 420, 320, 14],
+  ['DN200', 219.1, 292, 30, 170, 115, 36, 480, 360, 14], ['DN250', 273.0, 330, 32, 202.5, 135, 40, 520, 400, 16],
+  ['DN300', 323.9, 356, 32, 230, 150, 44, 560, 450, 16],
 ];
 const ballValveSizes: [string, number, number, number, number, number, number, number, number, number, number, number][] = [
   ['DN15', 21.3, 130, 14, 47.5, 25, 30, 10, 70, 150, 20, 6], ['DN20', 26.9, 150, 16, 52.5, 28, 34, 10, 75, 160, 20, 6],
@@ -3517,6 +3591,62 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     rows: manholeSizes.map(([designation, dw, s, D, D1, n, b, b1, H1]) => ({ designation, params: { dw, s, D, D1, n, b, b1, H1 } })),
     make: makeManhole,
   },
+  {
+    id: 'gb-12459-reducing-tee', category: tr('Pipe Fittings'), standard: 'GB/T 12459-2025', name: tr('Reducing Tee (GB)'),
+    description: tr('Series I butt-weld reducing tee with a smaller branch at mid-length, DN50 x DN32 to DN200 x DN125.'),
+    params: [
+      { key: 'd1', label: tr('Run outer diameter'), kind: 'length' },
+      { key: 'd2', label: tr('Branch outer diameter'), kind: 'length' },
+      { key: 't1', label: tr('Run wall thickness'), kind: 'length' },
+      { key: 't2', label: tr('Branch wall thickness'), kind: 'length' },
+      { key: 'C', label: tr('Run half length'), kind: 'length' },
+      { key: 'M', label: tr('Branch height'), kind: 'length' },
+    ],
+    rows: gbReducingTeeSizes.map(([designation, d1, d2, t1, t2, C, M]) => ({ designation, params: { d1, d2, t1, t2, C, M } })),
+    make: makeReducingTee,
+  },
+  {
+    id: 'gb-12234-gate-valve', category: tr('Valves'), standard: 'GB/T 12234-2019', name: tr('Steel Gate Valve (GB)'),
+    description: tr('PN16 flanged rising-stem steel gate valve with handwheel, DN50-DN300.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'L', label: tr('Face to face'), kind: 'length' },
+      { key: 'b', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'rF', label: tr('Flange radius'), kind: 'length' },
+      { key: 'rB', label: tr('Body radius'), kind: 'length' },
+      { key: 'stemD', label: tr('Stem diameter'), kind: 'length' },
+      { key: 'stemH', label: tr('Stem height'), kind: 'length' },
+      { key: 'wheelD', label: tr('Handwheel diameter'), kind: 'length' },
+      { key: 'wheelT', label: tr('Handwheel thickness'), kind: 'length' },
+    ],
+    rows: gbGateValveSizes.map(([designation, d, L, b, rF, rB, stemD, stemH, wheelD, wheelT]) => ({ designation, params: { d, L, b, rF, rB, stemD, stemH, wheelD, wheelT } })),
+    make: makeGateValve,
+  },
+  {
+    id: 'gb-10595-idler', category: tr('Conveyor Components'), standard: 'GB/T 10595-2017', name: tr('Conveyor Idler Roller (GB)'),
+    description: tr('Belt-conveyor carrying idler with a hollow shell and through shaft, Ø89-Ø194.'),
+    params: [
+      { key: 'D', label: tr('Shell diameter'), kind: 'length' },
+      { key: 'L', label: tr('Shell length'), kind: 'length' },
+      { key: 'd', label: tr('Shaft diameter'), kind: 'length' },
+      { key: 'ext', label: tr('Shaft extension'), kind: 'length' },
+      { key: 't', label: tr('Shell wall thickness'), kind: 'length' },
+    ],
+    rows: conveyorRollerSizes.map(([designation, D, L, d, ext, t]) => ({ designation, params: { D, L, d, ext, t } })),
+    make: makeConveyorRoller,
+  },
+  {
+    id: 'gb-10433-weld-stud', category: tr('Welding Parts'), standard: 'GB/T 10433-2002', name: tr('Cylindrical Head Welding Stud (GB)'),
+    description: tr('Cylindrical-head shear stud for composite steel-concrete construction, Ø10-Ø22.'),
+    params: [
+      { key: 'd', label: tr('Shank diameter'), kind: 'length' },
+      { key: 'L', label: tr('Shank length'), kind: 'length' },
+      { key: 'dk', label: tr('Head diameter'), kind: 'length' },
+      { key: 'k', label: tr('Head height'), kind: 'length' },
+    ],
+    rows: weldingStudSizes.map(([d, L, dk, k]) => ({ designation: `Ø${d} × ${L}`, params: { d, L, dk, k } })),
+    make: makeWeldingStud,
+  },
 ];
 
 /** Standard connection points derived from one row's dimensions. */
@@ -3719,5 +3849,6 @@ export function removeUserFamily(id: string): boolean {
   persistUserFamilies();
   return true;
 }
+
 
 

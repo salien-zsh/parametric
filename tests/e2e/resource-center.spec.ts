@@ -103,6 +103,38 @@ test('the resource center exposes the new coupling and lifting categories', asyn
   expect(errors).toEqual([]);
 });
 
+test('the resource center exposes GB reducing tees, gate valves, idlers and welding studs', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  const system = dialog.getByRole('combobox', { name: 'Standard system' });
+  const category = dialog.getByRole('combobox', { name: 'Library category' });
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+  await system.selectOption('GB');
+  await category.selectOption('Pipe Fittings');
+  await expect(family.locator('option[value="gb-12459-reducing-tee"]')).toHaveText(/GB\/T 12459-2025/);
+  await family.selectOption('gb-12459-reducing-tee');
+  await expect(dialog.locator('.library-size-table tbody tr[data-row-key]')).toHaveCount(7);
+
+  await category.selectOption('Valves');
+  await expect(family.locator('option[value="gb-12234-gate-valve"]')).toHaveText(/GB\/T 12234-2019/);
+  await family.selectOption('gb-12234-gate-valve');
+  await expect(dialog.locator('.library-size-table tbody tr[data-row-key]')).toHaveCount(9);
+
+  await category.selectOption('Conveyor Components');
+  await expect(family.locator('option[value="gb-10595-idler"]')).toHaveText(/GB\/T 10595-2017/);
+  await family.selectOption('gb-10595-idler');
+  await expect(dialog.locator('.library-size-table tbody tr[data-row-key]')).toHaveCount(8);
+
+  await category.selectOption('Welding Parts');
+  await expect(family.locator('option[value="gb-10433-weld-stud"]')).toHaveText(/GB\/T 10433-2002/);
+  await family.selectOption('gb-10433-weld-stud');
+  await expect(dialog.locator('.library-size-table tbody tr[data-row-key]')).toHaveCount(6);
+  expect(errors).toEqual([]);
+});
+
 test('the size list pages at 20 rows and owns the only scrollbar', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /New part/ }).click();
