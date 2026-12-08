@@ -925,6 +925,11 @@ a.icon-btn { text-decoration: none; }
 }
 .dialog.wide { width: min(760px, 100%); }
 .dialog.resource-center-dialog { width: min(1080px, 96vw); }
+.resource-center-dialog .dialog-body { flex: 1 1 auto; overflow: hidden; min-height: 0; }
+.resource-center-dialog .library-standard { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.resource-center-dialog .library-standard > :not(.pm-table-scroll) { flex: none; }
+.resource-center-dialog .library-standard > .pm-table-scroll { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; }
+.resource-center-dialog .library-published { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .resource-center-dialog .dialog-body > .row > .grow { display: flex; align-items: center; gap: 6px; }
 .resource-center-dialog .dialog-body > .row > .grow > .input { flex: 1 1 auto; width: auto; }
 .resource-center-dialog .library-picker-row { gap: 10px; align-items: center; }

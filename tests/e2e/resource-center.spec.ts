@@ -74,6 +74,28 @@ test('the size list can be hidden and shown on demand', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('the size list pages at 20 rows and owns the only scrollbar', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  await dialog.getByRole('combobox', { name: 'Standard system' }).selectOption('GB');
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Fasteners');
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('gb-5780-hex-bolt');
+  const rows = dialog.locator('.library-size-table tbody tr[data-row-key]');
+  const scroller = dialog.locator('.library-standard > .pm-table-scroll');
+  await expect(rows).toHaveCount(20);
+  await expect(dialog.locator('.dialog-body')).toHaveCSS('overflow-y', 'hidden');
+  await expect(scroller).toHaveCSS('overflow-y', 'auto');
+  await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect(dialog.getByText('Page 1 of 2')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Next page' }).click();
+  await expect(rows).toHaveCount(17);
+  await expect(dialog.getByText('Page 2 of 2')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('the resource center switches to a profile family and inserts it', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /New part/ }).click();

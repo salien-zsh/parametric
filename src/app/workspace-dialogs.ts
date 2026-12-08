@@ -745,8 +745,8 @@ export async function resourceCenterDialog(app: App, files: FileOps, onPartOpene
   const statsBtn = h('button', { class: 'btn small', type: 'button' }, tr('Library overview'));
   const favoritesBox = checkbox(tr("Favorites only"), false, (v) => { favoritesOnly = v; draw(); });
   const recentBox = checkbox(tr("Recent only"), false, (v) => { recentOnly = v; draw(); });
-  const standardHost = h('div');
-  const publishedHost = h('div');
+  const standardHost = h('div', { class: 'library-standard' });
+  const publishedHost = h('div', { class: 'library-published' });
 
   const tagLibraryPart = (doc: PartDocument, family: LibraryFamily, row: LibraryRow) => {
     const points = family.connectionPoints?.(row) ?? [];
