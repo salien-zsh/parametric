@@ -74,6 +74,35 @@ test('the size list can be hidden and shown on demand', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('the resource center exposes the new coupling and lifting categories', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+  const dialog = page.getByRole('dialog', { name: 'Part Resource Center' });
+  const system = dialog.getByRole('combobox', { name: 'Standard system' });
+  const category = dialog.getByRole('combobox', { name: 'Library category' });
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+  await system.selectOption('GB');
+  await category.selectOption('Couplings');
+  await expect(family.locator('option[value="gb-4323-lt-coupling"]')).toHaveText(/GB\/T 4323-2017/);
+  await expect(family.locator('option[value="gb-5014-lx-coupling"]')).toHaveText(/GB\/T 5014-2017/);
+  await expect(family.locator('option[value="gb-5843-gy-coupling"]')).toHaveText(/GB\/T 5843-2003/);
+  await family.selectOption('gb-4323-lt-coupling');
+  await expect(dialog.locator('.library-size-table tbody tr[data-row-key]')).toHaveCount(6);
+
+  await category.selectOption('Lifting & Rigging');
+  await expect(family.locator('option[value="gb-825-eye-bolt"]')).toHaveText(/GB\/T 825-1988/);
+  await expect(family.locator('option[value="gb-25854-d-shackle"]')).toHaveText(/GB\/T 25854-2010/);
+
+  await system.selectOption('HG/T');
+  await category.selectOption('Vessel Accessories');
+  await family.selectOption('hg-21515-manhole');
+  await expect(family.locator('option[value="hg-21515-manhole"]')).toHaveText(/HG\/T 21515-2014/);
+  await expect(dialog.locator('.library-size-table tbody tr[data-row-key]')).toHaveCount(4);
+  expect(errors).toEqual([]);
+});
+
 test('the size list pages at 20 rows and owns the only scrollbar', async ({ page }) => {
   const errors = await openApp(page);
   await page.getByRole('button', { name: /New part/ }).click();

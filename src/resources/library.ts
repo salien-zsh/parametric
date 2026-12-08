@@ -767,6 +767,115 @@ export function makeCouplingSleeve(row: LibraryRow): PartDocument {
   return prism(doc, [...circleAt('ko', 0, 0, D / 2), ...circleAt('ki', 0, 0, d / 2)], L, 'Coupling', '#8f99a5');
 }
 
+/**
+ * Two flange-and-hub halves joined by elastic pins: the standard TL and LX
+ * couplings, and the rigid GY flange coupling with its fitted bolts.
+ */
+export function makeFlangeCoupling(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D = Number(row.params.D), D1 = Number(row.params.D1);
+  const L = Number(row.params.L), b = Number(row.params.b), S = Number(row.params.S);
+  const n = Number(row.params.n), dh = Number(row.params.dh), bc = Number(row.params.bc), pinD = Number(row.params.pinD);
+  const total = 2 * L + S;
+  const doc = newDocument(`Coupling ${row.designation}`);
+  const half = (prefix: string, shift: number) => polygon(prefix, [
+    [d / 2, shift], [D1 / 2, shift], [D1 / 2, shift + L - b], [D / 2, shift + L - b], [D / 2, shift + L], [d / 2, shift + L],
+  ]);
+  // Both hubs live in one revolved profile: a sketch on an offset plane would
+  // still revolve about the base axis and collapse onto the first half.
+  const both = baseSketch('s1', [...half('cl', 0), ...half('cr', L + S)]);
+  const revolve: Feature = { id: 'f1', name: tr('Coupling halves'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  // Clearance holes through both flanges, then the elastic pins in the gap.
+  const holes = baseSketch('s2', Array.from({ length: n }, (_, i) => {
+    const a = (2 * Math.PI * i) / n;
+    return circleAt(`ch${i}`, (bc / 2) * Math.cos(a), (bc / 2) * Math.sin(a), dh / 2);
+  }).flat(), { kind: 'base', plane: 'top' });
+  const holeCut: Feature = { id: 'f2', name: tr('Pin holes'), type: 'extrude', sketch: 's2', cut: true, end: 'blind', depth: total + 4, flip: true, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const pinPlane: Feature = { id: 'p1', name: tr('Pin plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: L, flip: false };
+  const pins = baseSketch('s3', Array.from({ length: n }, (_, i) => {
+    const a = (2 * Math.PI * i) / n;
+    return circleAt(`cp${i}`, (bc / 2) * Math.cos(a), (bc / 2) * Math.sin(a), pinD / 2);
+  }).flat(), { kind: 'feature', id: 'p1' });
+  const pinFeature: Feature = { id: 'f3', name: tr('Pins'), type: 'extrude', sketch: 's3', cut: false, end: 'blind', depth: S, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [both, revolve, holes, holeCut, pinPlane, pins, pinFeature];
+  doc.nextId = 20;
+  return material(doc, 'Steel 45', 7850, '#8f99a5');
+}
+
+/** GB/T 825 lifting eye bolt, with a forged torus eye and threaded shank. */
+export function makeLiftingEyeBolt(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), D2 = Number(row.params.D2), d1 = Number(row.params.d1), L = Number(row.params.L);
+  const section = (D2 - d1) / 2;
+  const R = (D2 + d1) / 4;
+  const doc = newDocument(`Lifting Eye Bolt ${row.designation}`);
+  const eye = baseSketch('s1', circleAt('le', 0, R, section / 2));
+  const eyeFeature: Feature = { id: 'f1', name: tr('Eye'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'x' }, end: 'blind', angle: 360, flip: false, thin: null };
+  const shankPlane: Feature = { id: 'p1', name: tr('Shank plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: -(R + L), flip: false };
+  const shank = baseSketch('s2', circleAt('ls', 0, 0, d / 2), { kind: 'feature', id: 'p1' });
+  const shankFeature: Feature = { id: 'f2', name: tr('Shank'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [eye, eyeFeature, shankPlane, shank, shankFeature];
+  doc.nextId = 10;
+  return material(doc, 'Steel 20', 7850, '#9aa3ad');
+}
+
+/** GB/T 25854 D-shackle: forged U body extruded to width, plus its pin. */
+export function makeShackle(row: LibraryRow): PartDocument {
+  const A = Number(row.params.A), B = Number(row.params.B), D = Number(row.params.D);
+  const E = Number(row.params.E), F = Number(row.params.F);
+  const Ro = F / 2 + B, Ri = F / 2, H = E + B;
+  const doc = newDocument(`Shackle ${row.designation}`);
+  const pts: [number, number][] = [];
+  const arc = (r: number, start: number, end: number) => {
+    const steps = 24;
+    for (let i = 0; i <= steps; i++) {
+      const a = start + ((end - start) * i) / steps;
+      pts.push([r * Math.cos(a), r * Math.sin(a)]);
+    }
+  };
+  pts.push([-Ro, H]);
+  arc(Ro, Math.PI, 2 * Math.PI);
+  pts.push([Ro, H], [Ri, H]);
+  arc(Ri, 2 * Math.PI, Math.PI);
+  pts.push([-Ri, H]);
+  const body = baseSketch('s1', polygon('sh', pts));
+  const bodyFeature: Feature = { id: 'f1', name: tr('Shackle body'), type: 'extrude', sketch: 's1', cut: false, end: 'blind', depth: A, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const pinPlane: Feature = { id: 'p1', name: tr('Pin plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'right' }, offset: -Ro - 2, flip: false };
+  const pin = baseSketch('s2', circleAt('sp', 0, H - D / 2, D / 2), { kind: 'feature', id: 'p1' });
+  const pinFeature: Feature = { id: 'f2', name: tr('Pin'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: 2 * Ro + 4, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [body, bodyFeature, pinPlane, pin, pinFeature];
+  doc.nextId = 10;
+  return material(doc, 'Steel 20', 7850, '#9aa3ad');
+}
+
+/** HG/T 21515 atmospheric manhole: neck, flange, bolted cover and bolts. */
+export function makeManhole(row: LibraryRow): PartDocument {
+  const dw = Number(row.params.dw), s = Number(row.params.s), D = Number(row.params.D);
+  const D1 = Number(row.params.D1), n = Number(row.params.n), b = Number(row.params.b);
+  const b1 = Number(row.params.b1), H1 = Number(row.params.H1);
+  const doc = newDocument(`Manhole ${row.designation}`);
+  const neck = baseSketch('s1', polygon('mn', [
+    [dw / 2 - s, 0], [dw / 2, 0], [dw / 2, H1], [D / 2, H1], [D / 2, H1 + b],
+    [dw / 2, H1 + b], [dw / 2 - s, H1], [dw / 2 - s, 0],
+  ]));
+  const neckFeature: Feature = { id: 'f1', name: tr('Neck and flange'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  const coverPlane: Feature = { id: 'p1', name: tr('Cover plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: H1 + b, flip: false };
+  const cover = baseSketch('s2', circleAt('mc', 0, 0, D / 2), { kind: 'feature', id: 'p1' });
+  const coverFeature: Feature = { id: 'f2', name: tr('Cover'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: b1, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const holePlane: Feature = { id: 'p2', name: tr('Bolt plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: H1 + b + b1, flip: false };
+  const holes = baseSketch('s3', Array.from({ length: n }, (_, i) => {
+    const a = (2 * Math.PI * i) / n;
+    return circleAt(`mh${i}`, (D1 / 2) * Math.cos(a), (D1 / 2) * Math.sin(a), 9);
+  }).flat(), { kind: 'feature', id: 'p2' });
+  const holeCut: Feature = { id: 'f3', name: tr('Bolt holes'), type: 'extrude', sketch: 's3', cut: true, end: 'blind', depth: b + b1 + 2, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const bolts = baseSketch('s4', Array.from({ length: n }, (_, i) => {
+    const a = (2 * Math.PI * i) / n;
+    return circleAt(`mb${i}`, (D1 / 2) * Math.cos(a), (D1 / 2) * Math.sin(a), 8);
+  }).flat(), { kind: 'feature', id: 'p2' });
+  const boltFeature: Feature = { id: 'f4', name: tr('Bolts'), type: 'extrude', sketch: 's4', cut: false, end: 'blind', depth: 10, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [neck, neckFeature, coverPlane, cover, coverFeature, holePlane, holes, holeCut, bolts, boltFeature];
+  doc.nextId = 20;
+  return material(doc, 'Steel Q235B', 7850, '#8e9aa8');
+}
+
 export function makeOilSeal(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), D = Number(row.params.D), b = Number(row.params.b);
   const doc = newDocument(`Oil Seal ${row.designation}`);
@@ -1348,6 +1457,39 @@ const gbCapSizes: [string, number, number, number, number][] = [
   ['DN15', 21.3, 2.8, 30, 2.8], ['DN20', 26.9, 2.8, 35, 2.8],
   ['DN25', 33.7, 3.2, 40, 3.2], ['DN32', 42.4, 3.2, 45, 3.2],
   ['DN40', 48.3, 3.5, 50, 3.5], ['DN50', 60.3, 3.6, 60, 3.6],
+];
+/** GB/T 4323 LT couplings: [name, bore, D, D1, L, flange b, gap S, pins, hole, bolt circle, pin dia]. */
+const ltCouplingSizes: [string, number, number, number, number, number, number, number, number, number, number][] = [
+  ['LT1', 14, 71, 22, 25, 16, 3, 4, 10, 46, 8], ['LT2', 19, 80, 30, 35, 18, 3, 4, 12, 52, 10],
+  ['LT3', 25, 95, 35, 38, 23, 4, 6, 14, 64, 12], ['LT4', 32, 106, 42, 40, 25, 4, 6, 16, 74, 14],
+  ['LT5', 40, 130, 56, 62, 30, 5, 8, 18, 92, 18], ['LT6', 50, 160, 71, 82, 36, 5, 8, 22, 116, 20],
+];
+/** GB/T 5014 LX couplings: [name, bore, D, D1, L, flange b, gap S, pins, hole, bolt circle, pin dia]. */
+const lxCouplingSizes: [string, number, number, number, number, number, number, number, number, number, number][] = [
+  ['LX1', 24, 90, 40, 52, 20, 2.5, 4, 14, 64, 12], ['LX2', 30, 120, 55, 62, 28, 2.5, 6, 16, 86, 14],
+  ['LX3', 48, 160, 75, 82, 36, 2.5, 8, 18, 116, 18], ['LX4', 63, 195, 100, 112, 44, 3, 8, 20, 142, 22],
+];
+/** GB/T 5843 GY couplings: [name, bore, D, D1, L, flange b, gap S, bolts, hole, bolt circle, bolt dia]. */
+const gyCouplingSizes: [string, number, number, number, number, number, number, number, number, number, number][] = [
+  ['GY1', 19, 80, 30, 42, 26, 6, 4, 20, 48, 18], ['GY2', 25, 90, 40, 62, 28, 6, 4, 22, 58, 20],
+  ['GY3', 28, 100, 45, 62, 30, 6, 4, 22, 66, 20], ['GY4', 35, 105, 55, 82, 32, 6, 4, 24, 70, 22],
+  ['GY5', 42, 120, 68, 112, 36, 8, 4, 26, 84, 24],
+];
+/** GB/T 825 eye bolts: [thread, eye outer dia, eye inner dia, shank length]. */
+const liftingEyeSizes: [number, number, number, number][] = [
+  [8, 21.1, 9.1, 16], [10, 25.1, 11.1, 20], [12, 29.1, 13.1, 22], [16, 35.2, 15.2, 28],
+  [20, 41.4, 17.4, 35], [24, 49.4, 19.6, 40], [30, 57.7, 25.7, 45], [36, 69, 30, 55],
+];
+/** GB/T 25854 D-shackles: [WLL, body width, body section, pin dia, inner height, inner width]. */
+const shackleSizes: [number, number, number, number, number, number][] = [
+  [0.5, 12, 7.9, 6.4, 23.9, 15.5], [1, 16.8, 11.2, 9.7, 35.8, 23.1],
+  [2, 20.6, 16, 12.7, 45, 30.2], [3.25, 27, 19, 16, 58.7, 38.1],
+  [6.5, 36.6, 25.4, 22.4, 81, 53.1], [8.5, 43, 28.7, 25.4, 93.7, 60.5],
+];
+/** HG/T 21515 atmospheric manholes: [DN, pipe OD, wall, flange D, bolt circle, bolts, b, b1, H1]. */
+const manholeSizes: [string, number, number, number, number, number, number, number, number][] = [
+  ['DN400', 426, 6, 515, 480, 16, 14, 10, 150], ['DN450', 480, 6, 570, 535, 20, 14, 10, 160],
+  ['DN500', 530, 6, 620, 585, 20, 14, 10, 160], ['DN600', 630, 6, 720, 685, 24, 16, 12, 180],
 ];
 const rhsSizes: [number, number, number][] = [
   [40, 40, 3], [50, 50, 3], [60, 40, 3], [80, 40, 4], [100, 50, 5],
@@ -3280,6 +3422,101 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     rows: gbHeadSizes.map(([designation, D, t, h1]) => ({ designation, params: { D, t, h1 } })),
     make: makeEllipticalHead,
   },
+  {
+    id: 'gb-4323-lt-coupling', category: tr('Couplings'), standard: 'GB/T 4323-2017', name: tr('Elastic Sleeve Pin Coupling (GB)'),
+    description: tr('Elastic sleeve pin coupling with two hubs and elastic pins, LT1-LT6.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'D', label: tr('Flange diameter'), kind: 'length' },
+      { key: 'D1', label: tr('Hub diameter'), kind: 'length' },
+      { key: 'L', label: tr('Half length'), kind: 'length' },
+      { key: 'b', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'S', label: tr('Gap'), kind: 'length' },
+      { key: 'n', label: tr('Pins'), kind: 'count' },
+      { key: 'dh', label: tr('Hole diameter'), kind: 'length' },
+      { key: 'bc', label: tr('Pin circle'), kind: 'length' },
+      { key: 'pinD', label: tr('Pin diameter'), kind: 'length' },
+    ],
+    rows: ltCouplingSizes.map(([designation, d, D, D1, L, b, S, n, dh, bc, pinD]) => ({ designation, params: { d, D, D1, L, b, S, n, dh, bc, pinD } })),
+    make: makeFlangeCoupling,
+  },
+  {
+    id: 'gb-5014-lx-coupling', category: tr('Couplings'), standard: 'GB/T 5014-2017', name: tr('Elastic Pin Coupling (GB)'),
+    description: tr('Elastic pin coupling with nylon pins and two flange halves, LX1-LX4.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'D', label: tr('Flange diameter'), kind: 'length' },
+      { key: 'D1', label: tr('Hub diameter'), kind: 'length' },
+      { key: 'L', label: tr('Half length'), kind: 'length' },
+      { key: 'b', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'S', label: tr('Gap'), kind: 'length' },
+      { key: 'n', label: tr('Pins'), kind: 'count' },
+      { key: 'dh', label: tr('Hole diameter'), kind: 'length' },
+      { key: 'bc', label: tr('Pin circle'), kind: 'length' },
+      { key: 'pinD', label: tr('Pin diameter'), kind: 'length' },
+    ],
+    rows: lxCouplingSizes.map(([designation, d, D, D1, L, b, S, n, dh, bc, pinD]) => ({ designation, params: { d, D, D1, L, b, S, n, dh, bc, pinD } })),
+    make: makeFlangeCoupling,
+  },
+  {
+    id: 'gb-5843-gy-coupling', category: tr('Couplings'), standard: 'GB/T 5843-2003', name: tr('Rigid Flange Coupling (GB)'),
+    description: tr('Rigid flange coupling with fitted bolts, GY1-GY5.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'D', label: tr('Flange diameter'), kind: 'length' },
+      { key: 'D1', label: tr('Hub diameter'), kind: 'length' },
+      { key: 'L', label: tr('Half length'), kind: 'length' },
+      { key: 'b', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'S', label: tr('Gap'), kind: 'length' },
+      { key: 'n', label: tr('Bolts'), kind: 'count' },
+      { key: 'dh', label: tr('Hole diameter'), kind: 'length' },
+      { key: 'bc', label: tr('Bolt circle'), kind: 'length' },
+      { key: 'pinD', label: tr('Bolt diameter'), kind: 'length' },
+    ],
+    rows: gyCouplingSizes.map(([designation, d, D, D1, L, b, S, n, dh, bc, pinD]) => ({ designation, params: { d, D, D1, L, b, S, n, dh, bc, pinD } })),
+    make: makeFlangeCoupling,
+  },
+  {
+    id: 'gb-825-eye-bolt', category: tr('Lifting & Rigging'), standard: 'GB/T 825-1988', name: tr('Lifting Eye Bolt (GB)'),
+    description: tr('Forged lifting eye bolt with a torus eye and threaded shank, M8-M36.'),
+    params: [
+      { key: 'd', label: tr('Thread'), kind: 'length' },
+      { key: 'D2', label: tr('Eye outer diameter'), kind: 'length' },
+      { key: 'd1', label: tr('Eye inner diameter'), kind: 'length' },
+      { key: 'L', label: tr('Shank length'), kind: 'length' },
+    ],
+    rows: liftingEyeSizes.map(([d, D2, d1, L]) => ({ designation: 'M' + d, params: { d, D2, d1, L } })),
+    make: makeLiftingEyeBolt,
+  },
+  {
+    id: 'gb-25854-d-shackle', category: tr('Lifting & Rigging'), standard: 'GB/T 25854-2010', name: tr('D-Shackle (GB)'),
+    description: tr('Forged D-shackle with pin, rated 0.5 t to 8.5 t.'),
+    params: [
+      { key: 'A', label: tr('Body width'), kind: 'length' },
+      { key: 'B', label: tr('Body section'), kind: 'length' },
+      { key: 'D', label: tr('Pin diameter'), kind: 'length' },
+      { key: 'E', label: tr('Inner height'), kind: 'length' },
+      { key: 'F', label: tr('Inner width'), kind: 'length' },
+    ],
+    rows: shackleSizes.map(([wll, A, B, D, E, F]) => ({ designation: `${wll} t`, params: { A, B, D, E, F } })),
+    make: makeShackle,
+  },
+  {
+    id: 'hg-21515-manhole', category: tr('Vessel Accessories'), standard: 'HG/T 21515-2014', name: tr('Atmospheric Manhole'),
+    description: tr('Atmospheric manhole with welded neck, bolted cover and bolt circle, DN400-DN600.'),
+    params: [
+      { key: 'dw', label: tr('Pipe outer diameter'), kind: 'length' },
+      { key: 's', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'D', label: tr('Flange diameter'), kind: 'length' },
+      { key: 'D1', label: tr('Bolt circle'), kind: 'length' },
+      { key: 'n', label: tr('Bolts'), kind: 'count' },
+      { key: 'b', label: tr('Flange thickness'), kind: 'length' },
+      { key: 'b1', label: tr('Cover thickness'), kind: 'length' },
+      { key: 'H1', label: tr('Neck height'), kind: 'length' },
+    ],
+    rows: manholeSizes.map(([designation, dw, s, D, D1, n, b, b1, H1]) => ({ designation, params: { dw, s, D, D1, n, b, b1, H1 } })),
+    make: makeManhole,
+  },
 ];
 
 /** Standard connection points derived from one row's dimensions. */
@@ -3482,3 +3719,5 @@ export function removeUserFamily(id: string): boolean {
   persistUserFamilies();
   return true;
 }
+
+

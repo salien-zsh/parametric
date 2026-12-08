@@ -353,6 +353,31 @@ describe('GB standard expansion', () => {
   });
 });
 
+describe('expanded standard library', () => {
+  it('registers three couplings, two lifting families and a manhole family', () => {
+    const expected: [string, number][] = [
+      ['gb-4323-lt-coupling', 6], ['gb-5014-lx-coupling', 4], ['gb-5843-gy-coupling', 5],
+      ['gb-825-eye-bolt', 8], ['gb-25854-d-shackle', 6], ['hg-21515-manhole', 4],
+    ];
+    for (const [id, count] of expected) {
+      const family = findFamily(id);
+      expect(family, id).toBeTruthy();
+      expect(family!.rows.length, id).toBe(count);
+    }
+  });
+
+  it('builds the largest coupling, eye bolt, shackle and manhole without warnings', async () => {
+    for (const id of ['gb-4323-lt-coupling', 'gb-5014-lx-coupling', 'gb-5843-gy-coupling', 'gb-825-eye-bolt', 'gb-25854-d-shackle', 'hg-21515-manhole']) {
+      const family = findFamily(id)!;
+      const row = family.rows[family.rows.length - 1];
+      const builder = new ModelBuilder();
+      const result = await builder.build(req(family.make(row).features));
+      expect(result.status.every((s) => s.ok && !s.warning), `${id} ${row.designation}`).toBe(true);
+      expect(builder.massProperties()!.volume, `${id} ${row.designation}`).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe('library statistics', () => {
   it('counts families, sizes and standards per category', () => {
     const stats = libraryStatistics();
