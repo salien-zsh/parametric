@@ -651,3 +651,114 @@ test('the library overview lists categories and counts', async ({ page }) => {
   await expect(overview.getByText(/families, \d+ sizes\./)).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('the new GB and JB high-use families are listed and can be inserted', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  const open = async () => {
+    await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+    return page.getByRole('dialog', { name: 'Part Resource Center' });
+  };
+  let dialog = await open();
+  await dialog.getByRole('combobox', { name: 'Standard system' }).selectOption('GB');
+  const category = dialog.getByRole('combobox', { name: 'Library category' });
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+
+  await category.selectOption('Fasteners');
+  for (const [id, standard] of [
+    ['gb-897-stud', 'GB/T 897'],
+    ['gb-898-stud', 'GB/T 898'],
+    ['gb-899-stud', 'GB/T 899'],
+    ['gb-70-2-button', 'GB/T 70.2'],
+    ['gb-70-3-countersunk', 'GB/T 70.3'],
+    ['gb-818-pan', 'GB/T 818'],
+    ['gb-819-1-countersunk', 'GB/T 819.1'],
+    ['gb-867-rivet', 'GB/T 867'],
+  ]) {
+    await expect(family.locator(`option[value="${id}"]`)).toHaveText(new RegExp(standard.replace(/\./g, '\\.')));
+  }
+  await family.selectOption('gb-819-1-countersunk');
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: 'M6 × 20' }));
+  let doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('Cross Recessed Countersunk Screw');
+  expect(doc.types).toContain('revolve');
+  expect(doc.types).toContain('extrude');
+
+  dialog = await open();
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Pins');
+  for (const [id, standard] of [['gb-117-taper-pin', 'GB/T 117'], ['gb-91-split-pin', 'GB/T 91'], ['gb-879-1-spring-pin', 'GB/T 879.1']]) {
+    await expect(dialog.getByRole('combobox', { name: 'Library family' }).locator(`option[value="${id}"]`)).toHaveText(new RegExp(standard.replace(/\./g, '\\.')));
+  }
+  await dialog.getByRole('combobox', { name: 'Library family' }).selectOption('gb-91-split-pin');
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: 'Ø4 × 40' }));
+  doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('Split Pin');
+  expect(doc.types).toContain('revolve');
+  expect(doc.types).toContain('extrude');
+
+  dialog = await open();
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Keys & Rings');
+  const keysFamily = dialog.getByRole('combobox', { name: 'Library family' });
+  for (const [id, standard] of [['gb-894-1-ext-ring', 'GB/T 894.1'], ['gb-893-1-int-ring', 'GB/T 893.1'], ['gb-1099-1-half-key', 'GB/T 1099.1']]) {
+    await expect(keysFamily.locator(`option[value="${id}"]`)).toHaveText(new RegExp(standard.replace(/\./g, '\\.')));
+  }
+  await keysFamily.selectOption('gb-1099-1-half-key');
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: '8 × 7 × 40' }));
+  doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('Half-Round Key');
+  expect(doc.types).toContain('extrude');
+
+  dialog = await open();
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Springs');
+  const springFamily = dialog.getByRole('combobox', { name: 'Library family' });
+  await expect(springFamily.locator('option[value="gb-1239-2-compression-spring"]')).toHaveText(/GB\/T 1239\.2/);
+  await springFamily.selectOption('gb-1239-2-compression-spring');
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: 'Ø1.5 × 10 × 30' }));
+  doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('Compression Spring');
+  expect(doc.types).toContain('coil');
+
+  dialog = await open();
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Seals');
+  const sealFamily = dialog.getByRole('combobox', { name: 'Library family' });
+  await expect(sealFamily.locator('option[value="gb-13871-1-oil-seal"]')).toHaveText(/GB\/T 13871\.1/);
+  await expect(sealFamily.locator('option[value="gb-9126-1-gasket"]')).toHaveText(/GB\/T 9126\.1/);
+  await sealFamily.selectOption('gb-13871-1-oil-seal');
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: '10 × 20 × 7' }));
+  doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('Rotary Shaft Lip Seal');
+  expect(doc.types).toContain('revolve');
+
+  dialog = await open();
+  await dialog.getByRole('combobox', { name: 'Standard system' }).selectOption('JB/T');
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Operation Parts');
+  const handwheelFamily = dialog.getByRole('combobox', { name: 'Library family' });
+  await expect(handwheelFamily.locator('option[value="jb-7273-handwheel"]')).toHaveText(/JB\/T 7273\.3/);
+  await handwheelFamily.selectOption('jb-7273-handwheel');
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: 'Ø125' }));
+  doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('Handwheel');
+  expect(doc.types).toContain('revolve');
+  expect(doc.types).toContain('extrude');
+  expect(errors).toEqual([]);
+});

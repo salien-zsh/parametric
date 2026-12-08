@@ -275,6 +275,24 @@ export function makeUBolt(row: LibraryRow): PartDocument {
   return material(doc, 'Steel 8.8', 7850, '#9aa3ad');
 }
 
+export function makeSplitPin(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), R = Number(row.params.R), L = Number(row.params.L);
+  const doc = newDocument(`Split Pin ${row.designation}`);
+  // The legs sit close together on a real split pin; R is the table's bend
+  // radius, clamped so the eye does not turn into a U-bolt.
+  const eye = Math.max(d / 2, Math.min(R, d * 1.2));
+  // Half-torus eye in the YZ plane plus two straight legs along Y, so the
+  // legs finish exactly at the bend tangent points.
+  const bend = baseSketch('s1', circleAt('spb', 0, eye, d / 2));
+  const bendFeature: Feature = { id: 'f1', name: tr('Bend'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'x' }, end: 'blind', angle: 180, flip: false, thin: null };
+  const legPlane: Feature = { id: 'p1', name: tr('Leg plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: -L, flip: false };
+  const legs = baseSketch('s2', [...circleAt('spl', 0, eye, d / 2), ...circleAt('spr', 0, -eye, d / 2)], { kind: 'feature', id: 'p1' });
+  const legsFeature: Feature = { id: 'f2', name: tr('Legs'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [bend, bendFeature, legPlane, legs, legsFeature];
+  doc.nextId = 10;
+  return material(doc, 'Steel 8.8', 7850, '#9aa3ad');
+}
+
 export function makeGearRack(row: LibraryRow): PartDocument {
   const m = Number(row.params.m), z = Number(row.params.z), b = Number(row.params.b);
   const doc = newDocument('Gear Rack ' + row.designation);
@@ -424,6 +442,22 @@ export function makeParallelKey(row: LibraryRow): PartDocument {
   return prism(doc, polygon('pk', [[0, 0], [b, 0], [b, h], [0, h]]), L, 'Key');
 }
 
+export function makeHalfKey(row: LibraryRow): PartDocument {
+  const b = Number(row.params.b), h = Number(row.params.h), L = Number(row.params.L);
+  const doc = newDocument(`Half-Round Key ${row.designation}`);
+  // Woodruff key: a circular segment in the length/height plane, extruded by
+  // the key width. R and centre come from the chord length L and sagitta h.
+  const R = (L * L / 4 + h * h) / (2 * h);
+  const cy = h - R;
+  const a = Math.atan2(-cy, L / 2);
+  const pts: [number, number][] = [[0, 0], [L, 0]];
+  for (let i = 1; i < 20; i++) {
+    const th = a + (Math.PI - 2 * a) * (i / 20);
+    pts.push([L / 2 + R * Math.cos(th), cy + R * Math.sin(th)]);
+  }
+  return prism(doc, polygon('hk', pts), b, 'Key');
+}
+
 export function makeGibHeadKey(row: LibraryRow): PartDocument {
   const b = Number(row.params.b), h = Number(row.params.h), L = Number(row.params.L);
   const doc = newDocument('Gib Head Key ' + row.designation);
@@ -467,6 +501,18 @@ export function makeRetainingRing(row: LibraryRow): PartDocument {
   // Revolve a rectangle through 340° so the ring is split by a 20° gap.
   const profile = baseSketch('s1', polygon('rr', [[inner, 0], [outer, 0], [outer, s], [inner, s]]));
   const revolve: Feature = { id: 'f1', name: tr("Ring"), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 340, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Spring Steel', 7850, '#8f99a5');
+}
+
+export function makeInternalRetainingRing(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), b = Number(row.params.b), s = Number(row.params.s);
+  const doc = newDocument(`Internal Retaining Ring ${row.designation}`);
+  const outer = d / 2;
+  const inner = outer - b;
+  const profile = baseSketch('s1', polygon('ir', [[inner, 0], [outer, 0], [outer, s], [inner, s]]));
+  const revolve: Feature = { id: 'f1', name: tr('Ring'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 340, flip: false, thin: null };
   doc.features = [profile, revolve];
   doc.nextId = 10;
   return material(doc, 'Spring Steel', 7850, '#8f99a5');
@@ -819,6 +865,44 @@ export function makeThreadedRod(row: LibraryRow): PartDocument {
   return prism(doc, circleAt('tr', 0, 0, d / 2), L, 'Rod');
 }
 
+export function makeStud(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L);
+  const doc = newDocument(`Stud ${row.designation}`);
+  return prism(doc, circleAt('sd', 0, 0, d / 2), L, 'Stud');
+}
+
+export function makeDomedScrew(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L), dk = Number(row.params.dk), k = Number(row.params.k);
+  const doc = newDocument(`Button Screw ${row.designation}`);
+  const r = dk / 2;
+  // Head axis is Z (the shank direction). The top plane's local Y points to -Z,
+  // so profile Y is negated to keep the head on the +Z side of the origin.
+  const headProfile = baseSketch('s1', polygon('bd', [
+    [0, 0], [r, 0], [r * 0.96, -k * 0.35], [r * 0.76, -k * 0.72], [r * 0.4, -k], [0, -k],
+  ]), { kind: 'base', plane: 'top' });
+  const head: Feature = { id: 'f1', name: tr('Head'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'z' }, end: 'blind', angle: 360, flip: false, thin: null };
+  const plane: Feature = { id: 'p1', name: tr('Shank plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: k, flip: false };
+  const shank = baseSketch('s2', circleAt('bs', 0, 0, d / 2), { kind: 'feature', id: 'p1' });
+  const shankExtrude: Feature = { id: 'f2', name: tr('Shank'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [headProfile, head, plane, shank, shankExtrude];
+  doc.nextId = 20;
+  return material(doc, 'Steel 8.8', 7850, '#aab3bd');
+}
+
+export function makeCountersunkScrew(row: LibraryRow): PartDocument {
+  const d = Number(row.params.d), L = Number(row.params.L), dk = Number(row.params.dk), k = Number(row.params.k);
+  const doc = newDocument(`Countersunk Screw ${row.designation}`);
+  const headProfile = baseSketch('s1', polygon('cs', [[0, 0], [dk / 2, 0], [d / 2, -k], [0, -k]]), { kind: 'base', plane: 'top' });
+  const head: Feature = { id: 'f1', name: tr('Head'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'z' }, end: 'blind', angle: 360, flip: false, thin: null };
+  const plane: Feature = { id: 'p1', name: tr('Shank plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'front' }, offset: k, flip: false };
+  const shank = baseSketch('s2', circleAt('cs', 0, 0, d / 2), { kind: 'feature', id: 'p1' });
+  const shankExtrude: Feature = { id: 'f2', name: tr('Shank'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: L, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [headProfile, head, plane, shank, shankExtrude];
+  doc.nextId = 20;
+  return material(doc, 'Steel 8.8', 7850, '#aab3bd');
+}
+
+
 export function makeSpringWasher(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), D = Number(row.params.D), s = Number(row.params.s);
   const doc = newDocument(`Spring Washer ${row.designation}`);
@@ -1017,6 +1101,37 @@ export function makeDiscSpring(row: LibraryRow): PartDocument {
   return material(doc, 'Spring Steel', 7850, '#aab3bd');
 }
 
+/** Web-type handwheel: rim, hub, web and four lightening holes. */
+export function makeHandwheel(row: LibraryRow): PartDocument {
+  const D = Number(row.params.D), d = Number(row.params.d), B = Number(row.params.B);
+  const t = Number(row.params.t), H = Number(row.params.H), dHub = Number(row.params.dHub);
+  const holeD = Number(row.params.holeD ?? D * 0.08);
+  const doc = newDocument(`Handwheel ${row.designation}`);
+  const rimProfile = baseSketch('s1', polygon('hw', [
+    [D / 2 - B, -t / 2], [D / 2, -t / 2], [D / 2, t / 2], [D / 2 - B, t / 2],
+  ]));
+  const rim: Feature = { id: 'f1', name: tr('Rim'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  const hubPlane: Feature = { id: 'p1', name: tr('Hub plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: -H / 2, flip: false };
+  const hubSketch = baseSketch('s2', circleAt('hh', 0, 0, dHub / 2), { kind: 'feature', id: 'p1' });
+  const hub: Feature = { id: 'f2', name: tr('Hub'), type: 'extrude', sketch: 's2', cut: false, end: 'blind', depth: H, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const webT = Math.max(2, t * 0.6);
+  const webPlane: Feature = { id: 'p2', name: tr('Web plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: -webT / 2, flip: false };
+  const webSketch = baseSketch('s3', circleAt('hw', 0, 0, D / 2 - B + 2), { kind: 'feature', id: 'p2' });
+  const web: Feature = { id: 'f3', name: tr('Web'), type: 'extrude', sketch: 's3', cut: false, end: 'blind', depth: webT, flip: false, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const holeRadius = (dHub / 2 + (D / 2 - B)) / 2;
+  const holes = baseSketch('s4', Array.from({ length: 4 }, (_, i) => {
+    const a = Math.PI / 4 + (Math.PI / 2) * i;
+    return circleAt(`ho${i}`, holeRadius * Math.cos(a), holeRadius * Math.sin(a), holeD / 2);
+  }).flat(), { kind: 'feature', id: 'p2' });
+  const holeCut: Feature = { id: 'f4', name: tr('Lightening holes'), type: 'extrude', sketch: 's4', cut: true, end: 'blind', depth: webT + 4, flip: true, dir2: null, draft: 0, draftOutward: false, thin: null };
+  const borePlane: Feature = { id: 'p3', name: tr('Bore plane'), type: 'plane', kind: 'offset', ref: { kind: 'base', plane: 'top' }, offset: -H / 2 - 2, flip: false };
+  const bore = baseSketch('s5', circleAt('hb', 0, 0, d / 2), { kind: 'feature', id: 'p3' });
+  const boreCut: Feature = { id: 'f5', name: tr('Bore'), type: 'extrude', sketch: 's5', cut: true, end: 'blind', depth: H + 4, flip: true, dir2: null, draft: 0, draftOutward: false, thin: null };
+  doc.features = [rimProfile, rim, hubPlane, hubSketch, hub, webPlane, webSketch, web, holes, holeCut, borePlane, bore, boreCut];
+  doc.nextId = 20;
+  return material(doc, 'Cast Iron', 7200, '#8f99a5');
+}
+
 export function makeStrainer(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), L = Number(row.params.L), b = Number(row.params.b);
   const rF = Number(row.params.rF), rB = Number(row.params.rB);
@@ -1138,6 +1253,39 @@ const gbReducerSizes: [string, number, number, number, number][] = [
   ['DN100 × DN90', 114.3, 101.6, 4.5, 102], ['DN125 × DN100', 141.3, 114.3, 5.0, 127],
   ['DN150 × DN125', 168.3, 141.3, 5.0, 140], ['DN200 × DN150', 219.1, 168.3, 6.0, 152],
   ['DN250 × DN200', 273.0, 219.1, 7.0, 178], ['DN300 × DN250', 323.9, 273.0, 8.0, 203],
+];
+/** GB/T 897/898/899 stud lengths, [nominal diameter, lengths]. */
+const gbStudLengths: [number, number[]][] = [
+  [6, [30, 40, 50, 60]], [8, [40, 50, 60, 80]], [10, [50, 60, 80, 100]],
+  [12, [60, 80, 100, 120]], [16, [80, 100, 120, 150]], [20, [100, 120, 150, 200]],
+];
+/** GB/T 70.2 button head socket screws, [d, dk, k, lengths]. */
+const gbButtonScrewSizes: [number, number, number, number[]][] = [
+  [3, 5.7, 1.65, [8, 10, 12]], [4, 7.6, 2.2, [10, 12, 16]], [5, 9.5, 2.75, [12, 16, 20]],
+  [6, 10.5, 3.3, [16, 20, 25]], [8, 14, 4.4, [20, 25, 30]], [10, 17.5, 5.5, [25, 30, 40]],
+  [12, 21, 6.6, [30, 40, 50]], [16, 28, 8.8, [40, 50, 60]],
+];
+/** GB/T 818 cross recessed pan head screws, [d, dk, k, lengths]. */
+const gbPanScrewSizes: [number, number, number, number[]][] = [
+  [3, 5.5, 2.0, [8, 10, 12]], [4, 7, 2.6, [10, 12, 16]], [5, 8.5, 3.2, [12, 16, 20]],
+  [6, 10, 3.6, [16, 20, 25]], [8, 13, 4.8, [20, 25, 30]], [10, 16, 6, [25, 30, 40]],
+  [12, 18, 7, [30, 40, 50]], [16, 24, 9, [40, 50, 60]],
+];
+/** GB/T 70.3 and GB/T 819.1 countersunk screws, [d, dk, k, lengths]. */
+const gbCountersunkScrewSizes: [number, number, number, number[]][] = [
+  [3, 6, 1.65, [8, 10, 12]], [4, 8.4, 2.3, [10, 12, 16]], [5, 10.4, 2.8, [12, 16, 20]],
+  [6, 12.6, 3.3, [16, 20, 25]], [8, 17.3, 4.4, [20, 25, 30]], [10, 20, 5.5, [25, 30, 40]],
+  [12, 24, 6.6, [30, 40, 50]], [16, 30, 8.8, [40, 50, 60]],
+];
+/** GB/T 1099.1 half-round keys, [width, height, length]. */
+const gbHalfKeySizes: [number, number, number][] = [
+  [4, 4, 20], [5, 5, 25], [6, 6, 30], [8, 7, 40], [10, 8, 50], [12, 8, 60],
+];
+/** JB/T 7273.3 web handwheels, [D, bore, rim width, thickness, hub height, hub diameter, hole diameter]. */
+const gbHandwheelSizes: [number, number, number, number, number, number, number][] = [
+  [80, 10, 10, 8, 18, 25, 10], [100, 12, 12, 10, 20, 28, 12],
+  [125, 16, 14, 12, 22, 32, 14], [160, 20, 16, 14, 25, 38, 18],
+  [200, 25, 18, 16, 28, 45, 22],
 ];
 const rhsSizes: [number, number, number][] = [
   [40, 40, 3], [50, 50, 3], [60, 40, 3], [80, 40, 4], [100, 50, 5],
@@ -2386,6 +2534,212 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: gbReducerSizes.map(([designation, d1, d2, t, L]) => ({ designation, params: { d1, d2, t, L } })),
     make: makeReducer,
+  },
+  {
+    id: 'gb-897-stud', category: tr('Fasteners'), standard: 'GB/T 897', name: tr('Double-End Stud (GB 897)'),
+    description: tr('Double-end stud with b = 1d thread length, M6-M20.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 'b', label: tr('Thread length'), kind: 'length' },
+    ],
+    rows: gbStudLengths.flatMap(([d, lengths]) => lengths.map((L) => ({ designation: `M${d} × ${L}`, params: { d, L, b: d } }))),
+    make: makeStud,
+  },
+  {
+    id: 'gb-898-stud', category: tr('Fasteners'), standard: 'GB/T 898', name: tr('Double-End Stud (GB 898)'),
+    description: tr('Double-end stud with b = 1.25d thread length, M6-M20.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 'b', label: tr('Thread length'), kind: 'length' },
+    ],
+    rows: gbStudLengths.flatMap(([d, lengths]) => lengths.map((L) => ({ designation: `M${d} × ${L}`, params: { d, L, b: d * 1.25 } }))),
+    make: makeStud,
+  },
+  {
+    id: 'gb-899-stud', category: tr('Fasteners'), standard: 'GB/T 899', name: tr('Double-End Stud (GB 899)'),
+    description: tr('Double-end stud with b = 1.5d thread length, M6-M20.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 'b', label: tr('Thread length'), kind: 'length' },
+    ],
+    rows: gbStudLengths.flatMap(([d, lengths]) => lengths.map((L) => ({ designation: `M${d} × ${L}`, params: { d, L, b: d * 1.5 } }))),
+    make: makeStud,
+  },
+  {
+    id: 'gb-70-2-button', category: tr('Fasteners'), standard: 'GB/T 70.2', name: tr('Button Head Socket Screw (GB)'),
+    description: tr('Button head hexagon socket screw, M3-M16.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 'dk', label: tr('Head diameter'), kind: 'length' },
+      { key: 'k', label: tr('Head height'), kind: 'length' },
+    ],
+    rows: gbButtonScrewSizes.flatMap(([d, dk, k, lengths]) => lengths.map((L) => ({ designation: `M${d} × ${L}`, params: { d, L, dk, k } }))),
+    make: makeDomedScrew,
+  },
+  {
+    id: 'gb-70-3-countersunk', category: tr('Fasteners'), standard: 'GB/T 70.3', name: tr('Countersunk Socket Screw (GB)'),
+    description: tr('Countersunk hexagon socket screw, M3-M16.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 'dk', label: tr('Head diameter'), kind: 'length' },
+      { key: 'k', label: tr('Head height'), kind: 'length' },
+    ],
+    rows: gbCountersunkScrewSizes.flatMap(([d, dk, k, lengths]) => lengths.map((L) => ({ designation: `M${d} × ${L}`, params: { d, L, dk, k } }))),
+    make: makeCountersunkScrew,
+  },
+  {
+    id: 'gb-818-pan', category: tr('Fasteners'), standard: 'GB/T 818', name: tr('Cross Recessed Pan Head Screw (GB)'),
+    description: tr('Cross recessed pan head screw, M3-M16.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 'dk', label: tr('Head diameter'), kind: 'length' },
+      { key: 'k', label: tr('Head height'), kind: 'length' },
+    ],
+    rows: gbPanScrewSizes.flatMap(([d, dk, k, lengths]) => lengths.map((L) => ({ designation: `M${d} × ${L}`, params: { d, L, dk, k } }))),
+    make: makeDomedScrew,
+  },
+  {
+    id: 'gb-819-1-countersunk', category: tr('Fasteners'), standard: 'GB/T 819.1', name: tr('Cross Recessed Countersunk Screw (GB)'),
+    description: tr('Cross recessed countersunk head screw, M3-M16.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 'dk', label: tr('Head diameter'), kind: 'length' },
+      { key: 'k', label: tr('Head height'), kind: 'length' },
+    ],
+    rows: gbCountersunkScrewSizes.flatMap(([d, dk, k, lengths]) => lengths.map((L) => ({ designation: `M${d} × ${L}`, params: { d, L, dk, k } }))),
+    make: makeCountersunkScrew,
+  },
+  {
+    id: 'gb-117-taper-pin', category: tr('Pins'), standard: 'GB/T 117', name: tr('Taper Pin (GB)'),
+    description: tr('Taper pin 1:50, diameters 3-8 mm.'),
+    params: [
+      { key: 'd1', label: tr('Large end diameter'), kind: 'length' },
+      { key: 'd2', label: tr('Small end diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: taperPinSizes.map(([d1, d2, L]) => ({ designation: `Ø${d1} × ${L}`, params: { d1, d2, L } })),
+    make: makeTaperPin,
+  },
+  {
+    id: 'gb-91-split-pin', category: tr('Pins'), standard: 'GB/T 91', name: tr('Split Pin (GB)'),
+    description: tr('Split cotter pin, wire diameters 2-6 mm.'),
+    params: [
+      { key: 'd', label: tr('Wire diameter'), kind: 'length' },
+      { key: 'R', label: tr('Bend radius'), kind: 'length' },
+      { key: 'L', label: tr('Leg length'), kind: 'length' },
+    ],
+    rows: splitPinSizes.map(([d, R, L]) => ({ designation: `Ø${d} × ${L}`, params: { d, R, L } })),
+    make: makeSplitPin,
+  },
+  {
+    id: 'gb-879-1-spring-pin', category: tr('Pins'), standard: 'GB/T 879.1', name: tr('Spring Pin (GB)'),
+    description: tr('Heavy-duty spring pin, diameters 3-10 mm.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: springPinSizes.map(([d, t, L]) => ({ designation: `Ø${d} × ${L}`, params: { d, t, L } })),
+    make: makeSpringPin,
+  },
+  {
+    id: 'gb-867-rivet', category: tr('Fasteners'), standard: 'GB/T 867', name: tr('Round Head Rivet (GB)'),
+    description: tr('Solid round-head rivet, diameters 3-8 mm.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: rivetSizes.flatMap(([d, lengths]) => lengths.map((L) => ({ designation: `Ø${d} × ${L}`, params: { d, L } }))),
+    make: makeRivet,
+  },
+  {
+    id: 'gb-894-1-ext-ring', category: tr('Keys & Rings'), standard: 'GB/T 894.1', name: tr('External Retaining Ring (GB)'),
+    description: tr('Shaft external retaining ring for 10-50 mm shafts.'),
+    params: [
+      { key: 'd', label: tr('Shaft diameter'), kind: 'length' },
+      { key: 'b', label: tr('Radial width'), kind: 'length' },
+      { key: 's', label: tr('Thickness'), kind: 'length' },
+    ],
+    rows: ringSizes.map(([d, b, s]) => ({ designation: `Ø${d}`, params: { d, b, s } })),
+    make: makeRetainingRing,
+  },
+  {
+    id: 'gb-893-1-int-ring', category: tr('Keys & Rings'), standard: 'GB/T 893.1', name: tr('Internal Retaining Ring (GB)'),
+    description: tr('Bore internal retaining ring for 10-50 mm bores.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'b', label: tr('Radial width'), kind: 'length' },
+      { key: 's', label: tr('Thickness'), kind: 'length' },
+    ],
+    rows: ringSizes.map(([d, b, s]) => ({ designation: `Ø${d}`, params: { d, b, s } })),
+    make: makeInternalRetainingRing,
+  },
+  {
+    id: 'gb-1099-1-half-key', category: tr('Keys & Rings'), standard: 'GB/T 1099.1', name: tr('Half-Round Key (GB)'),
+    description: tr('Half-round key, widths 4-12 mm.'),
+    params: [
+      { key: 'b', label: tr('Width'), kind: 'length' },
+      { key: 'h', label: tr('Height'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+    ],
+    rows: gbHalfKeySizes.map(([b, h, L]) => ({ designation: `${b} × ${h} × ${L}`, params: { b, h, L } })),
+    make: makeHalfKey,
+  },
+  {
+    id: 'gb-1239-2-compression-spring', category: tr('Springs'), standard: 'GB/T 1239.2', name: tr('Compression Spring (GB)'),
+    description: tr('Cold-coiled helical compression spring, wire 0.5-2.5 mm.'),
+    params: [
+      { key: 'd', label: tr('Wire diameter'), kind: 'length' },
+      { key: 'Dm', label: tr('Mean diameter'), kind: 'length' },
+      { key: 'L', label: tr('Free length'), kind: 'length' },
+      { key: 'n', label: tr('Active coils'), kind: 'count' },
+    ],
+    rows: springSizes.map(([d, Dm, L, n]) => ({ designation: `Ø${d} × ${Dm} × ${L}`, params: { d, Dm, L, n } })),
+    make: makeSpring,
+  },
+  {
+    id: 'gb-13871-1-oil-seal', category: tr('Seals'), standard: 'GB/T 13871.1', name: tr('Rotary Shaft Lip Seal (GB)'),
+    description: tr('Rotary shaft lip seal, 10-40 mm shafts.'),
+    params: [
+      { key: 'd', label: tr('Shaft diameter'), kind: 'length' },
+      { key: 'D', label: tr('Outer diameter'), kind: 'length' },
+      { key: 'b', label: tr('Width'), kind: 'length' },
+    ],
+    rows: sealSizes.map(([D, d, b]) => ({ designation: `${d} × ${D} × ${b}`, params: { d, D, b } })),
+    make: makeOilSeal,
+  },
+  {
+    id: 'gb-9126-1-gasket', category: tr('Seals'), standard: 'GB/T 9126.1', name: tr('Non-metallic Flat Gasket (GB)'),
+    description: tr('Non-metallic flat gasket for PN16 flanges, DN15-DN100.'),
+    params: [
+      { key: 'd1', label: tr('Inner diameter'), kind: 'length' },
+      { key: 'd2', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Thickness'), kind: 'length' },
+    ],
+    rows: gasketSizes.map(([designation, d1, d2, t]) => ({ designation, params: { d1, d2, t } })),
+    make: makeGasket,
+  },
+  {
+    id: 'jb-7273-handwheel', category: tr('Operation Parts'), standard: 'JB/T 7273.3', name: tr('Handwheel'),
+    description: tr('Web-type handwheel with four lightening holes, 80-200 mm diameter.'),
+    params: [
+      { key: 'D', label: tr('Wheel diameter'), kind: 'length' },
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'B', label: tr('Rim width'), kind: 'length' },
+      { key: 't', label: tr('Web thickness'), kind: 'length' },
+      { key: 'H', label: tr('Hub height'), kind: 'length' },
+      { key: 'dHub', label: tr('Hub diameter'), kind: 'length' },
+      { key: 'holeD', label: tr('Hole diameter'), kind: 'length' },
+    ],
+    rows: gbHandwheelSizes.map(([D, d, B, t, H, dHub, holeD]) => ({ designation: `Ø${D}`, params: { D, d, B, t, H, dHub, holeD } })),
+    make: makeHandwheel,
   },
   {
     id: 'en-13480-pipe-saddle', category: tr('Supports'), standard: 'EN 13480', name: tr('Pipe Saddle'),
