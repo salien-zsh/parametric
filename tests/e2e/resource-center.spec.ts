@@ -762,3 +762,68 @@ test('the new GB and JB high-use families are listed and can be inserted', async
   expect(doc.types).toContain('extrude');
   expect(errors).toEqual([]);
 });
+
+test('the second GB batch adds washers, C-grade bolts and vessel fittings', async ({ page }) => {
+  test.setTimeout(240_000);
+  const errors = await openApp(page);
+  await page.getByRole('button', { name: /New part/ }).click();
+  await page.waitForFunction(() => (window as unknown as { __parametric?: unknown }).__parametric);
+  const open = async () => {
+    await page.evaluate(() => (window as unknown as W).__parametric.commands.run('resourceCenter'));
+    return page.getByRole('dialog', { name: 'Part Resource Center' });
+  };
+  let dialog = await open();
+  await dialog.getByRole('combobox', { name: 'Standard system' }).selectOption('GB');
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Fasteners');
+  const family = dialog.getByRole('combobox', { name: 'Library family' });
+  for (const [id, standard] of [
+    ['gb-93-spring-washer', 'GB/T 93'],
+    ['gb-95-washer', 'GB/T 95'],
+    ['gb-41-hex-nut', 'GB/T 41'],
+    ['gb-5780-hex-bolt', 'GB/T 5780'],
+  ]) {
+    await expect(family.locator(`option[value="${id}"]`)).toHaveText(new RegExp(standard.replace(/\./g, '\\.')));
+  }
+  await family.selectOption('gb-5780-hex-bolt');
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: 'M8 × 20' }));
+  let doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('Hex Bolt');
+  expect(doc.types).toContain('extrude');
+
+  dialog = await open();
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Pipe Fittings');
+  const pipeFamily = dialog.getByRole('combobox', { name: 'Library family' });
+  for (const [id, standard] of [
+    ['gb-9124-1-wn-flange', 'GB/T 9124.1'],
+    ['gb-9124-1-blind', 'GB/T 9124.1'],
+    ['gb-12459-cap', 'GB/T 12459'],
+    ['gb-12459-return-bend', 'GB/T 12459'],
+  ]) {
+    await expect(pipeFamily.locator(`option[value="${id}"]`)).toHaveText(new RegExp(standard.replace(/\./g, '\\.')));
+  }
+  await pipeFamily.selectOption('gb-12459-return-bend');
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: 'DN25' }));
+  doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('Return Bend');
+  expect(doc.types).toContain('revolve');
+
+  dialog = await open();
+  await dialog.getByRole('combobox', { name: 'Library category' }).selectOption('Pressure Vessel Heads');
+  const headFamily = dialog.getByRole('combobox', { name: 'Library family' });
+  await expect(headFamily.locator('option[value="gb-25198-eha"]')).toHaveText(/GB\/T 25198/);
+  await headFamily.selectOption('gb-25198-eha');
+  await insertSelectedCopy(dialog, dialog.locator('tbody tr').filter({ hasText: 'EHA 500 × 8' }));
+  doc = await page.evaluate(() => {
+    const a = (window as unknown as W).__parametric;
+    return { name: a.store.doc.name, types: a.store.doc.features.map((f) => f.type) };
+  });
+  expect(doc.name).toContain('Elliptical Head');
+  expect(doc.types).toContain('revolve');
+  expect(errors).toEqual([]);
+});

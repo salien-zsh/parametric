@@ -1025,6 +1025,54 @@ export function makeReducer(row: LibraryRow): PartDocument {
   return material(doc, 'Steel P235GH', 7850, '#8e9aa8');
 }
 
+export function makeEllipticalHead(row: LibraryRow): PartDocument {
+  const D = Number(row.params.D), t = Number(row.params.t), h1 = Number(row.params.h1);
+  const R = D / 2, h = D / 4, Rin = R - t, hIn = Math.max(t, h - t);
+  const doc = newDocument(`Elliptical Head ${row.designation}`);
+  // Two splines (outer crown and inner crown) instead of a many-sided polygon:
+  // a polyline leaves a visible ring at every profile vertex after revolve.
+  const entities: SkEntity[] = [];
+  let n = 0;
+  const point = (x: number, y: number): string => {
+    const id = `eh${n++}`;
+    entities.push({ id, t: 'point', x, y });
+    return id;
+  };
+  const line = (a: string, b: string): void => {
+    entities.push({ id: `eh${n++}`, t: 'line', a, b });
+  };
+  const spline = (pts: string[]): void => {
+    entities.push({ id: `eh${n++}`, t: 'spline', pts });
+  };
+  const steps = 2;
+  const outer: string[] = [];
+  const inner: string[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = (Math.PI / 2) * (i / steps);
+    outer.push(point(R * Math.cos(a), h1 + h * Math.sin(a)));
+    inner.push(point(Rin * Math.cos(a), h1 + hIn * Math.sin(a)));
+  }
+  inner.reverse();
+  spline(outer);
+  line(outer[outer.length - 1], inner[0]);
+  spline(inner);
+  const rimOuter = point(R, h1);
+  const rimInner = point(Rin, h1);
+  const bottomOuter = point(R, 0);
+  const bottomInner = point(Rin, 0);
+  line(inner[inner.length - 1], rimInner);
+  line(rimInner, bottomInner);
+  line(bottomInner, bottomOuter);
+  line(bottomOuter, rimOuter);
+  line(rimOuter, outer[0]);
+  const profile = baseSketch('s1', entities);
+  const revolve: Feature = { id: 'f1', name: tr('Head'), type: 'revolve', sketch: 's1', cut: false, axis: { kind: 'base', axis: 'y' }, end: 'blind', angle: 360, flip: false, thin: null };
+  doc.features = [profile, revolve];
+  doc.nextId = 10;
+  return material(doc, 'Steel Q345R', 7850, '#8e9aa8');
+}
+
+
 export function makeCheckValve(row: LibraryRow): PartDocument {
   const d = Number(row.params.d), L = Number(row.params.L), b = Number(row.params.b);
   const rF = Number(row.params.rF), rB = Number(row.params.rB);
@@ -1286,6 +1334,20 @@ const gbHandwheelSizes: [number, number, number, number, number, number, number]
   [80, 10, 10, 8, 18, 25, 10], [100, 12, 12, 10, 20, 28, 12],
   [125, 16, 14, 12, 22, 32, 14], [160, 20, 16, 14, 25, 38, 18],
   [200, 25, 18, 16, 28, 45, 22],
+];
+/** GB/T 25198 EHA 2:1 elliptical heads, [designation, D, t, straight edge]. */
+const gbHeadSizes: [string, number, number, number][] = [
+  ['EHA 300 × 6', 300, 6, 25], ['EHA 400 × 8', 400, 8, 25],
+  ['EHA 500 × 8', 500, 8, 40], ['EHA 600 × 10', 600, 10, 40],
+  ['EHA 800 × 10', 800, 10, 40], ['EHA 1000 × 12', 1000, 12, 40],
+  ['EHA 1200 × 12', 1200, 12, 40], ['EHA 1600 × 16', 1600, 16, 50],
+  ['EHA 2000 × 16', 2000, 16, 50],
+];
+/** GB/T 12459 Series I pipe caps, [DN, OD, wall, length, cap thickness]. */
+const gbCapSizes: [string, number, number, number, number][] = [
+  ['DN15', 21.3, 2.8, 30, 2.8], ['DN20', 26.9, 2.8, 35, 2.8],
+  ['DN25', 33.7, 3.2, 40, 3.2], ['DN32', 42.4, 3.2, 45, 3.2],
+  ['DN40', 48.3, 3.5, 50, 3.5], ['DN50', 60.3, 3.6, 60, 3.6],
 ];
 const rhsSizes: [number, number, number][] = [
   [40, 40, 3], [50, 50, 3], [60, 40, 3], [80, 40, 4], [100, 50, 5],
@@ -3106,6 +3168,117 @@ export const LIBRARY_FAMILIES: LibraryFamily[] = [
     ],
     rows: capNutSizes.map(([d, s, m]) => ({ designation: 'M' + d, params: { d, s, m } })),
     make: makeCapNut,
+  },
+  {
+    id: 'gb-93-spring-washer', category: tr('Fasteners'), standard: 'GB/T 93-1987', name: tr('Spring Washer (GB)'),
+    description: tr('Standard split spring washer, M3-M16.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'D', label: tr('Outer diameter'), kind: 'length' },
+      { key: 's', label: tr('Thickness'), kind: 'length' },
+    ],
+    rows: springWasherSizes.map(([d, D, s]) => ({ designation: 'M' + d, params: { d, D, s } })),
+    make: makeSpringWasher,
+  },
+  {
+    id: 'gb-95-washer', category: tr('Fasteners'), standard: 'GB/T 95-2002', name: tr('Plain Washer C (GB)'),
+    description: tr('C-grade flat washer, M3-M24.'),
+    params: [
+      { key: 'd1', label: tr('Inner diameter'), kind: 'length' },
+      { key: 'd2', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Thickness'), kind: 'length' },
+    ],
+    rows: gbWasherSizes.map(([d, d1, d2, t]) => ({ designation: 'M' + d, params: { d1, d2, t } })),
+    make: makePlainWasher,
+  },
+  {
+    id: 'gb-41-hex-nut', category: tr('Fasteners'), standard: 'GB/T 41-2016', name: tr('Hex Nut C (GB)'),
+    description: tr('C-grade hexagon nut, M3-M24.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 's', label: tr('Width across flats'), kind: 'length' },
+      { key: 'm', label: tr('Nut height'), kind: 'length' },
+    ],
+    rows: gbNutSizes.map(([d, s, m]) => ({ designation: 'M' + d, params: { d, s, m } })),
+    make: makeHexNut,
+  },
+  {
+    id: 'gb-5780-hex-bolt', category: tr('Fasteners'), standard: 'GB/T 5780-2016', name: tr('Hex Bolt C (GB)'),
+    description: tr('C-grade hexagon head bolt, M3-M24.'),
+    params: [
+      { key: 'd', label: tr('Nominal diameter'), kind: 'length' },
+      { key: 'L', label: tr('Length'), kind: 'length' },
+      { key: 's', label: tr('Width across flats'), kind: 'length' },
+      { key: 'k', label: tr('Head height'), kind: 'length' },
+    ],
+    rows: gbBoltSizes.flatMap(([d, s, k, lengths]) => lengths.map((L) => ({ designation: `M${d} × ${L}`, params: { d, L, s, k } }))),
+    make: makeHexBolt,
+  },
+  {
+    id: 'gb-9124-1-wn-flange', category: tr('Pipe Fittings'), standard: 'GB/T 9124.1-2019', name: tr('Weld Neck Flange (GB)'),
+    description: tr('GB/T 9124.1 PN16 weld-neck flange, DN15-DN50.'),
+    params: [
+      { key: 'd', label: tr('Bore diameter'), kind: 'length' },
+      { key: 'D', label: tr('Flange diameter'), kind: 'length' },
+      { key: 'b', label: tr('Plate thickness'), kind: 'length' },
+      { key: 'd2', label: tr('Hub diameter'), kind: 'length' },
+      { key: 'h2', label: tr('Hub height'), kind: 'length' },
+      { key: 'n', label: tr('Bolt holes'), kind: 'count' },
+      { key: 'dh', label: tr('Hole diameter'), kind: 'length' },
+      { key: 'bc', label: tr('Bolt circle'), kind: 'length' },
+    ],
+    rows: wnFlangeSizes.map(([designation, d, D, b, d2, h2, n, dh, bc]) => ({ designation, params: { d, D, b, d2, h2, n, dh, bc } })),
+    make: makePipeFlange,
+  },
+  {
+    id: 'gb-9124-1-blind', category: tr('Pipe Fittings'), standard: 'GB/T 9124.1-2019', name: tr('Blind Flange (GB)'),
+    description: tr('GB/T 9124.1 PN16 blind flange, DN15-DN50.'),
+    params: [
+      { key: 'D', label: tr('Flange diameter'), kind: 'length' },
+      { key: 'b', label: tr('Plate thickness'), kind: 'length' },
+      { key: 'd2', label: tr('Hub diameter'), kind: 'length' },
+      { key: 'h2', label: tr('Hub height'), kind: 'length' },
+      { key: 'n', label: tr('Bolt holes'), kind: 'count' },
+      { key: 'dh', label: tr('Hole diameter'), kind: 'length' },
+      { key: 'bc', label: tr('Bolt circle'), kind: 'length' },
+    ],
+    rows: blindFlangeSizes.map(([designation, D, b, d2, h2, n, dh, bc]) => ({ designation, params: { D, b, d2, h2, n, dh, bc } })),
+    make: makeBlindFlange,
+  },
+  {
+    id: 'gb-12459-cap', category: tr('Pipe Fittings'), standard: 'GB/T 12459-2025', name: tr('Pipe Cap (GB)'),
+    description: tr('GB/T 12459-2025 Series I butt-weld cap, DN15-DN50.'),
+    params: [
+      { key: 'D', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'L', label: tr('Cap length'), kind: 'length' },
+      { key: 'capT', label: tr('Cap thickness'), kind: 'length' },
+    ],
+    rows: gbCapSizes.map(([designation, D, t, L, capT]) => ({ designation, params: { D, t, L, capT } })),
+    make: makePipeCap,
+  },
+  {
+    id: 'gb-12459-return-bend', category: tr('Pipe Fittings'), standard: 'GB/T 12459-2025', name: tr('Return Bend 180° (GB)'),
+    description: tr('GB/T 12459-2025 Series I 180° return bend, DN15-DN50.'),
+    params: [
+      { key: 'd', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'R', label: tr('Bend radius'), kind: 'length' },
+      { key: 'angle', label: tr('Bend angle'), kind: 'angle' },
+    ],
+    rows: gbElbow90Sizes.slice(0, 6).map(([designation, d, t, A]) => ({ designation: designation + ' 180', params: { d, t, R: A * 0.75, angle: 180 } })),
+    make: makePipeElbow,
+  },
+  {
+    id: 'gb-25198-eha', category: tr('Pressure Vessel Heads'), standard: 'GB/T 25198-2023', name: tr('Elliptical Head (GB)'),
+    description: tr('2:1 elliptical pressure-vessel head with a straight flange, DN300-DN2000.'),
+    params: [
+      { key: 'D', label: tr('Outer diameter'), kind: 'length' },
+      { key: 't', label: tr('Wall thickness'), kind: 'length' },
+      { key: 'h1', label: tr('Straight edge'), kind: 'length' },
+    ],
+    rows: gbHeadSizes.map(([designation, D, t, h1]) => ({ designation, params: { D, t, h1 } })),
+    make: makeEllipticalHead,
   },
 ];
 
